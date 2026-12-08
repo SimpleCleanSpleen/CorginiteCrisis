@@ -39,18 +39,18 @@ export function labels(dev) {
         const p = PAD[dev];
         return {
             jump: K(p.south), move: `${K('left stick')} or ${K('d-pad')}`, down: `${K('down')} on the stick or d-pad`,
-            dash: `${K(p.west)} or ${K(p.rb)}`, pause: K(p.start), go: `Press ${p.south} to start`,
+            dash: `${K(p.west)} or ${K(p.rb)}`, pause: K(p.start), go: `Press ${p.north} to start`, next: p.north,
         };
     }
     if (dev === 'touch') {
         return {
             jump: '<b>tap the right side</b>', move: '<b>drag left/right on the left side</b>', down: '<b>drag down on the left side</b>',
-            dash: '<b>swipe up on the right side</b>', pause: '', go: 'Tap to start',
+            dash: '<b>swipe up on the right side</b>', pause: '', go: 'Tap NEXT to start',
         };
     }
     return {
         jump: `${K('SPACE')} ${K('W')} ${K('↑')}`, move: `${K('A')} ${K('D')} ${K('←')} ${K('→')}`, down: `${K('S')} ${K('↓')}`,
-        dash: K('SHIFT'), pause: K('ESC'), go: 'Press any key or click to start',
+        dash: K('SHIFT'), pause: K('ESC'), go: 'Press ENTER (or click NEXT) to start',
     };
 }
 
@@ -140,10 +140,12 @@ function legend(dev) {
         + row('move', 'Move', L.move)
         + row('move', 'Hold down <small>(drop · sploot bomb · steer a drone you ride)</small>', L.down)
         + row('dash', 'Dash <small>(Corgi)</small> / Shout <small>(Bella)</small>', L.dash);
-    if (dev === 'keyboard') rows += row('pause', 'Pause / back', K('ESC')) + row('music', 'Music on / off', K('M'));
+    if (dev === 'keyboard') rows += row('pause', 'Pause / back', K('ESC')) + row('music', 'Music on / off', K('M'))
+        + row('pause', 'Next / skip <small>(dialogue &amp; cutscenes)</small>', `${K('ENTER')} or the NEXT button`);
     else if (isPad(dev)) rows += row('pause', 'Pause', L.pause) + row('back', 'Back (menus)', K(PAD[dev].east))
-        + row('jump', 'Menus', `${K('d-pad')} to choose, ${K(PAD[dev].south)} to select`) + row('music', 'Music on / off', K(PAD[dev].select));
-    else rows += row('pause', 'Pause', 'use the menu buttons') + `<div class="ctl-tip">Tip: turn your phone sideways for the biggest view.</div>`;
+        + row('jump', 'Menus', `${K('d-pad')} to choose, ${K(PAD[dev].south)} to select`) + row('music', 'Music on / off', K(PAD[dev].select))
+        + row('pause', 'Next / skip <small>(dialogue &amp; cutscenes)</small>', K(PAD[dev].north));
+    else rows += row('pause', 'Pause', 'use the menu buttons') + row('pause', 'Next / skip', 'tap the <b>NEXT</b> button') + `<div class="ctl-tip">Tip: turn your phone sideways for the biggest view.</div>`;
     return `<div class="ctl-legend">${rows}</div>`;
 }
 

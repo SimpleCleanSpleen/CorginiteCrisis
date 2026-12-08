@@ -101,50 +101,83 @@ export class ActionScene {
     // ---------------------------------------------------------------- part C: rescuing Barky Bella
     setupC() {
         const a = this.api;
-        this.length = 11.5;
+        this.length = 19;
         this.captions = [
-            [0.2, 'Behind the last mail truck, Super Corg finds a dog crate stamped RETURN TO SENDER.'],
-            [3.2, 'CHOMP! The padlock snaps clean off.'],
-            [4.8, 'Out bounces a black lab with serious attitude.'],
-            [8.0, 'Barky Bella has joined the resistance!'],
+            [0.2, 'Behind the last mail truck, Super Corg spots a cage stamped RETURN TO SENDER...'],
+            [2.6, '...and two hissing reptilians standing guard.'],
+            [4.4, 'CHOMP! One guard down...'],
+            [6.4, '...and one sent flying into the truck!'],
+            [8.2, 'Super Corg bites straight through the padlock.'],
+            [9.8, 'Out bounces a black lab with serious attitude.'],
+            [13.0, 'One guard is still up. Not for long.'],
+            [15.2, 'Barky Bella has joined the resistance!'],
         ];
         const truck = buildMailTruck(true);
-        truck.position.set(300, GROUND_Y, -140);
-        truck.rotation.y = 0;
+        truck.position.set(470, GROUND_Y, -170);
         this.group.add(truck);
         this.truck = truck;
-        // the crate
-        const crate = G(this.group, 140, GROUND_Y, 20);
-        B(crate, 0x8D6A55, 170, 8, 110, 0, 4, 0);
-        B(crate, 0x8D6A55, 170, 8, 110, 0, 128, 0);
-        const bars = [];
-        for (let i = 0; i < 9; i++) {
-            const bar = Cy(crate, 0x6B6B6B, 3, 3, 122, -76 + i * 19, 66, 52);
-            bars.push(bar);
-        }
-        B(crate, 0x8D6A55, 8, 130, 110, -84, 66, 0); B(crate, 0x8D6A55, 8, 130, 110, 84, 66, 0);
-        const lock = B(crate, 0xEBD188, 16, 18, 8, -84, 66, 58);
-        addOutlines(crate);
-        const tag = this.makeSign('RETURN TO SENDER', 0, 150, 60);
-        crate.add(tag);
-        this.crate = { g: crate, bars, lock };
-        this.corg.x = -700;
+        // a proper cage: bars on every side, plates top and bottom, padlock on the front
+        const cage = G(this.group, 140, GROUND_Y, 20);
+        const plate = 0x6B4B44, barC = 0x7A7A80;
+        B(cage, plate, 190, 10, 120, 0, 5, 0);
+        B(cage, plate, 190, 10, 120, 0, 150, 0);
+        const bars = [], backBars = [];
+        for (let i = 0; i < 10; i++) bars.push(Cy(cage, barC, 3.2, 3.2, 140, -86 + i * 19, 78, 58));
+        for (let i = 0; i < 10; i++) backBars.push(Cy(cage, barC, 3.2, 3.2, 140, -86 + i * 19, 78, -58));
+        for (const sx of [-92, 92]) for (let j = 0; j < 6; j++) backBars.push(Cy(cage, barC, 3.2, 3.2, 140, sx, 78, -48 + j * 19));
+        for (const yy of [40, 112]) B(cage, plate, 190, 6, 6, 0, yy, 58);
+        const lock = G(cage, 0, 76, 66);
+        B(lock, 0xEBD188, 22, 24, 10, 0, 0, 0);
+        const shackle = Cy(lock, 0xB8B4AC, 7, 7, 3, 0, 15, 0); shackle.rotation.x = Math.PI / 2;
+        addOutlines(cage);
+        cage.add(this.makeSign('RETURN TO SENDER', 0, 172, 40));
+        this.crate = { g: cage, bars, lock };
+        this.corg.x = -760;
         const bm = this.api.bellaModel;
         bm.visible = true;
-        bm.scale.setScalar(0.95);
-        this.bella = { x: 140, y: GROUND_Y + 8, vx: 0, vy: 0, air: false, state: 'stand', flip: 0 };
+        bm.scale.setScalar(0.8);
+        this.bella = { x: 140, y: GROUND_Y + 10, vx: 0, vy: 0, air: false, state: 'walk', flip: 0, caged: true };
+        this.shots = [];
+        let g1, g2;
         this.beats = [
-            [0.4, () => { this.corg.walkTo = -120; }],
-            [2.5, () => this.corgJump(null, -30)],
-            [3.2, () => { sfx.bite(); this.breakCrate(); a.shake(8); }],
-            [4.6, () => this.bellaHop(-260, 1)],
-            [5.6, () => { this.bellaHop(-360, 2); }],
-            [6.6, () => this.say('Yaaas!', -330, 150)],
-            [7.4, () => this.say('Slay!', -300, 180)],
-            [8.4, () => this.say('Bork!', -350, 160)],
-            [9.0, () => { this.truckLeaves = true; }],
+            [0.3, () => { this.corg.walkTo = -430; }],
+            [1.0, () => this.say('Help!', 150, 200)],
+            [2.4, () => {
+                g1 = this.addWalker(1, -1100, -170, true, 0);
+                g2 = this.addWalker(4, 900, 360, true, 2);
+                g1.x = -60; g1.tx = -170; g2.x = 520; g2.z = 10; g1.z = 10;
+                sfx.hiss();
+            }],
+            [3.0, () => this.say('Bork?!', 150, 200)],
+            [4.0, () => this.corgJump(g1)],
+            [4.95, () => { if (g1 && g1.alive) { this.vaporize(g1); this.api.shake(5); } }],
+            [5.4, () => { g2.tx = 340; g2.state = 'stalk'; }],
+            [5.8, () => { g2.knock = 360; this.corgJump(g2); }],
+            [7.4, () => this.corgJump(null, -20)],
+            [8.5, () => this.corgJump(null, 20)],
+            [9.0, () => { sfx.bite(); this.breakCrate(); a.shake(8); this.bella.caged = false; }],
+            [9.9, () => this.bellaHop(-150, 1)],
+            [10.8, () => this.bellaHop(-260, 2)],
+            [11.8, () => this.say('Yaaas!', -250, 150)],
+            [13.0, () => { if (g2 && g2.alive) { g2.tx = g2.x - 80; g2.state = 'stalk'; } }],
+            [13.8, () => this.shout('Bye!', g2)],
+            [15.6, () => this.say('Slay!', -230, 170)],
+            [16.2, () => { this.truckLeaves = true; }],
+            [17.2, () => this.say('Bork!', -280, 160)],
         ];
-        a.setCameraTarget(new THREE.Vector3(-60, -170, a.D * 0.6), new THREE.Vector3(-60, -270, 0));
+        a.setCameraTarget(new THREE.Vector3(-20, -150, a.D * 0.68), new THREE.Vector3(-20, -260, 0));
+    }
+
+    // Bella's speech bubble flies at a target and knocks it out
+    shout(word, target) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word), transparent: true, depthWrite: false }));
+        sp.scale.set(150, 94, 1);
+        const b = this.bella;
+        sp.position.set(b.x + 60, b.y + 110, 60);
+        this.group.add(sp);
+        this.shots.push({ sp, target });
+        if (this.bella) this.bella.shoutT = 0.4;
+        sfx.collect();
     }
 
     makeSign(text, x, y, z) {
@@ -292,7 +325,7 @@ export class ActionScene {
                 if (c.target && c.target.alive) {
                     sfx.bite();
                     const tg = c.target;
-                    tg.flying = true; tg.vx = Math.sign(tg.x - c.x) * 700; tg.vy = 650; tg.spin = Math.sign(tg.x - c.x) * -8;
+                    tg.flying = true; tg.vx = Math.sign(tg.x - c.x) * (tg.knock || 700); tg.vy = 650; tg.spin = Math.sign(tg.x - c.x) * -8;
                     this.api.spawnParticles(tg.x, GROUND_Y + 100, tg.z, [0xF7E3A9, 0x6E9F5A], 12, 7);
                     this.api.shake(8);
                 }
@@ -316,10 +349,16 @@ export class ActionScene {
                 if (b.y <= GROUND_Y) { b.y = GROUND_Y; b.air = false; b.state = 'stand'; }
             } else if (this.sprites.length && this.sprites[this.sprites.length - 1].t < 0.4) b.state = 'shout';
             else if (!b.air) b.state = 'stand';
-            if (!this.crate.broken) b.y = GROUND_Y + 8;
+            if (b.caged) {
+                // pacing back and forth inside the cage
+                const nx = 140 + Math.sin(this.t * 1.7) * 34;
+                b.faceLeft = nx < b.x;
+                b.x = nx; b.y = GROUND_Y + 10; b.state = 'walk';
+                if (this.sprites.length && this.sprites[this.sprites.length - 1].t < 0.5) b.state = 'shout';
+            } else if (b.shoutT > 0) { b.shoutT -= dt; b.state = 'shout'; b.faceLeft = false; }
             bm.visible = true;
             bm.position.set(b.x, b.y, 20);
-            const faceLeft = b.air && b.vx < 0;
+            const faceLeft = b.caged ? b.faceLeft : (b.air ? b.vx < 0 : !!b.faceLeft);
             bm.rotation.set(0, faceLeft ? Math.PI + 0.3 : -0.3, b.flip > 0 ? (1 - b.flip / 0.5) * Math.PI * 2 * (faceLeft ? 1 : -1) : 0);
             bm.userData.update(dt, b.state);
         }
@@ -332,8 +371,20 @@ export class ActionScene {
                 if (bar.position.y < -40) bar.visible = false;
             }
         }
+        for (const sh of this.shots || []) {
+            if (sh.done) continue;
+            const tg = sh.target;
+            const tx = tg ? tg.x : sh.sp.position.x + 400;
+            sh.sp.position.x += 900 * dt;
+            sh.sp.position.y += Math.sin(this.t * 12) * 1.5;
+            if (sh.sp.position.x >= tx - 40) {
+                sh.done = true; sh.sp.visible = false;
+                if (tg && tg.alive) { this.vaporize(tg); sfx.boom(); this.api.shake(6); }
+            }
+        }
         if (this.truck) {
-            this.truck.userData.update(dt, 0); // parked, engine idling
+            if (this.truckLeaves) { this.truck.position.x += 260 * dt; this.truck.userData.update(dt, 4.3); }
+            else this.truck.userData.update(dt, 0); // parked, engine idling
         }
         for (const s of this.sprites) {
             s.t += dt;

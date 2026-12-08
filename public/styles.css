@@ -382,3 +382,14 @@ canvas {
 }
 .codec-text { color: #fff; font-family: 'VT323', monospace; font-size: 46px; line-height: 1.32; width: 100%; }
 .codec-advance { color: #679481; font-family: 'VT323', monospace; font-size: 32px; position: absolute; bottom: 18px; right: 28px; animation: pulse-op 1s infinite; cursor: pointer; }
+
+/* NEXT / SKIP: the only way (with ENTER or the top pad button) to advance dialogue */
+#next-btn {
+    position: absolute; right: 28px; bottom: 26px; z-index: 80; display: none;
+    align-items: center; gap: 12px;
+    font-family: 'Lilita One', sans-serif; font-size: 32px; letter-spacing: 1px;
+    padding: 10px 24px; margin: 0;
+    background: #3F8A78; color: #F7E3A9; border-color: #F7E3A9; box-shadow: 4px 4px 0 #1E4A40;
+}
+#next-btn .next-hint { font-family: 'Fredoka', sans-serif; font-size: 18px; background: #F7E3A9; color: #3F8A78; border-radius: 6px; padding: 1px 8px; }
+#next-btn.dim { opacity: 0.45; }

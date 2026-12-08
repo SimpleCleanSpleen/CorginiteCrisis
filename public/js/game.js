@@ -1207,7 +1207,7 @@ const actionApi = {
     resetCamera,
     shake: (a) => { cam.shake = Math.max(cam.shake, a); },
     caption: (txt) => { captionEl.textContent = txt; captionEl.style.display = txt ? 'block' : 'none'; },
-    letterbox: (on) => { letterboxEl.classList.toggle('on', on); skipEl.style.display = on ? 'block' : 'none'; },
+    letterbox: (on) => { letterboxEl.classList.toggle('on', on); skipEl.style.display = 'none'; }, // the SKIP button replaces the old hint
     staticBurst: (ms) => { staticEl.style.backgroundImage = `url(${noiseTex()})`; staticEl.classList.add('on'); setTimeout(() => staticEl.classList.remove('on'), ms); },
     flashScreen: () => { flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on'); },
 };
@@ -1234,6 +1234,7 @@ function renderCodecFrame() {
         corg.hide();
         hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none';
         action = new ActionScene(actionApi, frame.part);
+        lockAdvance();
         action.start(() => { action = null; corgModel.visible = false; cutsceneIndex++; renderCodecFrame(); });
         if (params.has('cutt')) action.update(parseFloat(params.get('cutt')));
         return;
@@ -1241,9 +1242,8 @@ function renderCodecFrame() {
     codecMenu.style.display = 'flex';
     $('codec-name').innerText = frame.speaker;
     $('codec-name').style.color = '#679481';
+    lockAdvance();
     $('codec-text').innerText = frame.text;
-    $('codec-advance').textContent = isPad(lastDevice()) ? '▼ PRESS ' + labels().jump.replace(/<[^>]+>/g, '') + ' TO CONTINUE'
-        : lastDevice() === 'touch' ? '▼ TAP TO CONTINUE' : '▼ CLICK OR PRESS ANY KEY';
     requestAnimationFrame(fitCodecText);
     const img = $('codec-img');
     img.className = 'codec-portrait';
@@ -1290,7 +1290,30 @@ function advanceCodec() {
 function stopAction() {
     if (action) { const a = action; action = null; a.onDone = null; a.skip(); }
 }
-codecMenu.addEventListener('click', advanceCodec);
+// Advancing dialogue / cutscenes / instruction cards needs a button gameplay never uses
+// (ENTER, the top face button, or the on-screen NEXT button), plus a short lockout so a
+// jump that was already in progress can't skip the first lines.
+let advanceLockUntil = 0;
+const ADVANCE_LOCK_MS = 600;
+function lockAdvance() { advanceLockUntil = performance.now() + ADVANCE_LOCK_MS; }
+function userAdvance() {
+    if (performance.now() < advanceLockUntil) return;
+    lockAdvance();
+    if (gameState === 'TUTORIAL_TEXT') dismissTutorialMsg();
+    else if (gameState === 'CUTSCENE') advanceCodec();
+}
+const nextBtn = $('next-btn');
+function updateNextBtn() {
+    const show = gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE';
+    nextBtn.style.display = show ? 'flex' : 'none';
+    if (!show) return;
+    const label = action ? 'SKIP' : 'NEXT';
+    const dev = lastDevice();
+    const hint = isPad(dev) ? labels(dev).next : dev === 'touch' ? '' : 'ENTER';
+    const html = `${label} ▶${hint ? `<span class="next-hint">${hint}</span>` : ''}`;
+    if (nextBtn.dataset.html !== html) { nextBtn.innerHTML = html; nextBtn.dataset.html = html; }
+    nextBtn.classList.toggle('dim', performance.now() < advanceLockUntil);
+}
 
 // ------------------------------------------------------------------ tutorials
 function startNextTutorial(isInitial) {
@@ -1303,7 +1326,7 @@ function startNextTutorial(isInitial) {
     }
     const first = !currentTutType;
     currentTutType = tutorialQueue.shift();
-    tutPhase = 0; tutProgress = 0;
+    tutPhase = 0; tutProgress = 0; score = 0;
     const want = tutHeroFor(currentTutType);
     if (!isInitial || !corg || corg.hero !== want) { corg = new Corg(want); corg.x = 100; }
     const intro = first && trainingMode === 'basic' ? '<div class="tut-banner">TRAINING: clear all 4 drills to start your first mission</div>'
@@ -1358,7 +1381,18 @@ function tutCard(type) {
     };
     return cards[type] ? cards[type]() : '';
 }
-function showTutorialMsg(msg) { gameState = 'TUTORIAL_TEXT'; tutorialMsgBox.innerHTML = msg; tutorialMsgBox.style.display = 'block'; }
+function tutObjective() {
+    switch (currentTutType) {
+        case 'movement': return 'MAIL: ' + Math.min(score, 4) + '/4';
+        case 'sploot': return 'SPLOOT: ' + tutProgress + '/' + tutGoal;
+        case 'control': return 'STEER: ' + tutProgress + '/' + tutGoal;
+        case 'health': return 'HEARTS: ' + currentHealth + '/' + MAX_HEALTH;
+        case 'bellajump': return 'HIGH MAIL: ' + Math.min(score, 3) + '/3';
+        case 'bellashout': return 'SHOUT: ' + tutProgress + '/' + tutGoal;
+        default: return '';
+    }
+}
+function showTutorialMsg(msg) { lockAdvance(); gameState = 'TUTORIAL_TEXT'; tutorialMsgBox.innerHTML = msg; tutorialMsgBox.style.display = 'block'; }
 function dismissTutorialMsg() {
     if (gameState !== 'TUTORIAL_TEXT') return;
     tutorialMsgBox.style.display = 'none';
@@ -1627,8 +1661,7 @@ window.addEventListener('touchstart', (e) => {
     noteDevice('touch');
     if (e.target.closest('.menu-btn') || e.target.closest('#codec-menu')) return;
     sfx.unlock();
-    if (gameState === 'TUTORIAL_TEXT') { e.preventDefault(); dismissTutorialMsg(); return; }
-    if (gameState === 'CUTSCENE') { e.preventDefault(); advanceCodec(); return; }
+    if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') { e.preventDefault(); return; } // only the NEXT button advances
     const gameW = window.innerHeight > window.innerWidth ? window.innerHeight : window.innerWidth;
     Array.from(e.changedTouches).forEach(t => {
         const pos = getGameTouch(t);
@@ -1691,8 +1724,11 @@ window.addEventListener('keydown', (e) => {
     noteDevice('keyboard');
     sfx.unlock();
     if (e.code === 'KeyM' && !e.repeat) { music.toggleMute(); updateMusicBtn(); }
-    if (gameState === 'TUTORIAL_TEXT') { dismissTutorialMsg(); return; }
-    if (gameState === 'CUTSCENE') { if (!e.repeat) advanceCodec(); return; }
+    // dialogue, cutscenes and instruction cards only move on with ENTER
+    if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') {
+        if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) userAdvance();
+        return;
+    }
     if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
     if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
     if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
@@ -1716,8 +1752,7 @@ window.addEventListener('mousedown', (e) => {
     if (e.target.closest('.menu-btn') || e.target.closest('#codec-menu')) return;
     sfx.unlock();
     if (gameState === 'VIEWER' && viewer) { viewer.drag = e.clientX; return; }
-    if (gameState === 'TUTORIAL_TEXT') { dismissTutorialMsg(); return; }
-    if (gameState === 'CUTSCENE') { advanceCodec(); return; }
+    if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') return; // use the NEXT button
     if (gameState === 'PLAY') corg.flap();
     else if (gameState === 'GAMEOVER' && playMode !== 'TUTORIAL') quickRestart();
 });
@@ -1787,8 +1822,7 @@ function pollGamepad(frameTime) {
         return;
     }
     keys.left = keys.right = keys.down = keys.shift = false;
-    if (gameState === 'TUTORIAL_TEXT') { if (edge(0) || edge(9)) dismissTutorialMsg(); return; }
-    if (gameState === 'CUTSCENE') { if (edge(0) || edge(1) || edge(9)) advanceCodec(); return; }
+    if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') { if (edge(3)) userAdvance(); return; } // top face button only
     if (gameState === 'PAUSE' && edge(9)) { goBack(); return; }
     // menus: d-pad / stick to move the highlight, south to select, east to go back
     const menu = activeMenuEl();
@@ -2045,6 +2079,7 @@ function frame(t, render) {
         const gamePaused = gameState === 'PAUSE' || gameState === 'OBJECTIVE' || (gameState === 'CONTROLS' && previousMenuState === 'PAUSE');
         if (gamePaused && !music.paused) music.pause();
         else if (!gamePaused && music.paused) music.resume();
+        updateNextBtn();
         if (bot && gameState === 'TUTORIAL_TEXT' && (frameCount++ % 30 === 0)) dismissTutorialMsg();
         if (paused) { if (render) { renderer.render(scene, camera); requestAnimationFrame(loop); } return; }
         dt = Math.min(frameTime / 16.67, 2);
@@ -2059,6 +2094,13 @@ function frame(t, render) {
                 } else hudScore.innerText = 'SCORE: ' + score + '/' + (levelGoals[currentLevel] || '∞');
                 hudLevelInd.style.display = 'block';
                 hudLevelInd.innerText = 'LVL ' + currentLevel + (cfg.lizards ? ' · LIZARD ATTACK' : cfg.hero === 'bella' ? ' · BARKY BELLA' : '');
+            } else if (playMode === 'TUTORIAL' && currentTutType) {
+                // drills get the same objective box as missions
+                hudScore.style.display = 'block';
+                hudScore.innerText = tutObjective();
+                tutorialProgressHUD.style.display = 'none';
+                hudLevelInd.style.display = 'block';
+                hudLevelInd.innerText = trainingMode === 'basic' ? 'TRAINING' : trainingMode === 'bella' ? "BELLA'S DRILLS" : 'TUTORIAL';
             } else hudLevelInd.style.display = 'none';
             hudHealth.style.display = 'flex';
         } else {
@@ -2268,6 +2310,7 @@ function frame(t, render) {
 
 // ------------------------------------------------------------------ boot
 async function boot() {
+    addBtnListener('next-btn', userAdvance);
     await preloadLogo();
     initFirebase();
     resize();
