@@ -38,7 +38,7 @@
     ],
     "redirects": [
       {
-        "source": "/classic",
+        "regex": "^/classic$",
         "destination": "/classic/",
         "type": 301
       }
