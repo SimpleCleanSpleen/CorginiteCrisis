@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Corginite Crisis</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+    iframe { display: block; width: 100%; height: 100%; border: 0; }
+  </style>
+</head>
+<body>
+  <!-- itch.io zip upload: embeds the live game instead of redirecting to it.
+       A redirect swaps the itch frame's document for corginitecrisis.quest, which
+       drops the permissions itch grants that frame (gamepad, fullscreen, autoplay).
+       Embedding keeps itch's frame in place and passes those permissions down. -->
+  <iframe src="https://corginitecrisis.quest/"
+          allow="gamepad *; autoplay *; fullscreen *"
+          allowfullscreen></iframe>
+  <script>
+    // send keyboard focus into the game so arrow keys / space don't scroll itch's page
+    const f = document.querySelector('iframe');
+    f.addEventListener('load', () => f.focus());
+    window.addEventListener('click', () => f.focus());
+  </script>
+</body>
+</html>

@@ -1798,8 +1798,30 @@ function padMoveFocus(dx, dy, container) {
     }
     if (best) padSetFocus(best);
 }
+// Gamepads can be blocked by the page's Permissions Policy (e.g. when the game
+// runs inside another site's iframe, like an itch.io embed). In that case
+// getGamepads() throws every call, so check once, and on any failure switch
+// polling off for good; keyboard, mouse and touch are unaffected.
+let gamepadsOK = (() => {
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return false;
+    try {
+        const pol = document.permissionsPolicy || document.featurePolicy;
+        if (pol && typeof pol.allowsFeature === 'function' && !pol.allowsFeature('gamepad')) return false;
+    } catch (e) { /* policy API missing or odd: just try getGamepads below */ }
+    return true;
+})();
+if (!gamepadsOK) console.info('Gamepad input unavailable here (blocked or unsupported); keyboard/touch still work.');
+function readGamepads() {
+    if (!gamepadsOK) return null;
+    try { return navigator.getGamepads() || null; } catch (e) {
+        gamepadsOK = false;
+        console.info('Gamepad input disabled:', e && e.message);
+        return null;
+    }
+}
 function pollGamepad(frameTime) {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = readGamepads();
+    if (!pads) { if (padPrev.length) padPrev = []; return; }
     let gp = null;
     for (const p of pads) if (p && p.connected) { gp = p; break; }
     if (!gp) { padPrev = []; return; }
@@ -2070,7 +2092,10 @@ let simulating = false;
 function frame(t, render) {
     try {
         if (!Number.isFinite(lastTime)) lastTime = t;
-        if (render) pollGamepad(Math.max(0, Math.min(t - lastTime, 100)) || 16);
+        if (render) {
+            try { pollGamepad(Math.max(0, Math.min(t - lastTime, 100)) || 16); }
+            catch (e) { gamepadsOK = false; console.warn('Gamepad polling stopped:', e); }
+        }
         let frameTime = Math.max(0, Math.min(t - lastTime, 100));
         if (!Number.isFinite(frameTime)) frameTime = 16.67;
         lastTime = t;

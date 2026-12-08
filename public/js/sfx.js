@@ -5,7 +5,7 @@ export function getCtx() {
     if (!ctx) {
         try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state === 'suspended') { try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* autoplay blocked until a gesture */ } }
     return ctx;
 }
 function ac() {

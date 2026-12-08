@@ -1,6 +1,7 @@
 // Same Firebase project as the 2D game (corginitecrisis): Google login,
 // anonymous fallback, and level progress shared with the 2D version.
 /* global firebase */
+import { getItem, setItem } from './storage.js';
 const appId = 'corginitecrisis';
 const firebaseConfig = {
     apiKey: "AIzaSyAOqB43_yhJpGV05MByUxrDj1GZEIYMyUk",
@@ -13,7 +14,7 @@ const firebaseConfig = {
 const DEV_EMAIL = 'jeremygobrecht@gmail.com';
 
 let auth = null, db = null, provider = null;
-export const account = { user: null, isDev: false, maxLevelBeaten: 0, trainingDone: localStorage.getItem('cc3d_training') === '1' };
+export const account = { user: null, isDev: false, maxLevelBeaten: 0, trainingDone: getItem('cc3d_training') === '1' };
 const listeners = [];
 export function onAccountChange(fn) { listeners.push(fn); }
 const emit = () => listeners.forEach(fn => { try { fn(account); } catch (e) { console.warn(e); } });
@@ -69,7 +70,7 @@ export async function toggleLogin() {
 
 export async function saveTrainingDone() {
     account.trainingDone = true;
-    localStorage.setItem('cc3d_training', '1');
+    setItem('cc3d_training', '1');
     emit();
     if (!account.user || !db) return;
     try { await progressDoc(account.user.uid).set({ trainingDone: true }, { merge: true }); } catch (e) { console.warn('Save training issue:', e); }

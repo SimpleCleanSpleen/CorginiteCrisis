@@ -1,6 +1,8 @@
 // Input devices: which one the player last used, controller detection,
 // button names per device, and the diagrams for the Controls screen.
 
+import { getItem, setItem } from './storage.js';
+
 export const DEVICES = ['keyboard', 'touch', 'xbox', 'switch', 'playstation'];
 export const DEVICE_NAMES = { keyboard: 'Keyboard', touch: 'Touch', xbox: 'Xbox', switch: 'Switch', playstation: 'PlayStation' };
 
@@ -8,11 +10,11 @@ function guessDevice() {
     const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
     return coarse ? 'touch' : 'keyboard';
 }
-let last = localStorage.getItem('cc3d_input');
+let last = getItem('cc3d_input');
 if (!DEVICES.includes(last)) last = guessDevice();
 export function lastDevice() { return last; }
 export function noteDevice(d) {
-    if (d !== last && DEVICES.includes(d)) { last = d; localStorage.setItem('cc3d_input', d); }
+    if (d !== last && DEVICES.includes(d)) { last = d; setItem('cc3d_input', d); }
 }
 export const isPad = (d) => d === 'xbox' || d === 'switch' || d === 'playstation';
 

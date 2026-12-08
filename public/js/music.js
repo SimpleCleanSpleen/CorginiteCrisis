@@ -4,6 +4,7 @@
 //   night - slow, creepy music-box theme for night missions (level 2+)
 //   dusk  - sassy, swung groove for Barky Bella (level 4)
 import { getCtx } from './sfx.js';
+import { getItem, setItem } from './storage.js';
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const NOTE_IDX = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11, Bb: 10, Eb: 3, Ab: 8 };
@@ -81,7 +82,7 @@ class Music {
         this.track = null;
         this.name = null;
         this.timer = null;
-        this.muted = localStorage.getItem('cc3d_music_muted') === '1';
+        this.muted = getItem('cc3d_music_muted') === '1';
         this.out = null;
     }
     ensureOut(ctx) {
@@ -132,7 +133,7 @@ class Music {
     }
     toggleMute() {
         this.muted = !this.muted;
-        localStorage.setItem('cc3d_music_muted', this.muted ? '1' : '0');
+        setItem('cc3d_music_muted', this.muted ? '1' : '0');
         if (this.out) this.out.gain.value = this.muted ? 0 : 0.55;
         return this.muted;
     }
