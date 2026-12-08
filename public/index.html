@@ -3,35 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>CorginiteCrisis</title>
-
+    <title>CorginiteCrisis 3D</title>
+    <link rel="icon" href="assets/icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Monofett&family=VT323&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Monofett&family=VT323&family=Lilita+One&family=Rubik:wght@800&family=Bungee&family=Patrick+Hand&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
+    <script type="importmap">
+        { "imports": { "three": "./vendor/three.module.js" } }
+    </script>
 </head>
 <body>
 <div id="game-wrapper">
     <canvas id="gameCanvas"></canvas>
 
-    <div id="corgi-container">
-        <img id="corgi-jump-overlay" src="assets/corgiJump.PNG" />
-        <img id="corgi-walk-overlay" src="assets/corgiWalk.PNG" class="apng-sprite" />
-        <img id="corgi-stand-overlay" src="assets/corgiStand.PNG" class="apng-sprite" />
-        <img id="corgi-dive-overlay" src="assets/corgiDive.PNG" class="apng-sprite" />
+    <div id="loading" class="menu-overlay" style="z-index: 90; background: #8D4645;">
+        <div class="menu-title">LOADING...</div>
     </div>
-
-    <!-- Hidden DOM img holders so the browser animates each APNG; canvas drawImage reads the live frame -->
-    <div id="anim-cache" style="position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;">
-        <img id="anim-b1a" src="assets/Building1a.png">
-        <img id="anim-b1b" src="assets/Building1b.png">
-        <img id="anim-b1c" src="assets/Building1c.png">
-    </div>
-
-    <div id="apng-container"></div>
 
     <div id="start-menu" class="menu-overlay">
-        <div class="menu-title">CorginiteCrisis</div>
+        <div class="menu-title">CorginiteCrisis<span class="title-3d">3D</span></div>
         <div style="display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; max-width: 900px;">
             <button class="ui-box menu-btn" id="start-btn">PLAY</button>
             <button class="ui-box menu-btn" id="level-select-btn">LEVELS</button>
@@ -39,6 +30,8 @@
             <button class="ui-box menu-btn" id="dev-start-btn">DEV MODE</button>
             <button class="ui-box menu-btn" id="controls-start-btn">CONTROLS</button>
             <button class="ui-box menu-btn" id="score-btn">HIGHSCORE</button>
+            <button class="ui-box menu-btn" id="music-btn">MUSIC: ON</button>
+            <a class="ui-box menu-btn" id="classic-btn" href="https://corginitecrisis.quest/classic/" style="text-decoration:none;">CLASSIC 2D</a>
             <button class="ui-box menu-btn" id="login-btn" style="background: #E4A082; border-color: #BA5851; color: #BA5851;">CONNECT GOOGLE</button>
         </div>
     </div>
@@ -65,9 +58,10 @@
     <div id="controls-menu" class="menu-overlay" style="display: none;">
         <div class="menu-title">CONTROLS</div>
         <div class="ui-box" style="font-size: 32px; padding: 25px; margin-bottom: 25px; line-height: 1.6;">
-            W / UP / SPACE / RIGHT-TAP - Jump<br>
+            W / UP / SPACE / RIGHT-TAP - Jump (Bella: double jump)<br>
             A / S / D / ARROWS / LEFT-DRAG - Move / Drop<br>
-            SHIFT / RIGHT-SWIPE-UP - Dash<br>
+            SHIFT / RIGHT-SWIPE-UP - Dash (Bella: shout)<br>
+            M - Music on/off<br>
             ESC - Pause / Back
         </div>
         <button class="ui-box menu-btn" id="controls-back-btn">BACK</button>
@@ -75,15 +69,13 @@
 
     <div id="objective-menu" class="menu-overlay" style="display: none;">
         <div class="menu-title">OBJECTIVE</div>
-        <div class="ui-box" id="objective-text" style="font-size: 32px; padding: 25px; margin-bottom: 25px;">
-            COLLECT 10 PIECES OF MAIL
-        </div>
+        <div class="ui-box" id="objective-text" style="font-size: 32px; padding: 25px; margin-bottom: 25px;">COLLECT 10 PIECES OF MAIL</div>
         <button class="ui-box menu-btn" id="objective-back-btn">BACK</button>
     </div>
 
     <div id="dev-menu" class="menu-overlay" style="display: none;">
-        <div class="menu-title" style="font-size: 60px; margin-bottom: 20px;">DEV MODE</div>
-        <div class="dev-btn-grid">
+        <div class="menu-title" style="font-size: 54px; margin-bottom: 14px;">DEV MODE</div>
+        <div class="dev-btn-grid dev-grid-wide">
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1a">drone1a</button>
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1b">drone1b</button>
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1c">drone1c</button>
@@ -91,12 +83,33 @@
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1e">drone1e</button>
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone3">drone3</button>
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone4">drone4</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="walker0">walker0</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="walker1">walker1</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="walker2">walker2</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="walker3">walker3</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="walker4">walker4</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="bike0">bike0</button>
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="bike1">bike1</button>
-            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="mailman1">mailman1</button>
-            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="mailman2">mailman2</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="bike2">bike2</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="bike3">bike3</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="bike4">bike4</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="lizard0">lizard0</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="lizard3">lizard3</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="lizardbike1">lizardbike1</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1f">drone1f</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1g">drone1g</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1h">drone1h</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1i">drone1i</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1j">drone1j</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="stalker">stalkers</button>
+            <button class="ui-box menu-btn dev-enemy-btn" data-enemy="truck">ramp truck</button>
+            <button class="ui-box menu-btn" id="dev-hero-btn">HERO: CORGI</button>
         </div>
-        <button class="ui-box menu-btn" id="test-cutscene-btn" style="background: #598B7C; border-color: #679481; color: #F7E3A9;">TEST CUTSCENE</button>
-        <button class="ui-box menu-btn" id="dev-back-btn">BACK</button>
+        <div style="display:flex; gap: 10px;">
+            <button class="ui-box menu-btn" id="viewer-btn" style="background: #598B7C; border-color: #679481; color: #F7E3A9;">MODEL VIEWER</button>
+            <button class="ui-box menu-btn" id="test-cutscene-btn" style="background: #598B7C; border-color: #679481; color: #F7E3A9;">TEST CUTSCENE</button>
+            <button class="ui-box menu-btn" id="dev-back-btn">BACK</button>
+        </div>
     </div>
 
     <div id="tutorial-menu" class="menu-overlay" style="display: none;">
@@ -106,6 +119,8 @@
         <button class="ui-box menu-btn tut-btn" data-tut="sploot">SPLOOT BOMB</button>
         <button class="ui-box menu-btn tut-btn" data-tut="control">CONTROLLED DRONE</button>
         <button class="ui-box menu-btn tut-btn" data-tut="health">RESTORE HEALTH</button>
+        <button class="ui-box menu-btn tut-btn tut-bella" data-tut="bellajump" style="display:none">BELLA: DOUBLE JUMP</button>
+        <button class="ui-box menu-btn tut-btn tut-bella" data-tut="bellashout" style="display:none">BELLA: SHOUT</button>
         <button class="ui-box menu-btn" id="tut-back-btn">BACK</button>
     </div>
 
@@ -113,7 +128,7 @@
         <div class="codec-scanlines"></div>
         <div style="width: 100%; height: 60%; display: flex; align-items: center; justify-content: center; z-index: 61;">
             <div style="display: flex; flex-direction: column; align-items: center;">
-                <img id="codec-img" src="assets/agentBarklee.png" class="codec-portrait" />
+                <img id="codec-img" src="assets/agentBarklee.png" class="codec-portrait" alt="" />
                 <div id="codec-name" style="color: #679481; font-family: 'VT323', monospace; font-size: 55px; margin-top: 20px;">AGENT BARKLEE</div>
                 <div style="color: #679481; font-family: 'VT323', monospace; font-size: 35px; margin-top: 5px;">140.15 MHz</div>
             </div>
@@ -124,6 +139,19 @@
         </div>
     </div>
 
+    <!-- 3D cutscene overlays -->
+    <div id="letterbox"><div class="bar top"></div><div class="bar bottom"></div></div>
+    <div id="cine-caption"></div>
+    <div id="skip-hint">▼ CLICK / TAP TO SKIP</div>
+    <div id="static-overlay"></div>
+    <div id="flash-overlay"></div>
+
+    <div id="viewer-hud">
+        <div class="ui-box viewer-title">MODEL VIEWER <span id="viewer-pose"></span></div>
+        <div class="viewer-help">Drag to spin. Top: corgi + drones · Middle: walkers + bikers · Back: level 2 lizards</div>
+        <button class="ui-box menu-btn" id="viewer-back-btn">BACK</button>
+    </div>
+
     <div id="hud-score" class="ui-box score-display">SCORE: 0</div>
     <div id="tutorial-progress" class="ui-box tutorial-score-display">0/3</div>
     <div id="hud-health"></div>
@@ -132,18 +160,18 @@
     <div id="tutorial-msg-box" class="ui-box"></div>
 
     <div id="hud-gameover" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 20; pointer-events: none; padding-bottom: 220px; box-sizing: border-box; background-color: rgba(141,70,69,0.5);">
-        <img src="assets/gameover.png" style="width: 650px; max-width: 90%; height: auto; margin-bottom: 10px; pointer-events: none;" />
+        <img src="assets/gameover.png" alt="Game over" style="width: 650px; max-width: 90%; height: auto; margin-bottom: 10px; pointer-events: none;" />
         <div class="ui-box" id="go-score" style="font-size: 40px; padding: 10px 30px; margin-bottom: 10px;">TOP SCORE: 0</div>
         <div class="ui-box menu-btn" id="quick-restart-btn" style="font-size: 26px; padding: 10px 30px; margin-bottom: 10px; pointer-events: auto;">QUICK RESTART</div>
         <div class="ui-box menu-btn" id="main-menu-btn" style="font-size: 26px; padding: 10px 30px; pointer-events: auto;">MAIN MENU</div>
     </div>
+    <pre id="crash-box"></pre>
 </div>
 
-<audio id="bgm" src="assets/turbo_zig_zag.mp3" loop></audio>
 
 <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore-compat.js"></script>
-<script src="game.js"></script>
+<script type="module" src="js/game.js"></script>
 </body>
 </html>

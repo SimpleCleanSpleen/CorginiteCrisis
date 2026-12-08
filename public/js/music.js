@@ -1,0 +1,227 @@
+// Original chiptune soundtrack, synthesized live with WebAudio (no audio files,
+// no licensing). Three looping tracks:
+//   day   - upbeat street chase (levels 1, 3, 5 and the menu)
+//   night - slow, creepy music-box theme for night missions (level 2+)
+//   dusk  - sassy, swung groove for Barky Bella (level 4)
+import { getCtx } from './sfx.js';
+
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const NOTE_IDX = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11, Bb: 10, Eb: 3, Ab: 8 };
+function nm(tok) { // "C#5" -> midi
+    const m = tok.match(/^([A-G][#b]?)(-?\d)$/);
+    return 12 * (parseInt(m[2], 10) + 1) + NOTE_IDX[m[1]];
+}
+// "E5 . G5 - C6" one token per eighth note: note, "-" hold, "." rest  -> [{step, midi, len}]
+function melody(str, stepsPerTok) {
+    const out = [];
+    const toks = str.trim().split(/\s+/);
+    let cur = null;
+    toks.forEach((t, i) => {
+        const step = i * stepsPerTok;
+        if (t === '-') { if (cur) cur.len += stepsPerTok; return; }
+        cur = null;
+        if (t === '.') return;
+        cur = { step, midi: nm(t), len: stepsPerTok };
+        out.push(cur);
+    });
+    return out;
+}
+
+const CH = {
+    C: [60, 64, 67], Am: [57, 60, 64], F: [53, 57, 60], G: [55, 59, 62],
+    Dm: [50, 53, 57], E: [52, 56, 59], Bdim: [47, 50, 53], Aaug: [57, 61, 65],
+    Dm7: [50, 53, 57, 60], G7: [55, 59, 62, 65], Bbmaj7: [46, 50, 53, 57], A7: [57, 61, 64, 67],
+};
+
+export const TRACKS = {
+    day: {
+        bpm: 134, bars: 8, swing: 0, vol: 0.9,
+        chords: ['C', 'Am', 'F', 'G', 'C', 'Am', 'F', 'G'],
+        lead: melody(`E5 . G5 . C6 - B5 A5   G5 - E5 . A5 - - .   F5 . A5 . C6 - D6 C6   B5 - G5 . D6 - - .
+                      E6 - D6 C6 B5 - C6 .   A5 - E5 . A5 B5 C6 .  D6 - C6 A5 F5 - A5 .   G5 - A5 B5 D6 - - .`, 2),
+        leadWave: 'square', leadVol: 0.12,
+        bass: (bar, step, root) => step % 2 === 0 ? (step % 4 === 0 ? root - 24 : root - 12) : null,
+        arp: (bar, step, ch) => ch[(step / 2 | 0) % ch.length] + 12,
+        arpEvery: 2, arpVol: 0.035,
+        drums: (bar, step) => ({ kick: step === 0 || step === 8 || (step === 10 && bar % 2), snare: step === 4 || step === 12, hat: step % 2 === 0 }),
+    },
+    night: {
+        bpm: 76, bars: 8, swing: 0, vol: 1,
+        chords: ['Am', 'Am', 'F', 'E', 'Dm', 'Bdim', 'F', 'E'],
+        // slow descending chromatic line under the music box - unsettling
+        lead: melody(`A5 - - - - - - -   - - - - - - - -   G#5 - - - - - - -   G5 - - - - - - -
+                      F#5 - - - - - - -  F5 - - - - - - -   E5 - - - - - - -    D#5 - - - E5 - - -`, 2),
+        leadWave: 'square', leadVol: 0.035, leadDetune: 14, leadVibrato: 22,
+        bass: (bar, step, root) => step === 0 ? root - 24 : null, bassLen: 16, bassWave: 'sine', bassVol: 0.16,
+        // music-box arpeggio, with a tritone that sneaks in every other bar
+        arp: (bar, step, ch) => {
+            const pat = [0, 2, 1, 2, 0, 2, 1, 3];
+            const i = pat[(step / 2 | 0) % 8];
+            if (i === 3) return bar % 2 ? ch[0] + 30 : ch[2] + 24;
+            return ch[i] + 24;
+        },
+        arpEvery: 2, arpVol: 0.07, arpWave: 'bell',
+        drums: (bar, step) => ({ heart: step === 0 || step === 3, tick: step % 4 === 0 && bar % 2 === 1, wind: step === 0 && bar % 4 === 0 }),
+    },
+    dusk: {
+        bpm: 108, bars: 8, swing: 0.18, vol: 0.9,
+        chords: ['Dm7', 'Dm7', 'G7', 'G7', 'Bbmaj7', 'A7', 'Dm7', 'Dm7'],
+        lead: melody(`A5 . . C6 D6 . C6 A5   G5 . F5 . D5 . . .   B5 . . D6 F6 . D6 B5   A5 . G5 . F5 . . .
+                      F5 . A5 . D6 - C6 .   C#6 - A5 . E6 - - .   D6 . C6 A5 G5 . F5 .  D5 - - . . . . .`, 2),
+        leadWave: 'square', leadVol: 0.09, leadDuty: true,
+        bass: (bar, step, root) => [0, 3, 6, 8, 10, 13].includes(step) ? root - 12 + ([0, 12, 7, 0, 10, 12][[0, 3, 6, 8, 10, 13].indexOf(step)]) : null,
+        bassWave: 'square', bassVol: 0.07,
+        stabs: (bar, step) => step === 4 || step === 12 || (step === 14 && bar % 2),
+        drums: (bar, step) => ({ kick: step === 0 || step === 7 || step === 10, snare: step === 4 || step === 12, hat: true, hatAccent: step % 4 === 2 }),
+    },
+};
+
+class Music {
+    constructor() {
+        this.track = null;
+        this.name = null;
+        this.timer = null;
+        this.muted = localStorage.getItem('cc3d_music_muted') === '1';
+        this.out = null;
+    }
+    ensureOut(ctx) {
+        if (!this.out) {
+            this.out = ctx.createGain();
+            this.out.gain.value = this.muted ? 0 : 0.55;
+            const comp = ctx.createDynamicsCompressor();
+            this.out.connect(comp); comp.connect(ctx.destination);
+            const len = ctx.sampleRate * 2;
+            this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+            const d = this.noise.getChannelData(0);
+            for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        }
+    }
+    play(name) {
+        if (this.name === name && this.timer) return;
+        this.stop();
+        const ctx = getCtx();
+        if (!ctx) return;
+        this.ensureOut(ctx);
+        this.name = name;
+        this.track = TRACKS[name];
+        this.step = 0;
+        this.nextTime = ctx.currentTime + 0.08;
+        this.timer = setInterval(() => this.schedule(), 25);
+    }
+    stop() {
+        if (this.timer) clearInterval(this.timer);
+        this.timer = null;
+        this.name = null;
+        this.paused = false;
+    }
+    // pause keeps the place in the song; resume picks up from the same step
+    pause() {
+        if (!this.timer) return;
+        clearInterval(this.timer);
+        this.timer = null;
+        this.paused = true;
+        if (this.out) this.out.gain.setTargetAtTime(0, getCtx().currentTime, 0.03);
+    }
+    resume() {
+        if (!this.paused || !this.track) { this.paused = false; return; }
+        const ctx = getCtx();
+        this.paused = false;
+        this.nextTime = ctx.currentTime + 0.06;
+        if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.55, ctx.currentTime, 0.03);
+        this.timer = setInterval(() => this.schedule(), 25);
+    }
+    toggleMute() {
+        this.muted = !this.muted;
+        localStorage.setItem('cc3d_music_muted', this.muted ? '1' : '0');
+        if (this.out) this.out.gain.value = this.muted ? 0 : 0.55;
+        return this.muted;
+    }
+    schedule() {
+        const ctx = getCtx();
+        if (!ctx || !this.track) return;
+        const tr = this.track;
+        const stepDur = 60 / tr.bpm / 4;
+        while (this.nextTime < ctx.currentTime + 0.15) {
+            const total = tr.bars * 16;
+            const s = this.step % total;
+            const bar = (s / 16) | 0, step = s % 16;
+            const swingOff = tr.swing && step % 2 === 1 ? stepDur * tr.swing : 0;
+            this.playStep(ctx, tr, bar, step, s, this.nextTime + swingOff, stepDur);
+            this.nextTime += stepDur;
+            this.step++;
+        }
+    }
+    voice(ctx, t, freq, dur, wave, vol, opts) {
+        opts = opts || {};
+        const g = ctx.createGain();
+        g.connect(this.out);
+        const peak = vol * (this.track.vol || 1);
+        const atk = opts.attack || 0.005;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(peak, t + atk);
+        if (wave === 'bell') {
+            g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, 0.9));
+        } else {
+            g.gain.setValueAtTime(peak, t + Math.max(atk, dur * 0.7));
+            g.gain.exponentialRampToValueAtTime(0.0001, t + dur + (opts.release || 0.06));
+        }
+        const end = t + Math.max(dur, wave === 'bell' ? 0.9 : 0) + 0.2;
+        const oscs = [];
+        const mk = (type, detune, mult) => {
+            const o = ctx.createOscillator();
+            o.type = type; o.frequency.value = freq * (mult || 1); o.detune.value = detune || 0;
+            o.connect(g); o.start(t); o.stop(end); oscs.push(o);
+            return o;
+        };
+        if (wave === 'bell') { mk('sine', 0, 1); mk('sine', 7, 2.01); mk('triangle', -5, 3); }
+        else {
+            mk(wave, 0);
+            if (opts.detune) mk(wave, opts.detune);
+        }
+        if (opts.vibrato) {
+            const lfo = ctx.createOscillator(), lg = ctx.createGain();
+            lfo.frequency.value = 5.2; lg.gain.value = opts.vibrato;
+            lfo.connect(lg); oscs.forEach(o => lg.connect(o.detune));
+            lfo.start(t); lfo.stop(end);
+        }
+    }
+    drum(ctx, t, kind, accent) {
+        const g = ctx.createGain(); g.connect(this.out);
+        const v = this.track.vol || 1;
+        if (kind === 'kick' || kind === 'heart') {
+            const o = ctx.createOscillator(); o.type = 'sine';
+            o.frequency.setValueAtTime(kind === 'heart' ? 90 : 140, t);
+            o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+            g.gain.setValueAtTime((kind === 'heart' ? 0.35 : 0.5) * v, t);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+            o.connect(g); o.start(t); o.stop(t + 0.25);
+            return;
+        }
+        const src = ctx.createBufferSource(); src.buffer = this.noise;
+        const f = ctx.createBiquadFilter();
+        let dur = 0.05, vol = 0.05;
+        if (kind === 'snare') { f.type = 'bandpass'; f.frequency.value = 1800; dur = 0.14; vol = 0.16; }
+        else if (kind === 'hat') { f.type = 'highpass'; f.frequency.value = 7000; dur = accent ? 0.06 : 0.03; vol = accent ? 0.06 : 0.035; }
+        else if (kind === 'tick') { f.type = 'highpass'; f.frequency.value = 5000; dur = 0.02; vol = 0.05; }
+        else if (kind === 'wind') { f.type = 'lowpass'; f.frequency.value = 500; dur = 3.5; vol = 0.05; }
+        src.connect(f); f.connect(g);
+        if (kind === 'wind') { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * v, t + 1.6); g.gain.linearRampToValueAtTime(0.0001, t + dur); }
+        else { g.gain.setValueAtTime(vol * v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+        src.start(t, Math.random()); src.stop(t + dur + 0.05);
+    }
+    playStep(ctx, tr, bar, step, s, t, stepDur) {
+        const ch = CH[tr.chords[bar]];
+        const root = ch[0];
+        for (const n of tr.lead) {
+            if (n.step === s) this.voice(ctx, t, mtof(n.midi), n.len * stepDur, tr.leadWave, tr.leadVol, { detune: tr.leadDetune, vibrato: tr.leadVibrato, attack: tr.leadVibrato ? 0.15 : 0.005 });
+        }
+        const b = tr.bass(bar, step, root);
+        if (b != null) this.voice(ctx, t, mtof(b), (tr.bassLen || 1.6) * stepDur, tr.bassWave || 'triangle', tr.bassVol || 0.18, { vibrato: tr.bassLen ? 10 : 0 });
+        if (tr.arp && step % tr.arpEvery === 0) this.voice(ctx, t, mtof(tr.arp(bar, step, ch)), stepDur * 1.5, tr.arpWave || 'square', tr.arpVol, {});
+        if (tr.stabs && tr.stabs(bar, step)) ch.forEach(m => this.voice(ctx, t, mtof(m + 12), stepDur * 0.9, 'square', 0.03, {}));
+        const d = tr.drums(bar, step);
+        for (const k of ['kick', 'snare', 'hat', 'heart', 'tick', 'wind']) if (d[k]) this.drum(ctx, t, k, d.hatAccent);
+    }
+}
+
+export const music = new Music();

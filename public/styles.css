@@ -23,33 +23,8 @@ canvas {
     position: absolute;
     top: 0;
     left: 0;
-}
-
-#apng-container {
-    position: absolute;
-    top: 0; left: 0; width: 100%; height: 100%;
-    pointer-events: none; overflow: hidden;
-}
-
-#corgi-container {
-    position: absolute;
-    top: 0; left: 0; width: 100%; height: 100%;
-    pointer-events: none; overflow: hidden;
-}
-
-.apng-sprite {
-    position: absolute;
-    top: 0; left: 0;
-    pointer-events: none;
-    will-change: transform;
-}
-
-#corgi-jump-overlay, #corgi-walk-overlay, #corgi-stand-overlay, #corgi-dive-overlay {
-    position: absolute;
-    top: 0; left: 0;
-    display: none;
-    pointer-events: none;
-    will-change: transform;
+    width: 100% !important;
+    height: 100% !important;
 }
 
 .menu-overlay {
@@ -214,3 +189,68 @@ canvas {
 #game-wrapper #tutorial-msg-box {
     transform-origin: top left;
 }
+
+/* ---------- 3D version additions ---------- */
+.title-3d {
+    font-family: 'VT323', monospace;
+    font-size: 64px;
+    color: #F7E3A9;
+    background: #598B7C;
+    border: 4px solid #F7E3A9;
+    border-radius: 10px;
+    padding: 0 12px;
+    margin-left: 16px;
+    vertical-align: middle;
+    text-shadow: none;
+}
+.dev-grid-wide { grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.dev-grid-wide .menu-btn { font-size: 20px; padding: 8px 10px; }
+
+#letterbox .bar {
+    position: absolute; left: 0; width: 100%; height: 0; background: #0a0606;
+    z-index: 30; transition: height 0.6s ease; pointer-events: none;
+}
+#letterbox .bar.top { top: 0; }
+#letterbox .bar.bottom { bottom: 0; }
+#letterbox.on .bar { height: 11%; }
+
+#cine-caption {
+    position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%);
+    width: 84%; max-width: 1100px; z-index: 31; display: none; pointer-events: none;
+    font-family: 'VT323', monospace; font-size: 36px; line-height: 1.25; color: #F7E3A9; text-align: center;
+    background: rgba(20, 8, 8, 0.7); border: 3px solid #DA6A5C; border-radius: 8px; padding: 12px 20px;
+    text-shadow: 2px 2px 0 #8D4645;
+}
+#skip-hint {
+    position: absolute; right: 30px; top: calc(11% + 14px); z-index: 31; display: none; pointer-events: none;
+    font-family: 'VT323', monospace; font-size: 28px; color: #F7E3A9; animation: pulse-op 1s infinite;
+}
+#static-overlay {
+    position: absolute; inset: 0; z-index: 32; pointer-events: none; opacity: 0;
+    background-size: 256px 256px; mix-blend-mode: screen;
+}
+#static-overlay.on { animation: static-burst 0.9s steps(10) forwards; }
+@keyframes static-burst {
+    0% { opacity: 0.95; background-position: 0 0; }
+    30% { opacity: 0.8; background-position: 60px 120px; }
+    60% { opacity: 0.6; background-position: 140px 30px; }
+    100% { opacity: 0; background-position: 200px 200px; }
+}
+#flash-overlay { position: absolute; inset: 0; z-index: 29; pointer-events: none; background: #F4FFB0; opacity: 0; }
+#flash-overlay.on { animation: flash 0.35s ease-out; }
+@keyframes flash { 0% { opacity: 0.55; } 100% { opacity: 0; } }
+
+#viewer-hud { display: none; position: absolute; inset: 0; z-index: 25; pointer-events: none; }
+#viewer-hud .viewer-title { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); font-size: 34px; padding: 8px 20px; white-space: nowrap; }
+#viewer-hud #viewer-pose { font-family: 'VT323', monospace; font-size: 30px; margin-left: 12px; }
+#viewer-hud .viewer-help { position: absolute; bottom: 24px; left: 30px; font-family: 'VT323', monospace; font-size: 26px; color: #8D4645; background: rgba(247,227,169,0.85); padding: 6px 12px; border-radius: 6px; }
+#viewer-hud #viewer-back-btn { position: absolute; bottom: 14px; right: 20px; pointer-events: auto; }
+
+#crash-box {
+    display: none; position: absolute; inset: 40px; z-index: 99; background: #8D4645; color: #F7E3A9;
+    font: 20px/1.4 monospace; padding: 30px; white-space: pre-wrap; overflow: auto;
+}
+
+/* lighter tint on the title screen so the attract-mode demo shows through */
+#start-menu { background: rgba(141, 70, 69, 0.28); }
+#start-menu .menu-title { text-shadow: 0 0 18px rgba(141,70,69,0.95), 0 4px 0 #8D4645; }
