@@ -14,7 +14,9 @@ const firebaseConfig = {
 const DEV_EMAIL = 'jeremygobrecht@gmail.com';
 
 let auth = null, db = null, provider = null;
-export const account = { user: null, isDev: false, maxLevelBeaten: 0, trainingDone: getItem('cc3d_training') === '1' };
+export const account = { user: null, isDev: false, maxLevelBeaten: parseInt(getItem('cc3d_maxlevel') || '0', 10) || 0, trainingDone: getItem('cc3d_training') === '1', cloudRecords: null, authError: null };
+// for records.js / crashlog.js
+export const fb = { get db() { return db; }, get auth() { return auth; }, appId };
 const listeners = [];
 export function onAccountChange(fn) { listeners.push(fn); }
 const emit = () => listeners.forEach(fn => { try { fn(account); } catch (e) { console.warn(e); } });
@@ -34,7 +36,10 @@ export function initFirebase() {
 
     auth.onAuthStateChanged(async (user) => {
         if (!user) {
-            try { await auth.signInAnonymously(); } catch (e) { console.warn('Auth init issue:', e); }
+            account.user = null; account.isDev = false; account.cloudRecords = null;
+            emit();
+            // guests: anonymous sign-in (if it's enabled for the Firebase project)
+            try { await auth.signInAnonymously(); } catch (e) { account.authError = e.code || String(e); console.info('Guest sign-in unavailable (' + account.authError + '); progress stays on this device.'); emit(); }
             return;
         }
         account.user = user;
@@ -42,7 +47,9 @@ export function initFirebase() {
         emit();
         try {
             const snap = await progressDoc(user.uid).get();
-            account.maxLevelBeaten = snap.exists ? (snap.data().maxLevelBeaten || 0) : 0;
+            // keep the best of this device and the cloud
+            account.maxLevelBeaten = Math.max(parseInt(getItem('cc3d_maxlevel') || '0', 10) || 0, snap.exists ? (snap.data().maxLevelBeaten || 0) : 0);
+            account.cloudRecords = snap.exists ? (snap.data().records || null) : null;
             // anyone who has already beaten a level has clearly done their training
             if (snap.exists && (snap.data().trainingDone || account.maxLevelBeaten >= 1)) account.trainingDone = true;
             emit();
@@ -50,8 +57,10 @@ export function initFirebase() {
     });
 }
 
+export function progressRef() { return account.user && db ? progressDoc(account.user.uid) : null; }
 export async function saveProgress(levelBeat) {
     account.maxLevelBeaten = Math.max(account.maxLevelBeaten, levelBeat);
+    setItem('cc3d_maxlevel', String(account.maxLevelBeaten));
     emit();
     if (!account.user || !db) return;
     try {
@@ -62,7 +71,7 @@ export async function saveProgress(levelBeat) {
 export async function toggleLogin() {
     if (!auth || !provider) return;
     if (account.user && !account.user.isAnonymous) {
-        try { await auth.signOut(); await auth.signInAnonymously(); } catch (e) { console.warn('Logout failed:', e); }
+        try { await auth.signOut(); } catch (e) { console.warn('Logout failed:', e); }
     } else {
         try { await auth.signInWithPopup(provider); } catch (e) { console.warn('Login failed:', e); }
     }

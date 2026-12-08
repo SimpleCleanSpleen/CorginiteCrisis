@@ -4,11 +4,14 @@
 //  B  (after level 2):  the reptilians overwhelm the perimeter, then Barklee's
 //                       tennis-ball mortar team wipes them out.
 //  C  (after level 3):  Super Corg breaks Barky Bella out of a mail-truck crate.
+//  D  (after level 6):  in the mothership's wreck, a mail sack wiggles... out pops
+//                       Hercules, a very grumpy old chihuahua.
 import * as THREE from 'three';
 import { buildWalker, buildTennisBall, buildMailTruck, bubbleTexture, LIZARD_SKINS } from './models.js';
 import { GROUND_Y } from './world.js';
 import { noOutline, disposeModel, G, B, Cy, addOutlines } from './toon.js';
 import { sfx } from './sfx.js';
+import { buildMothership } from './boss.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3;
 
@@ -36,7 +39,8 @@ export class ActionScene {
         a.letterbox(true);
         if (this.part === 'A') this.setupA();
         else if (this.part === 'B') this.setupB();
-        else this.setupC();
+        else if (this.part === 'C') this.setupC();
+        else this.setupD();
     }
 
     // ---------------------------------------------------------------- part A
@@ -168,6 +172,88 @@ export class ActionScene {
         a.setCameraTarget(new THREE.Vector3(-20, -150, a.D * 0.68), new THREE.Vector3(-20, -260, 0));
     }
 
+    // ---------------------------------------------------------------- part D: meeting Hercules
+    setupD() {
+        const a = this.api;
+        this.length = 15;
+        a.setTheme('dusk');
+        this.captions = [
+            [0.2, "The Postmaster General's mothership lies in a smoking heap in the street..."],
+            [2.4, '...but one of the mail sacks is still moving.'],
+            [5.0, 'Out tumbles a very small, very old, very annoyed chihuahua.'],
+            [10.6, 'One last scale tries to sneak away. Bad idea.'],
+            [12.6, 'Hercules has joined the resistance! (Whether he likes it or not.)'],
+        ];
+        // the wreck, nose-down and smoking
+        const wreck = buildMothership();
+        wreck.scale.setScalar(0.62);
+        wreck.position.set(430, GROUND_Y + 70, -200);
+        wreck.rotation.set(0.1, -0.4, 0.32);
+        this.group.add(wreck);
+        this.wreck = wreck;
+        this.smokeT = 0;
+        // a lumpy mail sack with a tie at the top
+        const sack = G(this.group, 120, GROUND_Y, 30);
+        const bag = new THREE.Group(); sack.add(bag);
+        const SK = 0xC9A27A;
+        const body = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshToonMaterial({ color: SK }));
+        body.scale.set(46, 52, 40); body.position.y = 50; bag.add(body);
+        B(bag, 0x8D6A55, 26, 8, 26, 0, 100, 0);
+        const neck = new THREE.Mesh(new THREE.ConeGeometry(16, 26, 10), new THREE.MeshToonMaterial({ color: SK }));
+        neck.position.y = 116; neck.rotation.z = Math.PI; bag.add(neck);
+        addOutlines(sack);
+        sack.add(this.makeSign('U.S. MALE', 0, 60, 42));
+        this.sack = { g: sack, bag };
+        // our heroes arrive from the left
+        this.corg.x = -780;
+        const bm = a.bellaModel;
+        bm.visible = true; bm.scale.setScalar(0.8);
+        this.bella = { x: -900, y: GROUND_Y, vx: 0, vy: 0, air: false, state: 'walk', flip: 0, caged: false, walkTo: -420 };
+        const hm = a.hercModel;
+        hm.visible = false; hm.scale.setScalar(0.95);
+        this.herc = { x: 120, y: GROUND_Y + 30, vx: 0, vy: 0, air: false, state: 'stand', face: -1, hidden: true };
+        let liz;
+        this.beats = [
+            [0.2, () => { this.corg.walkTo = -240; }],
+            [0.6, () => { this.bella.walking = true; }],
+            [2.4, () => { this.sackWiggle = 1; }],
+            [3.6, () => this.say('Hmph!', 120, 190, 'grump')],
+            [4.6, () => { this.sackWiggle = 2.5; }],
+            [5.2, () => this.burstSack()],
+            [6.3, () => { this.herc.shiver = 1.4; }],
+            [7.0, () => this.say('Took you long enough!', 90, 170, 'grump')],
+            [8.5, () => this.say("Who's grandpa?", -400, 160)],
+            [9.6, () => { this.herc.face = -1; this.say('GRANDPA?!', 70, 170, 'grump'); }],
+            [10.6, () => {
+                liz = this.addWalker(2, 560, 300, true, 1);
+                liz.z = 30; liz.state = 'stalk'; liz.tx = 300;
+                sfx.hiss();
+            }],
+            [11.7, () => { this.herc.face = 1; this.hercLunge(liz); }],
+            [12.4, () => this.say('Get off my lawn!', 300, 190, 'grump')],
+            [13.2, () => this.say('Bork!', -240, 150)],
+            [13.7, () => this.say('Iconic.', -420, 150)],
+        ];
+        a.setCameraTarget(new THREE.Vector3(-40, -150, a.D * 0.7), new THREE.Vector3(-40, -255, 0));
+    }
+
+    burstSack() {
+        const s = this.sack;
+        s.g.visible = false;
+        const p = s.g.position;
+        this.api.spawnParticles(p.x, p.y + 60, p.z + 20, [0xC9A27A, 0xF6E3AA, 0xF6E3AA, 0x8D6A55], 30, 9, true);
+        sfx.rip();
+        const h = this.herc;
+        h.hidden = false; h.air = true; h.vx = -120; h.vy = 720; h.y = GROUND_Y + 40; h.x = 120;
+        sfx.grumble();
+    }
+
+    hercLunge(target) {
+        const h = this.herc;
+        h.lunge = { target, t: 0 };
+        sfx.lunge();
+    }
+
     // Bella's speech bubble flies at a target and knocks it out
     shout(word, target) {
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word), transparent: true, depthWrite: false }));
@@ -191,13 +277,13 @@ export class ActionScene {
         return m;
     }
 
-    say(word, x, y) {
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word), transparent: true, depthWrite: false }));
+    say(word, x, y, style) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, style), transparent: true, depthWrite: false }));
         sp.position.set(x, GROUND_Y + y, 60);
         sp.scale.set(1, 1, 1);
         this.group.add(sp);
-        this.sprites.push({ sp, t: 0 });
-        sfx.collect();
+        this.sprites.push({ sp, t: 0, style });
+        if (style === 'grump') sfx.grumble(); else sfx.shout();
     }
 
     breakCrate() {
@@ -297,6 +383,7 @@ export class ActionScene {
         this.api.scene.remove(this.group);
         disposeModel(this.group);
         if (this.api.bellaModel) { this.api.bellaModel.visible = false; this.api.bellaModel.rotation.set(0, 0, 0); }
+        if (this.api.hercModel) { this.api.hercModel.visible = false; this.api.hercModel.rotation.set(0, 0, 0); }
         this.api.corgModel.visible = false;
         this.api.resetCamera();
         if (this.onDone) this.onDone();
@@ -347,8 +434,8 @@ export class ActionScene {
                 if (b.flip > 0) b.flip = Math.max(0, b.flip - dt);
                 b.state = b.vy > 0 ? 'jump' : 'fall';
                 if (b.y <= GROUND_Y) { b.y = GROUND_Y; b.air = false; b.state = 'stand'; }
-            } else if (this.sprites.length && this.sprites[this.sprites.length - 1].t < 0.4) b.state = 'shout';
-            else if (!b.air) b.state = 'stand';
+            } else if (this.sprites.length && this.sprites[this.sprites.length - 1].t < 0.4 && this.sprites[this.sprites.length - 1].style !== 'grump') b.state = 'shout';
+            else if (!b.air) b.state = b.walking ? 'walk' : 'stand';
             if (b.caged) {
                 // pacing back and forth inside the cage
                 const nx = 140 + Math.sin(this.t * 1.7) * 34;
@@ -361,6 +448,47 @@ export class ActionScene {
             const faceLeft = b.caged ? b.faceLeft : (b.air ? b.vx < 0 : !!b.faceLeft);
             bm.rotation.set(0, faceLeft ? Math.PI + 0.3 : -0.3, b.flip > 0 ? (1 - b.flip / 0.5) * Math.PI * 2 * (faceLeft ? 1 : -1) : 0);
             bm.userData.update(dt, b.state);
+        }
+        // Bella walking in (part D)
+        if (this.bella && this.bella.walking && this.bella.walkTo != null) {
+            const b = this.bella, d = b.walkTo - b.x;
+            if (Math.abs(d) > 4) { b.x += Math.sign(d) * 330 * dt; } else { b.walkTo = null; b.walking = false; }
+        }
+        // Hercules (part D)
+        if (this.herc) {
+            const h = this.herc, hm = this.api.hercModel;
+            let state = 'stand';
+            if (h.lunge) {
+                const tg = h.lunge.target;
+                h.lunge.t += dt;
+                const tx = tg ? tg.x - 60 : h.x + 200;
+                h.x += (tx - h.x) * Math.min(1, dt * 9);
+                state = 'bite';
+                if (h.lunge.t > 0.28 && tg && tg.alive) { sfx.bite(); this.vaporize(tg); this.api.shake(6); }
+                if (h.lunge.t > 0.5) h.lunge = null;
+            } else if (h.air) {
+                h.vy -= 2400 * dt; h.x += h.vx * dt; h.y += h.vy * dt;
+                state = h.vy > 0 ? 'jump' : 'fall';
+                if (h.y <= GROUND_Y) { h.y = GROUND_Y; h.air = false; }
+            } else if (h.shiver > 0) { h.shiver -= dt; state = 'glide'; }
+            else if (this.sprites.length && this.sprites[this.sprites.length - 1].style === 'grump' && this.sprites[this.sprites.length - 1].t < 0.5) state = 'shout';
+            hm.visible = !h.hidden;
+            hm.position.set(h.x, h.y, 40);
+            hm.rotation.set(0, h.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
+            hm.userData.update(dt, state);
+        }
+        if (this.sack && this.sackWiggle && this.sack.g.visible) {
+            const w = this.sackWiggle;
+            this.sack.bag.rotation.z = Math.sin(this.t * 22) * 0.08 * w;
+            this.sack.bag.scale.set(1 + Math.sin(this.t * 17) * 0.04 * w, 1 + Math.sin(this.t * 13) * 0.05 * w, 1);
+        }
+        if (this.wreck) {
+            this.smokeT -= dt;
+            if (this.smokeT <= 0) {
+                this.smokeT = 0.12;
+                const p = this.wreck.position;
+                this.api.spawnParticles(p.x + (Math.random() - 0.5) * 160, p.y + 80, p.z + 40, [0x6B6B6B, 0x8A8A8A, 0x4A4A4A], 1, 3);
+            }
         }
         if (this.crate && this.crate.broken) {
             for (const bar of this.crate.bars) {

@@ -3,6 +3,8 @@
 //   day   - upbeat street chase (levels 1, 3, 5 and the menu)
 //   night - slow, creepy music-box theme for night missions (level 2+)
 //   dusk  - sassy, swung groove for Barky Bella (level 4)
+//   boss  - driving minor-key battle theme (level 6)
+//   herc  - a grumpy old-timey ragtime shuffle for Hercules (level 7)
 import { getCtx } from './sfx.js';
 import { getItem, setItem } from './storage.js';
 
@@ -32,6 +34,7 @@ const CH = {
     C: [60, 64, 67], Am: [57, 60, 64], F: [53, 57, 60], G: [55, 59, 62],
     Dm: [50, 53, 57], E: [52, 56, 59], Bdim: [47, 50, 53], Aaug: [57, 61, 65],
     Dm7: [50, 53, 57, 60], G7: [55, 59, 62, 65], Bbmaj7: [46, 50, 53, 57], A7: [57, 61, 64, 67],
+    Em: [52, 55, 59], B: [47, 51, 54], D: [50, 54, 57], D7: [50, 54, 57, 60], C7: [48, 52, 55, 58], Cm: [48, 51, 55],
 };
 
 export const TRACKS = {
@@ -75,6 +78,27 @@ export const TRACKS = {
         stabs: (bar, step) => step === 4 || step === 12 || (step === 14 && bar % 2),
         drums: (bar, step) => ({ kick: step === 0 || step === 7 || step === 10, snare: step === 4 || step === 12, hat: true, hatAccent: step % 4 === 2 }),
     },
+    boss: {
+        bpm: 152, bars: 8, swing: 0, vol: 0.85,
+        chords: ['Em', 'Em', 'C', 'D', 'Em', 'Em', 'C', 'B'],
+        lead: melody(`E5 . E5 G5 B5 . A5 G5   F#5 . E5 . B4 - - .   C6 . B5 A5 G5 . E5 .   F#5 - G5 . A5 - - .
+                      E6 . D6 B5 C6 . B5 G5   A5 . G5 . E5 - - .   C6 . D6 . E6 - D6 C6   B5 - - . D#5 - - .`, 2),
+        leadWave: 'square', leadVol: 0.1,
+        bass: (bar, step, root) => step % 2 === 0 ? root - 24 + (step % 8 === 6 ? 12 : 0) : null, bassWave: 'sawtooth', bassVol: 0.09,
+        arp: (bar, step, ch) => ch[(step / 2 | 0) % ch.length] + 24, arpEvery: 2, arpVol: 0.025,
+        drums: (bar, step) => ({ kick: step % 4 === 0 || step === 14, snare: step === 4 || step === 12 || (bar % 4 === 3 && step >= 13), hat: true, hatAccent: step % 2 === 0 }),
+    },
+    herc: {
+        bpm: 116, bars: 8, swing: 0.22, vol: 0.85,
+        chords: ['C', 'C', 'A7', 'A7', 'D7', 'G7', 'C', 'G7'],
+        lead: melody(`E5 . G5 C6 . A5 G5 .   E5 . D5 . C5 - - .   C#5 . E5 A5 . G5 E5 .   C#5 . D5 E5 - - - .
+                      F#5 . A5 D6 . C6 A5 .  G5 . F5 . D5 - B4 .   C5 . E5 G5 C6 . B5 A5   G5 - - . . . . .`, 2),
+        leadWave: 'triangle', leadVol: 0.13,
+        // oom-pah: low root on the beat, chord stab on the off-beat
+        bass: (bar, step, root) => step % 4 === 0 ? root - 24 + (step % 8 === 4 ? 7 : 0) : null, bassWave: 'triangle', bassVol: 0.2,
+        stabs: (bar, step) => step % 4 === 2,
+        drums: (bar, step) => ({ kick: step % 8 === 0, snare: step % 8 === 4, hat: step % 4 === 2, tick: step === 14 }),
+    },
 };
 
 class Music {
@@ -83,12 +107,13 @@ class Music {
         this.name = null;
         this.timer = null;
         this.muted = getItem('cc3d_music_muted') === '1';
+        this.volume = 0.7;
         this.out = null;
     }
     ensureOut(ctx) {
         if (!this.out) {
             this.out = ctx.createGain();
-            this.out.gain.value = this.muted ? 0 : 0.55;
+            this.out.gain.value = this.level();
             const comp = ctx.createDynamicsCompressor();
             this.out.connect(comp); comp.connect(ctx.destination);
             const len = ctx.sampleRate * 2;
@@ -128,14 +153,19 @@ class Music {
         const ctx = getCtx();
         this.paused = false;
         this.nextTime = ctx.currentTime + 0.06;
-        if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.55, ctx.currentTime, 0.03);
+        if (this.out) this.out.gain.setTargetAtTime(this.level(), ctx.currentTime, 0.03);
         this.timer = setInterval(() => this.schedule(), 25);
     }
     toggleMute() {
         this.muted = !this.muted;
         setItem('cc3d_music_muted', this.muted ? '1' : '0');
-        if (this.out) this.out.gain.value = this.muted ? 0 : 0.55;
+        if (this.out) this.out.gain.value = this.level();
         return this.muted;
+    }
+    level() { return this.muted ? 0 : 0.8 * this.volume; }
+    setVolume(v) {
+        this.volume = Math.max(0, Math.min(1, v));
+        if (this.out && !this.paused) this.out.gain.value = this.level();
     }
     schedule() {
         const ctx = getCtx();

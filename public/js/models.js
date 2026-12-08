@@ -837,6 +837,99 @@ export function buildBella() {
     return root;
 }
 
+// ---------------------------------------------------------------- HERCULES (grumpy old chihuahua)
+// Fawn coat, a grey "old man" muzzle, huge ears, big dark eyes under grumpy
+// brows, and his teal sweater. Poses: walk, stand, jump, fall, glide (a
+// trembling float), bite (lunge), dive.
+export function buildHercules() {
+    const root = new THREE.Group();
+    const rig = G(root);
+    const F = 0xD3A466, F2 = 0xB4864C, CR = 0xF2DDB4, GRAY = 0xE9E0D0, TEAL = 0x3F9A8A, KNIT = 0xF3E2AE, PINK = 0xE9A08E, EYE = 0x231816;
+    const body = G(rig, 0, 50, 0);
+    S(body, F, 25, 16.5, 15.5, 0, 0, 0);
+    S(body, CR, 14, 15, 12.5, 17, -3, 0);
+    S(body, F, 17, 16, 15, -16, 2, 0);
+    // his sweater: covers the back half, with a cream stripe and a rolled collar
+    S(body, TEAL, 24, 18, 17, -5, 1.5, 0);
+    const stripe = Tor(body, KNIT, 16.6, 1.5, 3, 1.5, 0); stripe.rotation.y = Math.PI / 2; stripe.scale.set(1, 1.04, 1);
+    const stripe2 = Tor(body, KNIT, 16.2, 1.5, -12, 1.5, 0); stripe2.rotation.y = Math.PI / 2;
+    const roll = Tor(body, TEAL, 12.5, 3.4, 13, 4, 0); roll.rotation.y = Math.PI / 2; roll.rotation.x = 0.3;
+    const head = G(body, 30, 22, 0);
+    S(head, F, 16, 15, 15, 0, 0, 0);
+    S(head, F, 14, 12, 13.5, -2, 6, 0);           // apple-dome skull
+    S(head, GRAY, 8.6, 7, 8.6, 13, -5, 0);         // grey muzzle
+    S(head, GRAY, 5, 4, 9, 6, 6.5, 0);             // grey brow patch
+    S(head, EYE, 3.2, 2.8, 3.2, 21.2, -3, 0);      // nose
+    const jaw = G(head, 10, -9, 0);
+    S(jaw, GRAY, 7.4, 2.6, 6.6, 3, -0.5, 0);
+    B(head, 0x6A3A34, 7, 1.1, 6, 15.5, -9.4, 0).rotation.z = 0.12;  // a permanent frown
+    const brows = [];
+    for (const s of [-1, 1]) {
+        S(head, EYE, 5.6, 6.2, 3.6, 9, 2.4, s * 10);
+        S(head, 0xFFFFFF, 1.5, 1.5, 0.9, 11.6, 4.4, s * 12.6);
+        S(head, 0xFFFFFF, 0.8, 0.8, 0.6, 12.4, 1.2, s * 12.2);
+        // brows slope down toward the nose: a permanent scowl
+        const b = B(head, F2, 9, 2.4, 2.6, 8.5, 8.6, s * 10.2);
+        b.rotation.z = -0.38; b.rotation.y = s * -0.35;
+        brows.push(b);
+    }
+    const ears = [];
+    for (const s of [-1, 1]) {
+        const eg = G(head, -3, 11, s * 8.5);
+        eg.rotation.x = s * 0.42;
+        const e = Co(eg, F, 9.5, 31, 0, 14, 0, 12); e.scale.x = 0.42;
+        const ei = Co(eg, PINK, 6.6, 23, 1.6, 12, 0, 12); ei.scale.x = 0.25;
+        ears.push(eg);
+    }
+    const legs = [];
+    for (const [lx, lz, front] of [[17, 7, 1], [17, -7, 1], [-18, 7, 0], [-18, -7, 0]]) {
+        const p = G(body, lx, -10, lz);
+        Cap(p, F, 3.4, 20, 0, -12, 0);
+        S(p, CR, 4.4, 2.8, 4.2, 1.6, -24.5, 0);
+        p.userData = { front, side: lz > 0 ? 1 : -1 };
+        legs.push(p);
+    }
+    const tail = G(body, -30, 7, 0);
+    Co(tail, F, 3.4, 24, 0, 11, 0, 10);
+    tail.rotation.z = 0.95;
+    fitBottom(root, rig, 128, 118);
+    const st = { t: 0, pitch: 0, legF: 0, legB: 0, swing: 0, spread: 0, jaw: 0, headX: 30 };
+    root.userData.update = function (dt, state) {
+        st.t += dt;
+        const t = st.t, k = Math.min(1, dt * 14);
+        let pitch = 0, fl = 0, bl = 0, swing = 0, bob = 0, spread = 0, jawOpen = 0, headX = 30, shiver = 0.35, earUp = 0;
+        switch (state) {
+            case 'walk': swing = 0.85; bob = Math.abs(Math.sin(t * 18)) * 3; shiver = 0; break;
+            case 'jump': case 'flip': pitch = 0.2; fl = -1.0; bl = 1.0; shiver = 0; earUp = 0.3; break;
+            case 'fall': pitch = -0.1; fl = -0.5; bl = 0.5; shiver = 0.2; earUp = 0.5; break;
+            case 'glide': pitch = -0.05; spread = 1; shiver = 2.2; earUp = 0.9; break;   // the old-man shiver
+            case 'bite': case 'dash': pitch = -0.15; fl = -1.3; bl = 1.2; jawOpen = 1; headX = 35; shiver = 0; break;
+            case 'dive': pitch = -0.45; fl = -1.2; bl = -0.9; break;
+            case 'shout': jawOpen = 0.6; bob = Math.sin(t * 30) * 1.2; break;
+            default: bob = Math.sin(t * 3) * 0.8;
+        }
+        st.pitch += (pitch - st.pitch) * k; st.legF += (fl - st.legF) * k; st.legB += (bl - st.legB) * k;
+        st.swing += (swing - st.swing) * k; st.spread += (spread - st.spread) * k; st.jaw += (jawOpen - st.jaw) * k * 1.5;
+        st.headX += (headX - st.headX) * k;
+        body.rotation.z = st.pitch;
+        body.position.y = 50 + bob + Math.sin(t * 55) * shiver;
+        body.position.z = Math.sin(t * 61) * shiver * 0.6;
+        for (const p of legs) {
+            const ph = (p.userData.front ? 0 : Math.PI) + (p.userData.side > 0 ? 0 : Math.PI * 0.85);
+            p.rotation.z = (p.userData.front ? st.legF : st.legB) + Math.sin(t * 18 + ph) * st.swing;
+            p.rotation.x = p.userData.side * st.spread * 0.9;       // legs splay out to glide
+        }
+        head.position.x = st.headX;
+        head.rotation.z = Math.sin(t * 2) * 0.04 + st.jaw * 0.12;
+        jaw.rotation.z = -st.jaw * 0.6;
+        for (const e of ears) e.rotation.z = -earUp * 0.5 + Math.sin(t * (state === 'glide' ? 40 : 6) + e.position.z) * (state === 'glide' ? 0.12 : 0.03);
+        tail.rotation.z = 0.95 + Math.sin(t * (state === 'walk' ? 16 : 5)) * 0.25;
+    };
+    root.userData.update(0.016, 'stand');
+    addOutlines(root);
+    return root;
+}
+
 // ---------------------------------------------------------------- RAMP MAIL TRUCK (faces -x)
 export const TRUCK = { bodyW: 320, h: 196, rampLen: 190, roofY: 176 };
 export function buildMailTruck(lizard) {
@@ -892,26 +985,48 @@ export function buildMailTruck(lizard) {
 
 // ---------------------------------------------------------------- SPEECH BUBBLE (Bella's shout)
 const bubbleCache = new Map();
-export function bubbleTexture(word) {
-    if (bubbleCache.has(word)) return bubbleCache.get(word);
+const BUBBLE_STYLE = { bella: ['#FFF8FC', '#E86A9A'], grump: ['#EEF4F0', '#3F7D69'], boss: ['#FFF1E0', '#C9445A'] };
+export function bubbleTexture(word, style) {
+    const key = word + '|' + (style || 'bella');
+    if (bubbleCache.has(key)) return bubbleCache.get(key);
+    const [fill, ink] = BUBBLE_STYLE[style] || BUBBLE_STYLE.bella;
     const c = document.createElement('canvas');
     c.width = 320; c.height = 200;
     const g = c.getContext('2d');
-    g.fillStyle = '#FFF8FC'; g.strokeStyle = '#8D4645'; g.lineWidth = 10;
+    g.fillStyle = fill; g.strokeStyle = '#8D4645'; g.lineWidth = 10;
     const r = 40, x = 10, y = 10, w = 300, h = 140;
     g.beginPath();
     g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
     g.lineTo(80, y + h); g.lineTo(40, 192); g.lineTo(58, y + h);
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
     g.fill(); g.stroke();
-    let size = 86;
+    // long phrases go on two lines instead of shrinking to nothing
+    let lines = [word];
+    g.font = '60px "Lilita One"';
+    if (word.includes(' ') && g.measureText(word).width > w - 40) {
+        const words = word.split(' ');
+        let best = 1, bestW = Infinity;
+        for (let i = 1; i < words.length; i++) {
+            const wd = Math.max(g.measureText(words.slice(0, i).join(' ')).width, g.measureText(words.slice(i).join(' ')).width);
+            if (wd < bestW) { bestW = wd; best = i; }
+        }
+        lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+    }
+    let size = lines.length > 1 ? 58 : 86;
+    const widest = () => Math.max(...lines.map(l => g.measureText(l).width));
     g.font = `${size}px "Lilita One"`;
-    while (g.measureText(word).width > w - 40) { size -= 4; g.font = `${size}px "Lilita One"`; }
+    while (widest() > w - 40 && size > 20) { size -= 2; g.font = `${size}px "Lilita One"`; }
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 8; g.strokeStyle = '#8D4645'; g.strokeText(word, x + w / 2, y + h / 2 + 4);
-    g.fillStyle = '#E86A9A'; g.fillText(word, x + w / 2, y + h / 2 + 4);
+    g.lineJoin = 'round';
+    g.lineWidth = Math.max(3, size * 0.1); g.strokeStyle = '#8D4645';
+    const lh = size * 1.02;
+    lines.forEach((l, i) => {
+        const ly = y + h / 2 + 4 + (i - (lines.length - 1) / 2) * lh;
+        g.strokeText(l, x + w / 2, ly);
+        g.fillStyle = ink; g.fillText(l, x + w / 2, ly);
+    });
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    bubbleCache.set(word, t);
+    bubbleCache.set(key, t);
     return t;
 }

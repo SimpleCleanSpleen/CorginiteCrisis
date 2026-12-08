@@ -26,48 +26,106 @@
     <!-- every menu / HUD element lives in this layer, which is scaled to the screen -->
     <div id="ui-root">
 
-    <div id="loading" class="menu-overlay" style="z-index: 90; background: #8D4645;">
-        <div class="menu-title">LOADING...</div>
+    <!-- loading: a little corgi runs while the city loads -->
+    <div id="loading" class="menu-overlay">
+        <div class="load-run">
+            <svg viewBox="0 0 200 120" class="load-corgi" aria-hidden="true">
+                <g class="lc-body">
+                    <path class="lc-cape" d="M70 44 Q40 30 18 52 Q36 52 44 64 Q56 50 74 56 Z" fill="#6F9C87" stroke="#5E2C2C" stroke-width="4"/>
+                    <ellipse cx="96" cy="62" rx="44" ry="22" fill="#DB8E5E" stroke="#5E2C2C" stroke-width="4"/>
+                    <ellipse cx="102" cy="72" rx="30" ry="12" fill="#F6E0AE"/>
+                    <circle cx="144" cy="44" r="18" fill="#DB8E5E" stroke="#5E2C2C" stroke-width="4"/>
+                    <path d="M134 30 L132 8 L146 26 Z M150 28 L158 8 L160 32 Z" fill="#DB8E5E" stroke="#5E2C2C" stroke-width="4" stroke-linejoin="round"/>
+                    <ellipse cx="158" cy="50" rx="10" ry="7" fill="#F6E0AE"/>
+                    <circle cx="167" cy="48" r="3.5" fill="#3A2222"/>
+                    <rect x="136" y="38" width="20" height="7" rx="3" fill="#6F9C87"/>
+                    <circle cx="150" cy="41" r="2.2" fill="#FFF8EA"/>
+                </g>
+                <g class="lc-legs" stroke="#5E2C2C" stroke-width="4" fill="#F6E0AE">
+                    <rect class="lc-leg l1" x="68" y="76" width="11" height="24" rx="5"/>
+                    <rect class="lc-leg l2" x="82" y="76" width="11" height="24" rx="5"/>
+                    <rect class="lc-leg l3" x="116" y="76" width="11" height="24" rx="5"/>
+                    <rect class="lc-leg l4" x="128" y="76" width="11" height="24" rx="5"/>
+                </g>
+            </svg>
+            <div class="load-ground"></div>
+        </div>
+        <div class="load-title">LOADING THE CITY<span class="dots"></span></div>
+        <div class="load-bar"><div id="load-fill"></div></div>
+        <div class="load-tip" id="load-tip">Tip: hold DOWN while landing on a drone to sploot-bomb it.</div>
     </div>
 
+    <!-- title screen -->
     <div id="start-menu" class="menu-overlay">
         <div class="menu-title">CorginiteCrisis<span class="title-3d">3D</span></div>
-        <div style="display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; max-width: 900px;">
-            <button class="ui-box menu-btn" id="start-btn">PLAY</button>
+        <button class="ui-box menu-btn primary play-btn" id="start-btn">PLAY<span class="btn-sub" id="play-sub">Training</span></button>
+        <div class="menu-grid three">
             <button class="ui-box menu-btn" id="level-select-btn">LEVELS</button>
-            <button class="ui-box menu-btn" id="tut-start-btn">TUTORIAL</button>
-            <button class="ui-box menu-btn" id="dev-start-btn">DEV MODE</button>
+            <button class="ui-box menu-btn" id="tut-start-btn">TRAINING</button>
+            <button class="ui-box menu-btn" id="score-btn">LEADERBOARD</button>
             <button class="ui-box menu-btn" id="controls-start-btn">CONTROLS</button>
-            <button class="ui-box menu-btn" id="score-btn">HIGHSCORE</button>
-            <button class="ui-box menu-btn" id="music-btn">MUSIC: ON</button>
-            <button class="ui-box menu-btn fs-btn" id="fs-btn">FULLSCREEN</button>
-            <a class="ui-box menu-btn" id="classic-btn" href="https://corginitecrisis.quest/classic/" style="text-decoration:none;">CLASSIC 2D</a>
-            <button class="ui-box menu-btn" id="login-btn" style="background: #E4A082; border-color: #BA5851; color: #BA5851;">CONNECT GOOGLE</button>
+            <button class="ui-box menu-btn" id="settings-btn">SETTINGS</button>
+            <a class="ui-box menu-btn" id="classic-btn" href="https://corginitecrisis.quest/classic/">CLASSIC 2D</a>
         </div>
+        <div class="menu-row">
+            <button class="ui-box menu-btn small google" id="login-btn">CONNECT GOOGLE</button>
+            <button class="ui-box menu-btn small dev" id="dev-start-btn">DEV MODE</button>
+        </div>
+        <div class="menu-foot" id="account-line"></div>
         <div id="homescreen-tip">📲 For fullscreen on iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b></div>
     </div>
 
+    <!-- level select: cards with medals and best times -->
     <div id="level-menu" class="menu-overlay" style="display: none;">
-        <div class="menu-title" style="font-size: 60px; margin-bottom: 20px;">LEVEL SELECT</div>
-        <div class="dev-btn-grid" id="level-grid"></div>
-        <button class="ui-box menu-btn" id="level-back-btn" style="margin-top: 30px;">BACK</button>
+        <div class="panel wide">
+            <div class="panel-title">LEVELS</div>
+            <div class="level-grid" id="level-grid"></div>
+            <div class="medal-key"><span class="medal-dot gold"></span>no hits <span class="medal-dot silver"></span>1 hit <span class="medal-dot bronze"></span>cleared · finishing slower than par drops a medal one step</div>
+            <button class="ui-box menu-btn" id="level-back-btn">◀ BACK</button>
+        </div>
     </div>
 
+    <!-- online leaderboard, one board per level -->
     <div id="score-menu" class="menu-overlay" style="display: none;">
-        <div class="menu-title" id="score-title">HIGH SCORE: 0</div>
-        <button class="ui-box menu-btn" id="back-btn">BACK</button>
+        <div class="panel wide">
+            <div class="panel-title">LEADERBOARD</div>
+            <div class="lb-tabs" id="lb-tabs"></div>
+            <div class="lb-body" id="lb-body"></div>
+            <div class="lb-mine" id="lb-mine"></div>
+            <button class="ui-box menu-btn" id="back-btn">◀ BACK</button>
+        </div>
+    </div>
+
+    <!-- settings -->
+    <div id="settings-menu" class="menu-overlay" style="display: none;">
+        <div class="panel">
+            <div class="panel-title">SETTINGS</div>
+            <div class="set-row"><label for="set-music">Music</label><input type="range" id="set-music" class="set-range" min="0" max="100" step="5"><span class="set-val" id="set-music-val"></span></div>
+            <div class="set-row"><label for="set-sfx">Sound effects</label><input type="range" id="set-sfx" class="set-range" min="0" max="100" step="5"><span class="set-val" id="set-sfx-val"></span></div>
+            <div class="set-row"><label>Screen shake</label><div class="seg" id="set-shake"><button class="menu-btn seg-btn" data-v="on">ON</button><button class="menu-btn seg-btn" data-v="low">LOW</button><button class="menu-btn seg-btn" data-v="off">OFF</button></div></div>
+            <div class="set-row"><label>Hit pause <small>(a tiny freeze when things hit)</small></label><div class="seg" id="set-hitpause"><button class="menu-btn seg-btn" data-v="1">ON</button><button class="menu-btn seg-btn" data-v="0">OFF</button></div></div>
+            <div class="set-row"><label>Reduce motion <small>(no shake, flashes or camera swoops)</small></label><div class="seg" id="set-motion"><button class="menu-btn seg-btn" data-v="1">ON</button><button class="menu-btn seg-btn" data-v="0">OFF</button></div></div>
+            <div class="set-row fs-row"><label>Fullscreen</label><button class="ui-box menu-btn small fs-btn" id="fs-btn">FULLSCREEN</button></div>
+            <button class="ui-box menu-btn" id="settings-back-btn">◀ BACK</button>
+        </div>
     </div>
 
     <div id="pause-menu" class="menu-overlay" style="display: none;">
-        <div class="menu-title">PAUSED</div>
-        <button class="ui-box menu-btn" id="resume-btn">RESUME</button>
-        <button class="ui-box menu-btn" id="objective-btn">OBJECTIVE</button>
-        <button class="ui-box menu-btn" id="controls-pause-btn">CONTROLS</button>
-        <button class="ui-box menu-btn fs-btn" id="fs-pause-btn">FULLSCREEN</button>
-        <button class="ui-box menu-btn" id="quit-btn">MAIN MENU</button>
+        <div class="panel narrow">
+            <div class="panel-title">PAUSED</div>
+            <div class="pause-sub" id="pause-sub"></div>
+            <button class="ui-box menu-btn primary" id="resume-btn">RESUME</button>
+            <button class="ui-box menu-btn" id="restart-btn">RESTART LEVEL</button>
+            <button class="ui-box menu-btn" id="objective-btn">OBJECTIVE</button>
+            <div class="menu-row">
+                <button class="ui-box menu-btn small" id="controls-pause-btn">CONTROLS</button>
+                <button class="ui-box menu-btn small" id="settings-pause-btn">SETTINGS</button>
+            </div>
+            <button class="ui-box menu-btn" id="quit-btn">MAIN MENU</button>
+        </div>
     </div>
 
-    <div id="controls-menu" class="menu-overlay" style="display: none;">
+<div id="controls-menu" class="menu-overlay" style="display: none;">
         <div class="ctl-wrap">
             <div class="ctl-tabs" role="tablist">
                 <button class="ctl-tab" data-tab="keyboard" role="tab">⌨ Keyboard</button>
@@ -78,18 +136,45 @@
             </div>
             <div class="ctl-panel" id="ctl-panel" role="tabpanel"></div>
         </div>
-        <button class="ui-box menu-btn" id="controls-back-btn">BACK</button>
+        <button class="ui-box menu-btn" id="controls-back-btn">◀ BACK</button>
     </div>
 
+    
     <div id="objective-menu" class="menu-overlay" style="display: none;">
-        <div class="menu-title">OBJECTIVE</div>
-        <div class="ui-box" id="objective-text" style="font-size: 32px; padding: 25px; margin-bottom: 25px;">COLLECT 10 PIECES OF MAIL</div>
-        <button class="ui-box menu-btn" id="objective-back-btn">BACK</button>
+        <div class="panel narrow">
+            <div class="panel-title">OBJECTIVE</div>
+            <div class="objective-text" id="objective-text">COLLECT 10 PIECES OF MAIL</div>
+            <div class="objective-tips" id="objective-tips"></div>
+            <button class="ui-box menu-btn" id="objective-back-btn">◀ BACK</button>
+        </div>
+    </div>
+
+    <!-- level clear: medal, time, hits, leaderboard -->
+    <div id="results-menu" class="menu-overlay" style="display: none;">
+        <div class="panel results">
+            <div class="panel-title" id="res-title">LEVEL CLEAR!</div>
+            <div class="res-level" id="res-level"></div>
+            <div class="res-main">
+                <div class="medal-big" id="res-medal"><span>GOLD</span></div>
+                <div class="res-stats">
+                    <div class="res-stat"><span>TIME</span><b id="res-time">0:00</b></div>
+                    <div class="res-stat"><span>HITS</span><b id="res-hits">0</b></div>
+                    <div class="res-stat"><span>BEST</span><b id="res-best">-</b></div>
+                </div>
+            </div>
+            <div class="res-new" id="res-new">NEW PERSONAL BEST!</div>
+            <div class="res-lb" id="res-lb"></div>
+            <div class="menu-row">
+                <button class="ui-box menu-btn primary" id="res-continue-btn">CONTINUE ▶</button>
+                <button class="ui-box menu-btn" id="res-retry-btn">RETRY</button>
+            </div>
+        </div>
     </div>
 
     <div id="dev-menu" class="menu-overlay" style="display: none;">
-        <div class="menu-title" style="font-size: 54px; margin-bottom: 14px;">DEV MODE</div>
-        <div class="dev-btn-grid dev-grid-wide">
+        <div class="panel wide dev-panel">
+            <div class="panel-title">DEV MODE</div>
+            <div class="dev-btn-grid dev-grid-wide">
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1a">drone1a</button>
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1b">drone1b</button>
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="drone1c">drone1c</button>
@@ -118,27 +203,49 @@
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="stalker">stalkers</button>
             <button class="ui-box menu-btn dev-enemy-btn" data-enemy="truck">ramp truck</button>
             <button class="ui-box menu-btn" id="dev-hero-btn">HERO: CORGI</button>
-        </div>
-        <div style="display:flex; gap: 10px;">
-            <button class="ui-box menu-btn" id="viewer-btn" style="background: #598B7C; border-color: #679481; color: #F7E3A9;">MODEL VIEWER</button>
-            <button class="ui-box menu-btn" id="test-cutscene-btn" style="background: #598B7C; border-color: #679481; color: #F7E3A9;">TEST CUTSCENE</button>
-            <button class="ui-box menu-btn" id="dev-back-btn">BACK</button>
+            </div>
+            <div class="menu-row">
+                <button class="ui-box menu-btn small teal" id="viewer-btn">MODEL VIEWER</button>
+                <button class="ui-box menu-btn small teal" id="test-cutscene-btn">TEST CUTSCENE</button>
+                <button class="ui-box menu-btn small teal" id="crash-list-btn">CRASH REPORTS</button>
+                <button class="ui-box menu-btn small" id="dev-back-btn">◀ BACK</button>
+            </div>
+            <pre class="crash-list" id="crash-list" style="display:none"></pre>
         </div>
     </div>
 
     <div id="tutorial-menu" class="menu-overlay" style="display: none;">
-        <div class="menu-title" style="font-size: 60px; margin-bottom: 20px;">TUTORIALS</div>
-        <button class="ui-box menu-btn tut-btn" data-tut="all">ALL</button>
-        <button class="ui-box menu-btn tut-btn" data-tut="movement">MOVEMENT</button>
-        <button class="ui-box menu-btn tut-btn" data-tut="sploot">SPLOOT BOMB</button>
-        <button class="ui-box menu-btn tut-btn" data-tut="control">CONTROLLED DRONE</button>
-        <button class="ui-box menu-btn tut-btn" data-tut="health">RESTORE HEALTH</button>
-        <button class="ui-box menu-btn tut-btn tut-bella" data-tut="bellajump" style="display:none">BELLA: DOUBLE JUMP</button>
-        <button class="ui-box menu-btn tut-btn tut-bella" data-tut="bellashout" style="display:none">BELLA: SHOUT</button>
-        <button class="ui-box menu-btn" id="tut-back-btn">BACK</button>
+        <div class="panel wide">
+            <div class="panel-title">TRAINING</div>
+            <div class="tut-cols">
+                <div class="tut-col">
+                    <div class="tut-hero">SUPER CORG</div>
+                    <button class="ui-box menu-btn tut-btn primary" data-tut="all">ALL DRILLS</button>
+                    <button class="ui-box menu-btn tut-btn" data-tut="movement">FLY &amp; MOVE</button>
+                    <button class="ui-box menu-btn tut-btn" data-tut="sploot">SPLOOT BOMB</button>
+                    <button class="ui-box menu-btn tut-btn" data-tut="control">RIDE &amp; STEER</button>
+                    <button class="ui-box menu-btn tut-btn" data-tut="health">HEALTH</button>
+                </div>
+                <div class="tut-col">
+                    <div class="tut-hero bella">BARKY BELLA</div>
+                    <button class="ui-box menu-btn tut-btn tut-bella" data-tut="bellaall">ALL DRILLS</button>
+                    <button class="ui-box menu-btn tut-btn tut-bella" data-tut="bellajump">DOUBLE JUMP</button>
+                    <button class="ui-box menu-btn tut-btn tut-bella" data-tut="bellashout">SHOUT</button>
+                    <div class="tut-locked tut-bella-lock">🔒 Rescue Bella in level 3</div>
+                </div>
+                <div class="tut-col">
+                    <div class="tut-hero herc">HERCULES</div>
+                    <button class="ui-box menu-btn tut-btn tut-herc" data-tut="hercall">ALL DRILLS</button>
+                    <button class="ui-box menu-btn tut-btn tut-herc" data-tut="hercglide">SHIVER GLIDE</button>
+                    <button class="ui-box menu-btn tut-btn tut-herc" data-tut="hercbite">ANKLE BITE</button>
+                    <div class="tut-locked tut-herc-lock">🔒 Beat the boss in level 6</div>
+                </div>
+            </div>
+            <button class="ui-box menu-btn" id="tut-back-btn">◀ BACK</button>
+        </div>
     </div>
 
-    <div id="codec-menu" class="menu-overlay codec" style="display: none;">
+<div id="codec-menu" class="menu-overlay codec" style="display: none;">
         <div class="codec-scanlines"></div>
         <div class="codec-layout">
             <div class="codec-left">
@@ -155,7 +262,7 @@
     <!-- 3D cutscene overlays -->
     <div id="letterbox"><div class="bar top"></div><div class="bar bottom"></div></div>
     <div id="cine-caption"></div>
-    <div id="skip-hint">▼ CLICK / TAP TO SKIP</div>
+    <div id="skip-hint"></div>
     <div id="static-overlay"></div>
     <div id="flash-overlay"></div>
 
@@ -169,17 +276,21 @@
     <div id="tutorial-progress" class="ui-box tutorial-score-display">0/3</div>
     <div id="hud-health"></div>
     <div id="hud-countdown" class="ui-box center-countdown">3</div>
-    <div id="hud-level-indicator" class="ui-box score-display" style="top: 30px; bottom: auto; left: 30px; right: auto; font-size: 30px; padding: 10px 20px; display: none;">LVL 1</div>
+    <div id="hud-level-indicator" class="ui-box score-display level-ind">LVL 1</div>
+    <div id="boss-hud"><div class="boss-name" id="boss-name">THE POSTMASTER GENERAL</div><div class="boss-bar"><div id="boss-fill"></div></div></div>
+    <div id="hud-banner"></div>
     <div id="tutorial-msg-box" class="ui-box"></div>
 
-    <div id="hud-gameover" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 20; pointer-events: none; box-sizing: border-box; background-color: rgba(141,70,69,0.5);">
-        <img src="assets/gameover.png" alt="Game over" style="width: 650px; max-width: 70%; max-height: 42%; object-fit: contain; margin-bottom: 10px; pointer-events: none;" />
-        <div class="ui-box" id="go-score" style="font-size: 40px; padding: 10px 30px; margin-bottom: 10px;">TOP SCORE: 0</div>
-        <div class="ui-box menu-btn" id="quick-restart-btn" style="font-size: 26px; padding: 10px 30px; margin-bottom: 10px; pointer-events: auto;">QUICK RESTART</div>
-        <div class="ui-box menu-btn" id="main-menu-btn" style="font-size: 26px; padding: 10px 30px; pointer-events: auto;">MAIN MENU</div>
+    <div id="hud-gameover" class="menu-overlay">
+        <div class="panel narrow gameover">
+            <img src="assets/gameover.png" alt="Game over" class="go-img" />
+            <div class="go-score" id="go-score"></div>
+            <button class="ui-box menu-btn primary" id="quick-restart-btn">RETRY</button>
+            <button class="ui-box menu-btn" id="main-menu-btn">MAIN MENU</button>
+        </div>
     </div>
     <button class="ui-box menu-btn" id="next-btn">NEXT ▶</button>
-    <pre id="crash-box"></pre>
+    <div id="crash-box"><pre id="crash-text"></pre><button class="ui-box menu-btn" id="crash-menu-btn">RETURN TO MENU</button></div>
     </div>
 </div>
 

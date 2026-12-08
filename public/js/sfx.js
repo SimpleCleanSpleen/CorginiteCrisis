@@ -1,5 +1,7 @@
-// Tiny synthesized sound effects (no audio files needed).
-let ctx = null;
+// Synthesized sound effects (no audio files needed). Everything runs through
+// one sfx bus so the Settings volume slider controls it all.
+let ctx = null, bus = null;
+let volume = 0.8;
 // shared AudioContext (also used by the music sequencer)
 export function getCtx() {
     if (!ctx) {
@@ -9,49 +11,100 @@ export function getCtx() {
     return ctx;
 }
 function ac() {
-    if (sfx.muted) return null;
-    return getCtx();
+    if (sfx.muted || volume <= 0) return null;
+    const a = getCtx();
+    if (a && !bus) {
+        bus = a.createGain();
+        bus.gain.value = volume;
+        const comp = a.createDynamicsCompressor();
+        comp.threshold.value = -14; comp.ratio.value = 4;
+        bus.connect(comp); comp.connect(a.destination);
+    }
+    return a;
 }
+const noiseCache = new Map();
 function noiseBuf(a, dur) {
+    const key = Math.round(dur * 100);
+    if (noiseCache.has(key)) return noiseCache.get(key);
     const b = a.createBuffer(1, Math.floor(a.sampleRate * dur), a.sampleRate);
     const d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    noiseCache.set(key, b);
     return b;
 }
-function env(a, node, vol, attack, decay) {
+// gain envelope starting at time t (seconds from now)
+function env(a, node, vol, attack, decay, t) {
+    const t0 = a.currentTime + (t || 0);
     const g = a.createGain();
-    g.gain.setValueAtTime(0.0001, a.currentTime);
-    g.gain.exponentialRampToValueAtTime(vol, a.currentTime + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + attack + decay);
-    node.connect(g); g.connect(a.destination);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + decay);
+    node.connect(g); g.connect(bus);
     return g;
 }
-function noise(dur, filterType, freq, vol, q) {
+function noise(dur, filterType, freq, vol, q, t, freqEnd) {
     const a = ac(); if (!a) return;
+    const t0 = a.currentTime + (t || 0);
     const src = a.createBufferSource(); src.buffer = noiseBuf(a, dur);
-    const f = a.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q || 1;
-    src.connect(f); env(a, f, vol, 0.01, dur); src.start();
+    const f = a.createBiquadFilter(); f.type = filterType; f.frequency.setValueAtTime(freq, t0); f.Q.value = q || 1;
+    if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, t0 + dur);
+    src.connect(f); env(a, f, vol, 0.008, dur, t); src.start(t0);
 }
-function tone(type, f0, f1, dur, vol) {
+function tone(type, f0, f1, dur, vol, t, attack) {
     const a = ac(); if (!a) return;
+    const t0 = a.currentTime + (t || 0);
     const o = a.createOscillator(); o.type = type;
-    o.frequency.setValueAtTime(f0, a.currentTime);
-    o.frequency.exponentialRampToValueAtTime(f1, a.currentTime + dur);
-    env(a, o, vol, 0.01, dur); o.start(); o.stop(a.currentTime + dur + 0.05);
+    o.frequency.setValueAtTime(f0, t0);
+    o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+    env(a, o, vol, attack || 0.008, dur, t); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+// a quick "vowel": a buzzy tone through a formant filter - used for barks and shouts
+function voice(f0, f1, dur, vol, formant, t) {
+    const a = ac(); if (!a) return;
+    const t0 = a.currentTime + (t || 0);
+    const o = a.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = formant; f.Q.value = 4;
+    o.connect(f); env(a, f, vol, 0.01, dur, t); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+export function setSfxVolume(v) {
+    volume = Math.max(0, Math.min(1, v));
+    if (bus) bus.gain.value = volume;
 }
 export const sfx = {
-    unlock() { ac(); },
-    collect() { tone('square', 660, 1320, 0.12, 0.05); setTimeout(() => tone('square', 990, 1760, 0.1, 0.04), 70); },
-    bone() { tone('triangle', 440, 880, 0.2, 0.08); },
-    hurt() { tone('sawtooth', 300, 80, 0.3, 0.08); noise(0.15, 'lowpass', 900, 0.1); },
-    sploot() { noise(0.25, 'lowpass', 500, 0.25); tone('sine', 180, 50, 0.3, 0.2); },
+    muted: false,
+    unlock() { getCtx(); },
+    // mail: a bright two-note sparkle
+    collect() { tone('square', 988, 1976, 0.08, 0.05); tone('square', 1319, 2637, 0.12, 0.045, 0.07); tone('sine', 2637, 2637, 0.2, 0.03, 0.12); },
+    bone() { tone('triangle', 440, 660, 0.12, 0.09); tone('triangle', 660, 990, 0.18, 0.08, 0.1); },
+    heal() { this.bone(); },
+    hurt() { tone('sawtooth', 340, 70, 0.32, 0.09); noise(0.18, 'lowpass', 1200, 0.14, 1, 0, 200); voice(700, 380, 0.16, 0.08, 1100, 0.02); },
+    // squishy belly-flop thump
+    sploot() { tone('sine', 220, 45, 0.32, 0.28); noise(0.22, 'lowpass', 900, 0.22, 2, 0, 120); tone('triangle', 520, 160, 0.12, 0.08, 0.02); },
     crash() { noise(0.5, 'lowpass', 700, 0.3); },
-    jump() { tone('sine', 300, 600, 0.12, 0.04); },
-    dash() { noise(0.25, 'bandpass', 2200, 0.12, 0.8); },
+    jump() { tone('sine', 320, 640, 0.11, 0.05); },
+    dash() { noise(0.28, 'bandpass', 3200, 0.14, 0.9, 0, 900); tone('sine', 500, 900, 0.12, 0.03); },
+    lunge() { noise(0.14, 'bandpass', 2600, 0.12, 1.2, 0, 1400); tone('square', 260, 110, 0.09, 0.07, 0.06); noise(0.05, 'highpass', 3000, 0.12, 1, 0.07); },
     static() { noise(0.7, 'highpass', 3000, 0.12); },
-    hiss() { noise(0.8, 'highpass', 4500, 0.12); },
+    // lizard: breathy hiss that sweeps down, with a little rattle
+    hiss() { noise(0.7, 'highpass', 6500, 0.1, 0.7, 0, 2600); noise(0.25, 'bandpass', 4200, 0.05, 6, 0.1); },
     rip() { noise(0.25, 'bandpass', 1500, 0.25, 2); },
-    bite() { tone('square', 200, 90, 0.1, 0.08); noise(0.08, 'bandpass', 1200, 0.15); },
+    bite() { tone('square', 220, 90, 0.09, 0.08); noise(0.06, 'bandpass', 1600, 0.16, 2); },
     thwack() { tone('sine', 160, 60, 0.12, 0.2); noise(0.06, 'bandpass', 2500, 0.15); },
-    boom() { noise(0.9, 'lowpass', 400, 0.35); tone('sine', 120, 30, 0.6, 0.25); },
+    // drone crash: deep thump, crunchy debris, then a rumble tail
+    boom() { tone('sine', 140, 28, 0.7, 0.3); noise(1.0, 'lowpass', 900, 0.32, 0.8, 0, 120); noise(0.3, 'bandpass', 2200, 0.1, 1.5, 0.05); },
+    // Bella: a sassy two-syllable "bork"
+    shout() { voice(380, 300, 0.09, 0.12, 900); voice(320, 250, 0.12, 0.11, 700, 0.1); },
+    pop() { tone('sine', 700, 1400, 0.06, 0.07); noise(0.05, 'highpass', 2500, 0.08); },
+    // Hercules: a low, rumbly grumble
+    grumble() { voice(150, 120, 0.22, 0.1, 500); voice(135, 105, 0.2, 0.08, 420, 0.18); },
+    // boss
+    bossShot() { tone('square', 700, 300, 0.12, 0.05); noise(0.08, 'bandpass', 1800, 0.06, 2); },
+    bossHit() { tone('sawtooth', 220, 70, 0.4, 0.12); noise(0.3, 'bandpass', 900, 0.2, 1.5); tone('square', 880, 440, 0.18, 0.05, 0.05); },
+    bossWarn() { tone('square', 880, 880, 0.08, 0.05); tone('square', 660, 660, 0.08, 0.05, 0.14); },
+    bossRoar() { voice(110, 70, 0.9, 0.16, 380); noise(0.9, 'lowpass', 600, 0.14, 1, 0, 200); },
+    // UI
+    click() { tone('triangle', 900, 1200, 0.04, 0.04); },
+    medal() { [0, 0.09, 0.18, 0.3].forEach((t, i) => tone('square', [784, 988, 1175, 1568][i], [784, 988, 1175, 1568][i], 0.14, 0.05, t)); },
+    fanfare() { [[523, 0], [659, 0.12], [784, 0.24], [1047, 0.36], [784, 0.5], [1047, 0.62]].forEach(([f, t]) => tone('square', f, f, 0.14, 0.045, t)); },
 };

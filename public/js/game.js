@@ -3,39 +3,38 @@
 // 1600x900 "pixel" play field; models are placed in a matching 3D world.
 import { initFullscreen, toggleFullscreen, isFullscreen, fsSupported, showHomeScreenTip } from './fullscreen.js';
 import * as THREE from 'three';
-import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildMailTruck, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
+import { G, wx, wy } from './state.js';
+import { GAME_W, GAME_H, SCREEN_HEIGHT, TOTAL_LEVELS, levelGoals, LEVELS, HEROES, heroStats, GRAVITY, FLAP_STRENGTH, BASE_OBSTACLE_SPEED, BASE_OBSTACLE_FREQUENCY, BACKGROUND_SCROLL_SPEED, MAX_HEALTH, colliderect } from './config.js';
+import { Boss, BOSS_NAME, buildMothership } from './boss.js';
+import { recordRun, submitScore, fetchLeaderboard, bestFor, mergeCloudRecords, fmtTime, canSubmit, medalFor } from './records.js';
+import { settings, setSetting, onSettingsChange, shakeScale } from './settings.js';
+import { reportCrash, fetchCrashes } from './crashlog.js';
+import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, makeShadow, placeShadow, groundBlast, updateBlasts } from './fx.js';
+import { Obstacle, Lizard, Truck, RampBike, Pickup, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
+import { Hero, initHeroes, heroModels } from './hero.js';
+import { tutCard, doneCard } from './tutorials.js';
+import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene } from './story.js';
+import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildMailTruck, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR } from './buildings3d.js';
 import { ActionScene } from './cutscene.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
-import { sfx } from './sfx.js';
+import { sfx, setSfxVolume } from './sfx.js';
 import { music } from './music.js';
 import { DEVICES, lastDevice, noteDevice, isPad, padType, labels, controlsHTML } from './controls.js';
-// night missions get the creepy theme, Bella's dusk level gets her groove
+// night missions get the creepy theme, Bella's dusk level gets her groove; the boss
+// and Hercules have their own tracks
 const trackFor = (theme) => theme === 'night' ? 'night' : theme === 'dusk' ? 'dusk' : 'day';
+const levelTrack = () => levelCfg().track || trackFor(levelCfg().theme);
 
 // Testing shortcuts in the URL (?play=, ?viewer=, ?dev=, ...) only work when running
 // locally, so players on the live site can't skip levels or open dev mode.
 const LOCAL_TESTING = ['localhost', '127.0.0.1', ''].includes(location.hostname);
 const params = LOCAL_TESTING ? new URLSearchParams(location.search) : new URLSearchParams();
 
-// ------------------------------------------------------------------ levels
-const TOTAL_LEVELS = 5;
-const levelGoals = { 1: 10, 2: 0, 3: 10, 4: 10, 5: 0 }; // mail levels need 10; levels 2 & 5 are survival
-// Level 1: collect mail. Level 2: night-time lizard attack - just survive.
-// Level 3: ramp trucks launch bikes; ends with rescuing Barky Bella.
-// Level 4: play as Bella in a level like 3.
-// Level 5: Bella at night - the lizard ambush again, now with ramp trucks.
-// Levels get harder through new enemy types, not by getting faster.
-const LEVELS = {
-    1: { theme: 'day' },
-    2: { theme: 'night', lizards: true, survive: 75, aimDrones: true, droneSpeed: 1.25, noMail: true },
-    3: { theme: 'day', trucks: true },
-    4: { theme: 'dusk', trucks: true, hero: 'bella' },
-    5: { theme: 'night', hero: 'bella', lizards: true, trucks: true, survive: 75, aimDrones: true, droneSpeed: 1.25, noMail: true },
-};
+
 let surviveLeft = 0;
 let currentLevel = 1;
 let levelCompleteTriggered = false;
@@ -50,6 +49,7 @@ const codecMenu = $('codec-menu');
 const hudScore = $('hud-score'), hudLevelInd = $('hud-level-indicator'), tutorialProgressHUD = $('tutorial-progress');
 const hudHealth = $('hud-health'), hudCountdown = $('hud-countdown'), hudGameover = $('hud-gameover'), tutorialMsgBox = $('tutorial-msg-box');
 const viewerHud = $('viewer-hud');
+const settingsMenu = $('settings-menu'), resultsMenu = $('results-menu'), bossHud = $('boss-hud'), bannerEl = $('hud-banner');
 
 // ------------------------------------------------------------------ renderer
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: params.has('shot') });
@@ -57,7 +57,6 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const FOV = 30;
-const GAME_W = 1600, GAME_H = 900, SCREEN_HEIGHT = GAME_H;
 let SCREEN_WIDTH = GAME_W;
 const D = (GAME_H / 2) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 const camera = new THREE.PerspectiveCamera(FOV, GAME_W / GAME_H, 10, 16000);
@@ -70,9 +69,26 @@ const world = new World(scene, camera);
 const actors = new THREE.Group();
 scene.add(actors);
 
-// px (top-left origin, y down) -> world
-const wx = (px) => px - SCREEN_WIDTH / 2;
-const wy = (py) => GAME_H / 2 - py;
+// Expose the game's state to the split-out modules (see state.js)
+const shared = {
+    corg: () => corg, obstacles: () => obstacles, icons: () => icons, bones: () => bones, dt: () => dt,
+    gameState: () => gameState, playMode: () => playMode, currentLevel: () => currentLevel, score: () => score,
+    currentObsSpeed: () => currentObsSpeed, invulnTimer: () => invulnTimer, currentHealth: () => currentHealth,
+    currentTutType: () => currentTutType, tutGoal: () => tutGoal, tutProgress: () => tutProgress,
+    SCREEN_WIDTH: () => SCREEN_WIDTH, BASE_DRONE_WIDTH: () => BASE_DRONE_WIDTH, BIKE_SCALE: () => BIKE_SCALE,
+    MAILMAN_SCALE: () => MAILMAN_SCALE, ITEM_SCALE: () => ITEM_SCALE, CORGI_SCALE: () => CORGI_SCALE,
+};
+const setters = {
+    invulnTimer: (v) => { invulnTimer = v; }, tutProgress: (v) => { tutProgress = v; }, score: (v) => { score = v; },
+    currentHealth: (v) => { currentHealth = v; }, gameState: (v) => { gameState = v; },
+};
+for (const k of Object.keys(shared)) Object.defineProperty(G, k, { get: shared[k], set: setters[k] || (() => { throw new Error('G.' + k + ' is read-only'); }), enumerable: true });
+Object.assign(G, { actors, cam, scene, camera, levelCfg: () => levelCfg(), lizardsActive: () => lizardsActive(), tutorialProgressHUD });
+// camera shake and hit-pause both honour the player's settings
+let hitStopT = 0;
+G.shake = (a) => { cam.shake = Math.max(cam.shake, a * shakeScale()); };
+G.hitStop = (ms) => { if (settings.hitPause) hitStopT = Math.max(hitStopT, ms); };
+
 
 // ------------------------------------------------------------------ sizing
 let CORGI_SCALE = 1.2, BIKE_SCALE = 1.2, MAILMAN_SCALE = 1.2, BASE_DRONE_WIDTH = 213, ITEM_SCALE = 1.0;
@@ -114,7 +130,7 @@ function resize() {
 
     const m = isPortrait ? 1.35 : 1.0;
     CORGI_SCALE = 1.2 * m; BIKE_SCALE = 1.2 * m; MAILMAN_SCALE = 1.2 * m; BASE_DRONE_WIDTH = 213 * m; ITEM_SCALE = m;
-    if (corg) { const k = corg.hero === 'bella' ? 1.3 : 1; corg.w = 121 * CORGI_SCALE * k; corg.h = 86 * CORGI_SCALE * k; corg.fitModel(); }
+    if (corg) corg.resize();
     world.resize(SCREEN_WIDTH);
     fitCodecText();
 }
@@ -131,956 +147,51 @@ function fitCodecText() {
 if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
 window.addEventListener('resize', resize);
 
-// ------------------------------------------------------------------ constants (from the 2D game)
-const GRAVITY = 0.4, FLAP_STRENGTH = -10;
-const BASE_OBSTACLE_SPEED = 6.0, BASE_OBSTACLE_FREQUENCY = 1200, BACKGROUND_SCROLL_SPEED = 2.8;
+// ------------------------------------------------------------------ state
 let currentObsSpeed = BASE_OBSTACLE_SPEED, currentObsFreq = BASE_OBSTACLE_FREQUENCY;
-const MAX_HEALTH = 3;
 let currentHealth = MAX_HEALTH, invulnTimer = 0;
 let dt = 1, gameState = 'MENU', playMode = 'NORMAL', countdownTimer = 0, previousMenuState = 'MENU', currentDevEnemy = null;
 let tutorialQueue = [], currentTutType = null, tutPhase = 0, tutProgress = 0, tutGoal = 0, isAllTutorials = false;
-const keys = { left: false, right: false, down: false, shift: false };
+const keys = { left: false, right: false, down: false, shift: false, jump: false };
+G.keys = keys;
+const levelCfg = () => LEVELS[currentLevel] || LEVELS[1];
+const lizardsActive = () => playMode === 'NORMAL' && levelCfg().lizards;
 
-function colliderect(r1, r2) {
-    return r1.x < r2.x + r2.w && r1.x + r1.w > r2.x && r1.y < r2.y + r2.h && r1.y + r1.h > r2.y;
-}
 
+const maxHP = () => (corg ? corg.maxHP : MAX_HEALTH);
 function updateHealthHUD() {
     hudHealth.innerHTML = '';
-    for (let i = 0; i < MAX_HEALTH; i++) {
+    for (let i = 0; i < maxHP(); i++) {
         const fill = i < currentHealth ? '#DA6A5C' : '#924A48';
         hudHealth.innerHTML += `<svg width="45" height="45" viewBox="0 0 24 24" fill="${fill}" stroke="#8D4645" stroke-width="2" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>`;
     }
 }
 
-// ------------------------------------------------------------------ particles (3D)
-const particleMats = new Map();
-function pMat(color) {
-    if (!particleMats.has(color)) {
-        const m = noOutline(new THREE.MeshBasicMaterial({ color, transparent: true }));
-        m.userData.cached = true;
-        particleMats.set(color, m);
-    }
-    return particleMats.get(color);
-}
-let particles = [];
-// world-space particles; speed ~ px per frame
-function spawnParticlesWorld(x, y, z, colors, count, speed, chunky) {
-    for (let i = 0; i < count; i++) {
-        const color = Array.isArray(colors) ? colors[Math.floor(Math.random() * colors.length)] : colors;
-        const mesh = new THREE.Mesh(chunky ? GEO.box : GEO.sphereLo, pMat(typeof color === 'string' ? new THREE.Color(color).getHex() : color));
-        const size = (chunky ? 8 + Math.random() * 10 : 8 + Math.random() * 14) * ITEM_SCALE;
-        mesh.scale.setScalar(size);
-        mesh.position.set(x, y, z || 0);
-        actors.add(mesh);
-        const sp = speed || 5;
-        particles.push({ mesh, vx: (Math.random() - 0.5) * 2 * sp, vy: (Math.random() - 0.3) * 2 * sp, vz: (Math.random() - 0.5) * 2 * sp, life: 1, decay: 0.02 + Math.random() * 0.03, size, spin: chunky ? (Math.random() - 0.5) * 0.4 : 0 });
-    }
-}
-function spawnParticles(px, py, colors, count) { spawnParticlesWorld(wx(px), wy(py), 20, colors, count, 5); }
-function updateParticles() {
-    for (const p of particles) {
-        p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
-        p.vy -= 0.15 * dt;
-        p.life -= p.decay * dt;
-        p.mesh.scale.setScalar(Math.max(0.01, p.size * Math.max(0, p.life)));
-        if (p.spin) { p.mesh.rotation.x += p.spin; p.mesh.rotation.y += p.spin; }
-    }
-    particles = particles.filter(p => { if (p.life <= 0) { actors.remove(p.mesh); return false; } return true; });
-}
-function clearParticles() { particles.forEach(p => actors.remove(p.mesh)); particles = []; }
 
-// blob shadows on the street
-const shadowMat = noOutline(new THREE.MeshBasicMaterial({ map: blobShadowTex(), transparent: true, depthWrite: false }));
-shadowMat.userData.cached = true;
-const shadowGeo = new THREE.PlaneGeometry(1, 1); shadowGeo.userData.shared = true;
-function makeShadow() {
-    const m = new THREE.Mesh(shadowGeo, shadowMat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.y = GROUND_Y + 1.5;
-    m.renderOrder = -1;
-    actors.add(m);
-    return m;
-}
-function placeShadow(sh, cx, bottomPy, width) {
-    const height = Math.max(0, (SCREEN_HEIGHT - 30) - bottomPy);
-    const f = Math.max(0.25, 1 - height / 900);
-    sh.position.x = wx(cx);
-    sh.position.z = 10;
-    sh.scale.set(width * f, width * 0.35 * f, 1);
-    sh.visible = true;
-}
-
-// ------------------------------------------------------------------ CORGI
-const corgModel = buildCorgi();
-actors.add(corgModel);
-const corgShadow = makeShadow();
-const ghostPool = [];
-function makeGhost() {
-    const g = corgModel.clone(true);
-    const mat = noOutline(new THREE.MeshBasicMaterial({ color: 0x9FD0C0, transparent: true, opacity: 0.4, depthWrite: false }));
-    g.traverse(o => { if (o.isMesh) { o.material = mat; if (o.userData.isHull) o.visible = false; } });
-    g.userData.mat = mat;
-    g.visible = false;
-    actors.add(g);
-    return g;
-}
-function copyPose(src, dst) {
-    const a = [], b = [];
-    src.traverse(o => a.push(o)); dst.traverse(o => b.push(o));
-    for (let i = 0; i < a.length && i < b.length; i++) { b[i].position.copy(a[i].position); b[i].quaternion.copy(a[i].quaternion); b[i].scale.copy(a[i].scale); }
-}
-for (let i = 0; i < 6; i++) ghostPool.push(makeGhost());
-// Barky Bella: can't fly or dash; double jumps and shouts speech bubbles instead
-const bellaModel = buildBella();
-bellaModel.visible = false;
-actors.add(bellaModel);
+// ------------------------------------------------------------------ HEROES
+initHeroes();
+const corgModel = heroModels.corgi, bellaModel = heroModels.bella, hercModel = heroModels.hercules;
 let heroOverride = params.get('hero');
-let trainingMode = null; // 'basic' = training level before level 1, 'bella' = Bella's drills before level 4
-const tutHeroFor = (type) => (type && type.startsWith('bella')) ? 'bella' : 'corgi';
+let trainingMode = null; // 'basic' = training before level 1, 'bella' = Bella's drills before level 4, 'herc' = Hercules' drills before level 7
+const tutHeroFor = (type) => (type && type.startsWith('bella')) ? 'bella' : (type && type.startsWith('herc')) ? 'hercules' : 'corgi';
 function currentHero() {
     if (heroOverride) return heroOverride;
     if (playMode === 'TUTORIAL') return tutHeroFor(currentTutType || (tutorialQueue && tutorialQueue[0]));
     return (playMode === 'NORMAL' && LEVELS[currentLevel] && LEVELS[currentLevel].hero) || 'corgi';
 }
 
-class Corg {
-    constructor(hero) {
-        this.hero = hero || currentHero();
-        this.model = this.hero === 'bella' ? bellaModel : corgModel;
-        (this.hero === 'bella' ? corgModel : bellaModel).visible = false;
-        const k = this.hero === 'bella' ? 1.3 : 1;
-        this.w = 121 * CORGI_SCALE * k;
-        this.h = 86 * CORGI_SCALE * k;
-        this.airJumps = 1;
-        this.flipT = 0;
-        this.shoutT = 0;
-        this.shootCooldown = 0;
-        this.x = -200;
-        this.y = SCREEN_HEIGHT - this.h - 30;
-        this.velocity = 0;
-        this.ridingDrone = null;
-        this.isDashing = false;
-        this.dashTimer = 0;
-        this.dashCooldown = 0;
-        this.dashSpeed = 0;
-        this.afterImages = [];
-        this.pose = 'stand';
-        this.fitModel();
-    }
-    fitModel() { this.model.scale.setScalar(this.w / (this.hero === 'bella' ? 165 : 145)); }
-    isGrounded() { return this.y >= SCREEN_HEIGHT - this.h - 30 - 1; }
-    flap() {
-        if (this.isDashing || gameState === 'WALK_IN' || gameState === 'CUTSCENE') return;
-        if (this.hero === 'bella') {
-            if (this.isGrounded() || this.ridingDrone || this.onTruck) { this.airJumps = 1; this.velocity = -14.8; }
-            else if (this.airJumps > 0) { this.airJumps--; this.velocity = -13.8; this.flipT = 0.5; }
-            else return;
-            this.ridingDrone = null;
-            sfx.jump();
-            return;
-        }
-        this.ridingDrone = null;
-        this.velocity = FLAP_STRENGTH;
-        sfx.jump();
-    }
-    update(frameTime) {
-        if (invulnTimer > 0) invulnTimer -= frameTime;
-        // standing on a mail truck: it carries you along
-        const carrier = this.onTruck;
-        if (carrier && !carrier.markedForDeletion && !this.ridingDrone && !this.isDashing && gameState === 'PLAY') this.x -= currentObsSpeed * carrier.speedMult * dt;
-        const prevBottom = this.y + this.h;
-        if (this.shootCooldown > 0) this.shootCooldown -= frameTime;
-        if (this.hero === 'bella') {
-            if (keys.shift && this.shootCooldown <= 0 && gameState === 'PLAY') {
-                this.shootCooldown = 380;
-                this.shoutT = 0.25;
-                spawnBubble(this);
-            }
-        } else if (keys.shift && this.dashCooldown <= 0 && !this.isDashing && gameState === 'PLAY') {
-            this.isDashing = true;
-            this.dashTimer = 250;
-            this.dashCooldown = 1500;
-            this.dashSpeed = (this.w * 3) / (250 / 16.67);
-            this.ridingDrone = null;
-            sfx.dash();
-        }
-        if (this.isDashing) {
-            this.x += this.dashSpeed * dt;
-            this.dashTimer -= frameTime;
-            this.velocity = 0;
-            if (this.dashTimer % 40 < 20) this.afterImages.push({ x: this.x, y: this.y, life: 0.8, ghost: null });
-            if (this.dashTimer <= 0 || this.x >= SCREEN_WIDTH - this.w) this.isDashing = false;
-        } else if (this.ridingDrone) {
-            if (this.dashCooldown > 0) this.dashCooldown -= frameTime;
-            const d = this.ridingDrone;
-            const speed = d.speedMult === 0 ? currentObsSpeed * dt : currentObsSpeed * d.speedMult * dt;
-            if (keys.down && !d.isFalling && gameState === 'PLAY') {
-                d.isGuidedDescending = true;
-                d.guideDir = 0;
-                if (keys.left) d.guideDir = -1;
-                if (keys.right) d.guideDir = 1;
-            } else {
-                d.isGuidedDescending = false;
-                d.guidedTimer = 0;
-            }
-            let dSpeedX;
-            if (d.isGuidedDescending) {
-                if (d.guideDir === -1) dSpeedX = -6 * dt;
-                else if (d.guideDir === 1) dSpeedX = 6 * dt;
-                else dSpeedX = d.movingRight ? speed * 0.5 : -(speed * 0.5);
-            } else {
-                dSpeedX = d.movingRight ? speed : -speed;
-            }
-            if (d.speedMult === 0 && !d.isGuidedDescending) dSpeedX = 0;
-            this.x += dSpeedX;
-            if (gameState === 'PLAY') {
-                if (keys.left) this.x -= 7.2 * dt;
-                if (keys.right) this.x += 7.2 * dt;
-            }
-            const cCenterX = this.x + this.w / 2;
-            if (cCenterX < d.x || cCenterX > d.x + d.w || d.isFalling) {
-                this.ridingDrone = null;
-                if (d.isGuidedDescending) { d.isGuidedDescending = false; d.guidedTimer = 0; }
-            } else {
-                const dRect = d.getRect();
-                let verticalOffset = 0.15 * d.h;
-                if (d.droneIndex === 5) verticalOffset = 0.05 * d.h;
-                if (d.droneIndex === 6) verticalOffset = 0.22 * d.h;
-                this.y = dRect.y + verticalOffset - this.h - 10;
-                this.velocity = 0;
-            }
-        } else {
-            if (this.dashCooldown > 0) this.dashCooldown -= frameTime;
-            this.velocity += GRAVITY * dt;
-            this.y += this.velocity * dt;
-        }
-        this.afterImages.forEach(ai => ai.life -= 0.05 * dt);
-        this.afterImages = this.afterImages.filter(ai => { if (ai.life > 0) return true; if (ai.ghost) ai.ghost.visible = false; return false; });
-        const bottomLimit = SCREEN_HEIGHT - this.h - 30;
-        this.y = Math.max(0, Math.min(bottomLimit, this.y));
-        // truck roofs and ramps are solid ground, like the tops of drones
-        this.onTruck = null;
-        if (!this.ridingDrone && !this.isDashing && this.velocity >= 0 && (gameState === 'PLAY' || gameState === 'COUNTDOWN')) {
-            for (const o of obstacles) {
-                if (o.type !== 'truck' || o.markedForDeletion) continue;
-                const sy = truckSurface(o, this.x + this.w / 2);
-                if (sy != null && this.y + this.h >= sy - 2 && prevBottom <= sy + 24) {
-                    this.y = sy - this.h; this.velocity = 0; this.onTruck = o;
-                    break;
-                }
-            }
-        }
-        const isGrounded = this.y >= bottomLimit - 1 || !!this.onTruck;
-        if (gameState === 'PLAY' && !this.isDashing && !this.ridingDrone) {
-            const moveSpeed = 7.2 * dt;
-            const driftSpeed = BACKGROUND_SCROLL_SPEED * 0.2 * dt;
-            if (keys.left) this.x -= moveSpeed;
-            else if (keys.right) this.x += moveSpeed;
-            else if (playMode === 'NORMAL' || playMode === 'DEV') this.x -= driftSpeed;
-            if (keys.down) this.velocity += GRAVITY * 4 * dt;
-            this.x = Math.max(0, Math.min(SCREEN_WIDTH - this.w, this.x));
-        } else if (gameState === 'PLAY' && !this.isDashing) {
-            this.x = Math.max(0, Math.min(SCREEN_WIDTH - this.w, this.x));
-        }
-        if (isGrounded || this.ridingDrone) this.airJumps = 1;
-        const isMoving = keys.left || keys.right || gameState === 'WALK_IN' || (gameState === 'COUNTDOWN' && this.x < 100);
-        const isJumpingUp = this.velocity < 0 && !this.ridingDrone && !this.isDashing;
-        const isDiving = keys.down && this.velocity > 0 && !isGrounded && !this.ridingDrone && !this.isDashing && gameState !== 'WALK_IN';
-        if (this.isDashing) this.pose = 'dash';
-        else if (isDiving) this.pose = 'dive';
-        else if (isJumpingUp) this.pose = 'jump';
-        else if (isGrounded || this.ridingDrone) this.pose = (this.ridingDrone && !isMoving) ? 'stand' : 'walk';
-        else this.pose = 'fall';
-        if (this.hero === 'bella') {
-            if (this.flipT > 0) this.pose = 'flip';
-            else if (this.shoutT > 0 && this.pose !== 'jump' && this.pose !== 'fall') this.pose = 'shout';
-        }
-    }
-    draw(dtSec) {
-        const m = this.model;
-        m.visible = !(invulnTimer > 0 && Math.floor(performance.now() / 90) % 2 === 0);
-        m.position.set(wx(this.x + this.w / 2), wy(this.y + this.h), 30);
-        if (this.flipT > 0) this.flipT = Math.max(0, this.flipT - dtSec);
-        if (this.shoutT > 0) this.shoutT = Math.max(0, this.shoutT - dtSec);
-        const flip = this.flipT > 0 ? (1 - this.flipT / 0.5) * -Math.PI * 2 : 0;
-        m.rotation.set(0, -0.3, flip);
-        if (flip) m.position.y += this.h * 0.4 * Math.sin(-flip / 2);
-        m.userData.update(dtSec, this.pose);
-        // afterimages
-        let gi = 0;
-        for (const ai of this.afterImages) {
-            if (!ai.ghost) {
-                ai.ghost = ghostPool.find(g => !g.visible) || null;
-                if (ai.ghost) { copyPose(corgModel, ai.ghost); ai.ghost.visible = true; ai.ghost.position.set(wx(ai.x + this.w / 2), wy(ai.y + this.h), 10); }
-            }
-            if (ai.ghost) ai.ghost.userData.mat.opacity = ai.life * 0.45;
-            gi++;
-        }
-        const groundedBottom = this.y + this.h;
-        placeShadow(corgShadow, this.x + this.w / 2, groundedBottom, this.w * 0.9);
-    }
-    getRect() { return { x: this.x + this.w * 0.15, y: this.y + this.h * 0.2, w: this.w * 0.7, h: this.h * 0.65 }; }
-    hide() { corgModel.visible = false; bellaModel.visible = false; corgShadow.visible = false; this.afterImages.forEach(a => { if (a.ghost) a.ghost.visible = false; }); this.afterImages = []; }
-}
 
-// ------------------------------------------------------------------ OBSTACLES
-const DRONE_KEYS = ['a', 'b', 'c', 'd', 'e', 3, 4, 'f', 'g', 'h', 'i', 'j'];
-const REGULAR_DRONES = [0, 1, 2, 3, 4, 7, 8, 9, 10, 11];
-const levelCfg = () => LEVELS[currentLevel] || LEVELS[1];
-const lizardsActive = () => playMode === 'NORMAL' && levelCfg().lizards;
-
-class Obstacle {
-    constructor(type, lane, isBigDrone, spawnLeft, specificType, stationary) {
-        lane = lane || 0; isBigDrone = !!isBigDrone; spawnLeft = !!spawnLeft; stationary = !!stationary;
-        const jitter = stationary ? 0 : (Math.random() - 0.5) * 80;
-        this.type = type;
-        const laneHeight = (SCREEN_HEIGHT * (2 / 3)) / 3;
-        this.wobbleTimer = Math.random() * Math.PI * 2;
-        this.wobbleSpeed = 0.04 + Math.random() * 0.04;
-        this.wobbleAmp = stationary ? 4 : (8 + Math.random() * 8);
-        this.currentWobble = 0;
-        this.isFalling = false; this.fallVy = 0; this.rotation = 0; this.rotationSpeed = 0;
-        this.markedForDeletion = false; this.isGuidedDescending = false; this.guidedTimer = 0; this.guideDir = 0;
-        this.speedMult = stationary ? 0 : 1.0;
-        this.fallReason = null; this.counted = false;
-        this.variant = null;
-        if (specificType) {
-            if (specificType.startsWith('drone')) {
-                this.type = 'drone';
-                const map = { drone1a: 0, drone1b: 1, drone1c: 2, drone1d: 3, drone1e: 4, drone3: 5, drone4: 6, drone1f: 7, drone1g: 8, drone1h: 9, drone1i: 10, drone1j: 11 };
-                this.droneIndex = map[specificType];
-                if (this.droneIndex === 6) isBigDrone = true;
-                if (!stationary) this.speedMult = this.droneIndex === 6 ? 1.25 : 1.0;
-            } else if (specificType.startsWith('mailman') || specificType.startsWith('walker')) {
-                this.type = 'mailman';
-                this.variant = parseInt(specificType.replace(/\D/g, ''), 10) || 0;
-                if (!stationary) this.speedMult = 0.75;
-            } else if (specificType.startsWith('bike')) {
-                this.type = 'bike';
-                this.variant = parseInt(specificType.replace(/\D/g, ''), 10) || 0;
-                if (!stationary) this.speedMult = 2.5;
-            } else if (specificType.startsWith('lizard')) {
-                this.type = specificType.includes('bike') ? 'bike' : 'mailman';
-                this.variant = parseInt(specificType.replace(/\D/g, ''), 10) || 0;
-                this.lizard = true;
-                if (!stationary) this.speedMult = this.type === 'bike' ? 2.5 : 0.75;
-            }
-        }
-        if (this.lizard === undefined) this.lizard = lizardsActive();
-        if (this.type === 'bike') {
-            if (!stationary) this.speedMult = 2.5;
-            this.w = 104 * BIKE_SCALE; this.h = 156 * BIKE_SCALE;
-            this.y = SCREEN_HEIGHT - (this.h + 10);
-            this.x = SCREEN_WIDTH + jitter;
-            this.movingRight = false;
-        } else if (this.type === 'mailman') {
-            if (!stationary) this.speedMult = 0.75;
-            this.w = 104 * MAILMAN_SCALE; this.h = 156 * MAILMAN_SCALE;
-            this.y = SCREEN_HEIGHT - (this.h + 10);
-            this.x = SCREEN_WIDTH + jitter;
-            this.movingRight = false;
-        } else {
-            this.w = BASE_DRONE_WIDTH;
-            if (isBigDrone) {
-                if (this.droneIndex === undefined) this.droneIndex = 6;
-                if (!stationary) this.speedMult = 1.25;
-                this.isScriptedDescending = false;
-                if (spawnLeft) {
-                    this.x = stationary ? 200 : (-this.w - Math.random() * 100);
-                    this.movingRight = true;
-                    this.descendTriggerX = SCREEN_WIDTH / 2 + Math.random() * (SCREEN_WIDTH / 2);
-                } else {
-                    this.x = stationary ? SCREEN_WIDTH / 2 - this.w / 2 : SCREEN_WIDTH + jitter;
-                    this.movingRight = false;
-                    this.descendTriggerX = Math.random() * (SCREEN_WIDTH / 2);
-                }
-            } else {
-                if (this.droneIndex === undefined) {
-                    if (Math.random() < 0.25) this.droneIndex = 5;
-                    else this.droneIndex = REGULAR_DRONES[Math.floor(Math.random() * REGULAR_DRONES.length)];
-                }
-                this.x = stationary ? SCREEN_WIDTH / 2 - this.w / 2 : SCREEN_WIDTH + jitter;
-                this.movingRight = false;
-            }
-            this.h = this.w * DRONE_ASPECT[DRONE_KEYS[this.droneIndex]];
-            // level 2: drones fly a bit faster and home in on the corgi's height
-            if (!stationary && playMode === 'NORMAL' && levelCfg().droneSpeed) this.speedMult *= levelCfg().droneSpeed;
-            this.aims = !stationary && playMode === 'NORMAL' && !!levelCfg().aimDrones && this.droneIndex !== 6;
-            this.y = isBigDrone ? (lane + 1) * laneHeight - this.h / 2 : lane * laneHeight + laneHeight / 2 - this.h / 2;
-        }
-        this.buildModel();
-    }
-
-    buildModel() {
-        this.pivot = new THREE.Group();
-        let inner;
-        if (this.type === 'drone') {
-            const v = DRONE_KEYS[this.droneIndex];
-            const hangerIdx = Math.floor(Math.random() * WALKERS.length);
-            const opts = { w: this.w };
-            if (v === 4) {
-                opts.hanger = WALKERS[hangerIdx];
-                if (this.lizard) opts.hangerLizard = Math.floor(Math.random() * LIZARD_SKINS.length);
-            }
-            inner = buildDrone(v, opts);
-            inner.position.y = this.h / 2;
-            inner.rotation.y = 0.35;
-            this.yaw = 0.35;
-        } else if (this.type === 'mailman') {
-            const v = this.variant != null ? this.variant : Math.floor(Math.random() * WALKERS.length);
-            this.variant = v;
-            inner = buildWalker(v, this.lizard ? Math.floor(Math.random() * LIZARD_SKINS.length) : null);
-            inner.scale.setScalar(this.h / 187);
-            inner.position.y = -this.h / 2 + 10;
-            inner.rotation.y = -Math.PI + 0.3;
-        } else {
-            const v = this.variant != null ? this.variant : Math.floor(Math.random() * BIKERS.length);
-            this.variant = v;
-            inner = buildBiker(v, this.lizard ? Math.floor(Math.random() * LIZARD_SKINS.length) : null);
-            inner.scale.setScalar(this.h / 187);
-            inner.position.y = -this.h / 2 + 10;
-            inner.rotation.y = -Math.PI + 0.3;
-        }
-        this.inner = inner;
-        this.pivot.add(inner);
-        actors.add(this.pivot);
-        this.shadow = makeShadow();
-    }
-
-    remove() {
-        actors.remove(this.pivot);
-        disposeModel(this.pivot);
-        actors.remove(this.shadow);
-    }
-
-    kill() {
-        if (this.markedForDeletion) return;
-        if (this.type === 'drone') { // knocked out of the sky
-            if (!this.isFalling) {
-                this.isFalling = true; this.fallReason = 'shot';
-                this.fallVy = (SCREEN_HEIGHT - this.y) / ((SCREEN_WIDTH / 4) / currentObsSpeed);
-                this.rotationSpeed = 0.06;
-                if (corg && corg.ridingDrone === this) corg.ridingDrone = null;
-            }
-            return;
-        }
-        this.markedForDeletion = true;
-        spawnParticles(this.x + this.w / 2, this.y + this.h / 2, ['#8D4645', '#DA6A5C', '#E99467', '#EBD188'], 40);
-    }
-
-    update(obsArray, frameTime) {
-        const speed = currentObsSpeed * this.speedMult;
-        if (this.isGuidedDescending && !this.isFalling) {
-            this.guidedTimer = (this.guidedTimer || 0) + (frameTime || 16.67);
-            this.y += 2.5 * dt;
-            if (this.guideDir === -1) this.x -= 6 * dt;
-            else if (this.guideDir === 1) this.x += 6 * dt;
-            else this.x += (this.movingRight ? 1 : -1) * speed * 0.5 * dt;
-            if (this.guidedTimer > 600) {
-                this.isGuidedDescending = false;
-                this.isFalling = true;
-                this.fallReason = 'guided';
-                const timeToFall = (SCREEN_WIDTH / 4) / currentObsSpeed;
-                this.fallVy = (SCREEN_HEIGHT - this.y) / timeToFall;
-                this.rotationSpeed = 0.05;
-                spawnParticles(this.x + this.w / 2, this.y, ['#8D4645', '#BA5851', '#C97062'], 30);
-                sfx.sploot();
-                invulnTimer = 500;
-                corg.velocity = FLAP_STRENGTH * 0.7;
-            }
-        } else if (!this.isFalling) {
-            let mult = 1;
-            if (gameState === 'MENU' || gameState === 'SCORE_MENU' || gameState === 'WALK_IN') mult = this.movingRight ? 0.4 : 0.3;
-            else if (gameState === 'ZOOM_OUT') mult = 3;
-            this.x += (this.movingRight ? 1 : -1) * speed * mult * dt;
-        }
-        if (this.type === 'drone') {
-            this.wobbleTimer += this.wobbleSpeed * dt;
-            this.currentWobble = Math.sin(this.wobbleTimer) * this.wobbleAmp;
-            if (this.aims && gameState === 'PLAY' && corg && !this.isFalling && !this.isGuidedDescending && corg.ridingDrone !== this) {
-                const target = corg.y + corg.h / 2 - this.h * 0.62;
-                const step = Math.max(-1.9, Math.min(1.9, (target - this.y) * 0.03)) * dt;
-                this.y = Math.max(-this.h * 0.2, Math.min(SCREEN_HEIGHT * 0.66 - this.h * 0.4, this.y + step));
-            }
-            if (this.droneIndex === 6 && !this.isFalling && !this.isGuidedDescending && this.speedMult > 0) {
-                const trig = this.movingRight ? this.x > this.descendTriggerX : this.x < this.descendTriggerX;
-                if (!this.isScriptedDescending && trig) {
-                    this.isScriptedDescending = true;
-                    this.scriptedFallVy = (SCREEN_HEIGHT - this.y) / ((SCREEN_WIDTH * 0.75) / speed);
-                    this.wobbleAmp *= 3; this.wobbleSpeed *= 3;
-                }
-            }
-            if (this.isFalling || this.isScriptedDescending) {
-                this.y += (this.isFalling ? this.fallVy : this.scriptedFallVy) * dt;
-                if (this.isFalling) this.rotation += this.rotationSpeed * dt;
-                if (this.y + this.h >= SCREEN_HEIGHT) {
-                    this.markedForDeletion = true;
-                    groundBlast(this.x + this.w / 2, obsArray);
-                } else if (obsArray) {
-                    obsArray.forEach(other => {
-                        if (other !== this && !other.markedForDeletion && colliderect(this.getRect(), other.getRect())) {
-                            if (other.isLizard) {
-                                // plows through the lizard tower, taking each one out
-                                other.kill();
-                            } else if (other.type === 'mailman' || other.type === 'bike' || other.type === 'truck') {
-                                this.markedForDeletion = true;
-                                groundBlast(this.x + this.w / 2, obsArray);
-                            } else if (other.type === 'drone' && !other.isFalling) {
-                                other.isFalling = true;
-                                other.fallVy = (SCREEN_HEIGHT - other.y) / ((SCREEN_WIDTH / 4) / currentObsSpeed);
-                                this.rotationSpeed = this.rotationSpeed || 0.05;
-                                other.rotationSpeed = -this.rotationSpeed;
-                                spawnParticles(other.x + other.w / 2, other.y + other.h / 2, ['#8D4645', '#BA5851'], 20);
-                            }
-                        }
-                    });
-                }
-            }
-        }
-    }
-
-    draw(dtSec) {
-        const drawY = this.y + this.currentWobble;
-        this.pivot.position.set(wx(this.x + this.w / 2), wy(drawY + this.h / 2), 0);
-        this.pivot.rotation.z = -this.rotation;
-        this.inner.scale.x = Math.abs(this.inner.scale.x) * (this.movingRight && this.type === 'drone' ? -1 : 1);
-        if (this.type === 'drone') {
-            this.inner.rotation.z = this.isFalling ? 0 : (this.isGuidedDescending ? -0.15 : 0.06) * (this.movingRight ? -1 : 1);
-            this.inner.rotation.y = this.movingRight ? -this.yaw : this.yaw;
-        }
-        this.inner.userData.update(dtSec, this.isFalling ? 'falling' : 'walk');
-        placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.type === 'drone' ? this.w * 0.8 : this.w * 1.1);
-    }
-
-    getRect() {
-        const hitY = this.y + this.currentWobble;
-        if (this.type === 'mailman' || this.type === 'bike')
-            return { x: this.x + this.w * 0.3, y: hitY + this.h * 0.1, w: this.w * 0.4, h: this.h * 0.85 };
-        if (this.droneIndex === 6)
-            return { x: this.x + this.w * 0.3, y: hitY + this.h * 0.05, w: this.w * 0.4, h: this.h * 0.95 };
-        return { x: this.x + this.w * 0.3, y: hitY + this.h * 0.3, w: this.w * 0.4, h: this.h * 0.7 };
-    }
-}
-
-// ------------------------------------------------------------------ GROUND BLAST
-// When a drone smashes into the street it detonates: everything on the ground
-// within about a fifth of the street's width is wiped out.
-const blastRings = [];
-const ringGeo = new THREE.RingGeometry(0.82, 1, 48); ringGeo.userData.shared = true;
-function groundBlast(cx, obsArray) {
-    const R = SCREEN_WIDTH / 9.5;  // blast is ~1/5 of the street wide
-    const groundTop = SCREEN_HEIGHT - 300;
-    (obsArray || obstacles).forEach(o => {
-        if (o.markedForDeletion || o.type === 'drone') return;
-        const r = o.getRect();
-        const near = r.x < cx + R && r.x + r.w > cx - R && r.y + r.h > groundTop;
-        if (near) o.kill();
-    });
-    spawnParticles(cx, SCREEN_HEIGHT - 40, ['#8D4645', '#DA6A5C', '#E99467', '#F1B576', '#F7E3A9'], 60);
-    const mat = noOutline(new THREE.MeshBasicMaterial({ color: 0xFFE2A0, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
-    const ring = new THREE.Mesh(ringGeo, mat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(wx(cx), GROUND_Y + 3, 20);
-    actors.add(ring);
-    const flash = new THREE.Mesh(GEO.sphereLo, noOutline(new THREE.MeshBasicMaterial({ color: 0xFFF1C0, transparent: true, opacity: 0.8, depthWrite: false })));
-    flash.position.set(wx(cx), GROUND_Y + 20, 20);
-    actors.add(flash);
-    blastRings.push({ ring, flash, t: 0, R });
-    cam.shake = Math.max(cam.shake, 12);
-    if (gameState === 'PLAY') sfx.boom();
-}
-function updateBlasts(dtSec) {
-    for (const b of blastRings) {
-        b.t += dtSec;
-        const k = Math.min(1, b.t / 0.35);
-        b.ring.scale.setScalar(b.R * (0.2 + 0.8 * k));
-        b.ring.material.opacity = 0.9 * (1 - b.t / 0.6);
-        b.flash.scale.setScalar(20 + 140 * k);
-        b.flash.material.opacity = Math.max(0, 0.7 * (1 - b.t / 0.3));
-    }
-    for (let i = blastRings.length - 1; i >= 0; i--) {
-        if (blastRings[i].t > 0.6) {
-            const b = blastRings[i];
-            actors.remove(b.ring, b.flash); b.ring.material.dispose(); b.flash.material.dispose();
-            blastRings.splice(i, 1);
-        }
-    }
-}
-
-// ------------------------------------------------------------------ LIZARDS (level 2)
-// They stalk the corgi back and forth, turn around to find him, leap when he's
-// close and stack on each other's heads until the tower reaches him.
-class Lizard {
-    constructor(fromLeft, x) {
-        this.type = 'mailman';
-        this.isLizard = true;
-        this.w = 104 * MAILMAN_SCALE; this.h = 156 * MAILMAN_SCALE;
-        this.groundY = SCREEN_HEIGHT - (this.h + 10);
-        this.x = x != null ? x : (fromLeft ? -this.w : SCREEN_WIDTH);
-        this.y = this.groundY;
-        this.vx = 0; this.vy = 0;
-        this.state = 'ground';
-        this.below = null; this.above = null; this.stackOff = 0;
-        this.face = fromLeft ? 1 : -1;
-        this.turnT = 0; this.jumpCD = 1000 + Math.random() * 1500;
-        this.dartT = 0; this.freezeT = 0;
-        this.yaw = this.face > 0 ? -0.3 : -Math.PI + 0.3;
-        this.markedForDeletion = false;
-        this.currentWobble = 0;
-        this.pivot = new THREE.Group();
-        this.inner = buildWalker(Math.floor(Math.random() * WALKERS.length), Math.floor(Math.random() * LIZARD_SKINS.length));
-        this.inner.scale.setScalar(this.h / 187);
-        this.inner.position.y = -this.h / 2 + 10;
-        this.pivot.add(this.inner);
-        actors.add(this.pivot);
-        this.shadow = makeShadow();
-    }
-    get movingRight() { return this.face > 0; }
-    stackHeight() { let n = 1, b = this.below; while (b && n < 12) { n++; b = b.below; } return n; }
-    top() { let t = this, n = 0; while (t.above && n++ < 12) t = t.above; return t; }
-    bottom() { let b = this, n = 0; while (b.below && n++ < 12) b = b.below; return b; }
-    stackOffFor(tg) { return Math.max(-this.w * 0.12, Math.min(this.w * 0.12, (this.x - tg.x) * 0.3)); }
-    carries(o) { let a = this.above, n = 0; while (a && n++ < 12) { if (a === o) return true; a = a.above; } return false; }
-    startClimb(target) {
-        // reserve the spot on top so nobody else takes it mid-climb
-        target.above = this;
-        this.climbTarget = target;
-        this.state = 'climb';
-        this.climbT = 0;
-        this.climbFrom = { x: this.x, y: this.y };
-        this.climbDur = 420 + 380 * Math.max(1, (this.y - (target.y - this.h * 0.78)) / (this.h * 0.78));
-        if (Math.random() < 0.35) sfx.hiss();
-    }
-    detach() {
-        if (this.below) { this.below.above = null; this.below = null; }
-        this.state = 'air'; this.vx = 0; this.vy = 0;
-    }
-    kill() {
-        if (this.markedForDeletion) return;
-        this.markedForDeletion = true;
-        if (this.climbTarget && this.climbTarget.above === this) this.climbTarget.above = null;
-        if (this.above) { this.above.below = null; this.above.state = 'air'; this.above.vy = 0; this.above = null; }
-        if (this.below) { this.below.above = null; this.below = null; }
-        spawnParticles(this.x + this.w / 2, this.y + this.h / 2, ['#6E9F5A', '#4F8F84', '#8E9B4E', '#F7E3A9'], 40);
-    }
-    leapTo(tx, ty) {
-        // ballistic hop that lands at (tx, ty)
-        const T = 38;
-        this.vx = (tx - this.x) / T;
-        this.vy = (ty - this.y - 0.5 * GRAVITY * T * T) / T;
-        this.vy = Math.max(-17, Math.min(-7, this.vy));
-        if (this.below) { this.below.above = null; this.below = null; }
-        this.state = 'air';
-        if (Math.random() < 0.5) sfx.hiss();
-    }
-    update(obsArray, frameTime) {
-        if (this.markedForDeletion || !corg) return;
-        const cx = corg.x + corg.w / 2, mx = this.x + this.w / 2;
-        const dx = cx - mx;
-        // turning around is slow and deliberate: they stop, look, then turn
-        const want = dx >= 0 ? 1 : -1;
-        if (want !== this.face) { this.turnT += frameTime; if (this.turnT > 420) { this.face = want; this.turnT = 0; } }
-        else this.turnT = 0;
-        if (this.jumpCD > 0) this.jumpCD -= frameTime;
-        const near = Math.abs(dx) < 380;
-        if (this.state === 'stack') {
-            const b = this.below;
-            if (!b || b.markedForDeletion) { this.detach(); }
-            else {
-                this.x = b.x + this.stackOff;
-                this.y = b.y - this.h * 0.78;
-                // from the top of a tower they lunge at a nearby corgi
-                if (!this.above && near && this.jumpCD <= 0 && Math.random() < 0.012 * dt && corg.y < this.y) {
-                    this.jumpCD = 2200;
-                    this.leapTo(corg.x, corg.y - this.h * 0.4);
-                }
-            }
-        } else if (this.state === 'climb') {
-            const tg = this.climbTarget;
-            if (!tg || tg.markedForDeletion || tg.state === 'air') {
-                if (tg && tg.above === this) tg.above = null;
-                this.climbTarget = null; this.state = 'air'; this.vx = 0; this.vy = 0;
-            } else {
-                this.climbT = Math.min(1, this.climbT + frameTime / this.climbDur);
-                const k = this.climbT;
-                const ease = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-                const endX = tg.x + this.stackOffFor(tg), endY = tg.y - this.h * 0.78;
-                // hand-over-hand: pull up in little jerks
-                const jerk = Math.max(0, Math.sin(k * Math.PI * 6)) * 4;
-                this.x = this.climbFrom.x + (endX - this.climbFrom.x) * Math.min(1, ease * 1.4);
-                this.y = this.climbFrom.y + (endY - this.climbFrom.y) * ease - jerk;
-                if (k >= 1) {
-                    this.state = 'stack'; this.below = tg; this.climbTarget = null;
-                    this.stackOff = this.stackOffFor(tg);
-                }
-            }
-        } else if (this.state === 'ground') {
-            if (this.freezeT > 0) this.freezeT -= frameTime;
-            else {
-                if (this.dartT > 0) this.dartT -= frameTime;
-                else if (Math.random() < 0.004 * dt) this.dartT = 380;
-                if (Math.random() < 0.003 * dt) this.freezeT = 500 + Math.random() * 600;
-                const sp = (this.dartT > 0 ? 4.6 : 1.7) * dt;
-                if (this.turnT === 0 && Math.abs(dx) > 30) this.x += this.face * sp;
-            }
-            // bumped into another lizard? climb straight up its back
-            if (!this.above && this.entered) {
-                for (const o of obsArray) {
-                    if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb') continue;
-                    const base = o.state === 'stack' ? o.bottom() : o;
-                    if (base.state !== 'ground') continue;
-                    const ddx = (base.x + base.w / 2) - (this.x + this.w / 2);
-                    if (Math.abs(ddx) < this.w * 0.55 && (Math.sign(ddx) === this.face || Math.abs(ddx) < this.w * 0.25)) {
-                        const t = base.top();
-                        if (t === this || this.carries(t) || t.state === 'climb' || t.above || t.stackHeight() >= 5) continue;
-                        this.startClimb(t);
-                        break;
-                    }
-                }
-            }
-            if (this.state === 'ground' && near && this.jumpCD <= 0 && !this.above && Math.random() < 0.028 * dt) {
-                this.jumpCD = 1800 + Math.random() * 1200;
-                // prefer climbing a tower that's closer to the corgi
-                let best = null, bd = 1e9;
-                for (const o of obsArray) {
-                    if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb') continue;
-                    const t = o.top();
-                    if (t.state === 'climb') continue;
-                    if (t === this || this.carries(t) || t.stackHeight() >= 5) continue;
-                    const d = Math.abs((t.x + t.w / 2) - cx);
-                    if (Math.abs(t.x - this.x) < 420 && d < bd) { bd = d; best = t; }
-                }
-                if (best && bd < Math.abs(dx) + 60) this.leapTo(best.x, best.y - this.h * 0.78);
-                else this.leapTo(this.x + Math.sign(dx) * Math.min(260, Math.abs(dx)), Math.min(this.groundY, corg.y));
-            }
-        } else { // airborne
-            this.vy += GRAVITY * dt;
-            this.x += this.vx * dt;
-            this.y += this.vy * dt;
-            if (this.vy > 0) {
-                for (const o of obsArray) {
-                    if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb' || o.above || this.carries(o)) continue;
-                    const landY = o.y - this.h * 0.78;
-                    if (Math.abs((o.x + o.w / 2) - (this.x + this.w / 2)) < this.w * 0.5 && this.y >= landY - 6 && this.y <= landY + 24) {
-                        this.state = 'stack'; this.below = o; o.above = this;
-                        this.stackOff = Math.max(-this.w * 0.15, Math.min(this.w * 0.15, this.x - o.x));
-                        this.vx = this.vy = 0;
-                        break;
-                    }
-                }
-            }
-            if (this.state === 'air' && this.y >= this.groundY) { this.y = this.groundY; this.state = 'ground'; this.vx = this.vy = 0; }
-        }
-        if (!this.entered && this.x > 0 && this.x < SCREEN_WIDTH - this.w) this.entered = true;
-        if (this.entered) this.x = Math.max(-this.w * 0.3, Math.min(SCREEN_WIDTH - this.w * 0.7, this.x));
-    }
-    draw(dtSec) {
-        this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2), 0);
-        const target = this.face > 0 ? -0.3 : -Math.PI + 0.3;
-        // turning sweeps through facing the camera - an unsettling stare
-        this.yaw += (target - this.yaw) * Math.min(1, dtSec * 5);
-        this.inner.rotation.y = this.yaw;
-        let pose = 'stalk';
-        if (this.state === 'air') pose = 'leap';
-        else if (this.state === 'climb') pose = 'climb';
-        else if (this.state === 'stack') pose = this.above ? 'look' : 'reach';
-        else if (this.turnT > 0 || this.freezeT > 0) pose = 'look';
-        this.inner.userData.update(dtSec, pose);
-        placeShadow(this.shadow, this.x + this.w / 2, this.state === 'ground' ? this.y + this.h : this.y + this.h + 100, this.w);
-    }
-    getRect() { return { x: this.x + this.w * 0.28, y: this.y + this.h * 0.12, w: this.w * 0.44, h: this.h * 0.8 }; }
-    remove() { actors.remove(this.pivot); disposeModel(this.pivot); actors.remove(this.shadow); }
-}
-
-// ------------------------------------------------------------------ RAMP TRUCKS (levels 3 & 4)
-// Height of the walkable top of a truck (cab roof, cargo roof, ramp) at screen x, or null.
-function truckSurface(t, cx) {
-    const rel = cx - (t.x + t.w / 2);
-    const bottom = t.y + t.h;
-    const k = 1.05, off = 20;
-    const m = (rel - off) / k;                 // into truck-model units
-    if (m >= -160 && m < -76) return bottom - 136 * k;       // cab roof
-    if (m >= -76 && m <= 162) return bottom - 176 * k;       // cargo roof
-    if (m > 162 && m <= 162 + TRUCK.rampLen) return bottom - TRUCK.roofY * k * (1 - (m - 162) / TRUCK.rampLen); // ramp
-    return null;
-}
-class Truck {
-    constructor() {
-        this.type = 'truck';
-        this.w = TRUCK.bodyW * 1.05; this.h = TRUCK.h * 1.05;
-        this.x = SCREEN_WIDTH + 40;
-        this.y = SCREEN_HEIGHT - this.h - 14;
-        this.speedMult = 0.45; // lumbers along slowly
-        this.movingRight = false;
-        this.markedForDeletion = false;
-        this.currentWobble = 0;
-        this.pivot = new THREE.Group();
-        this.inner = buildMailTruck(lizardsActive()); // a scaly driver at night
-        this.inner.scale.setScalar(1.05);
-        this.inner.position.set(20, -this.h / 2, -30);
-        this.inner.rotation.y = 0; // perfectly side-on
-        this.pivot.add(this.inner);
-        actors.add(this.pivot);
-        this.shadow = makeShadow();
-        this.bikesLeft = 1 + (Math.random() < 0.6 ? 1 : 0);
-        this.nextBike = 400;
-    }
-    // ramp runs from rampFoot (ground) up to rampTop (roof height) at the truck's rear
-    rampTopX() { return this.x + this.w + 30; }
-    rampFootX() { return this.rampTopX() + TRUCK.rampLen * 1.05; }
-    update(obsArray, frameTime) {
-        this.x -= currentObsSpeed * this.speedMult * dt;
-        if (this.bikesLeft > 0 && this.x < SCREEN_WIDTH - 200) {
-            this.nextBike -= frameTime;
-            if (this.nextBike <= 0) { this.bikesLeft--; this.nextBike = 1100; obstacles.push(new RampBike(this)); }
-        }
-    }
-    kill() {
-        if (this.markedForDeletion) return;
-        this.markedForDeletion = true;
-        spawnParticles(this.x + this.w / 2, this.y + this.h / 2, ['#F3E2AE', '#3F7D69', '#8D4645', '#E99467'], 70);
-    }
-    draw(dtSec) {
-        this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2), 0);
-        this.inner.userData.update(dtSec, currentObsSpeed * this.speedMult);
-        placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.w * 1.2);
-    }
-    getRect() { return { x: this.x + 10, y: this.y + 20, w: this.w - 20, h: this.h - 20 }; }
-    remove() { actors.remove(this.pivot); disposeModel(this.pivot); actors.remove(this.shadow); }
-}
-
-// A biker that catches up to a truck, rides its ramp and launches at the player
-class RampBike extends Obstacle {
-    constructor(truck) {
-        super('bike', 0, false, false, null, false);
-        this.truck = truck;
-        this.mode = 'road';
-        this.x = Math.max(SCREEN_WIDTH + 60, truck.rampFootX() + 60);
-        this.speedMult = 3.1;
-        this.pitch = 0;
-    }
-    update(obsArray, frameTime) {
-        const t = this.truck;
-        const sp = currentObsSpeed * this.speedMult * dt;
-        const ground = SCREEN_HEIGHT - (this.h + 10);
-        if (this.mode === 'road') {
-            this.x -= sp;
-            const cx = this.x + this.w / 2;
-            if (!t.markedForDeletion && cx <= t.rampFootX() && cx > t.rampTopX()) this.mode = 'ramp';
-        } else if (this.mode === 'ramp') {
-            this.x -= sp;
-            const cx = this.x + this.w / 2;
-            const k = (t.rampFootX() - cx) / (t.rampFootX() - t.rampTopX());
-            this.y = ground - Math.min(1, k) * TRUCK.roofY * 1.05;
-            this.pitch = 0.6;
-            if (k >= 1 || t.markedForDeletion) {
-                // launch: aim the arc at where the corgi is right now
-                this.mode = 'air';
-                const vx = -Math.max(8, sp / dt * 0.9);
-                const ccx = corg ? corg.x + corg.w / 2 : 0, ccy = corg ? corg.y + corg.h / 2 : 300;
-                let T = (cx - ccx) / -vx;
-                if (T < 18) T = 30;
-                T = Math.min(T, 90);
-                this.vx = vx;
-                this.vy = ((ccy - this.h * 0.5) - this.y - 0.5 * GRAVITY * T * T) / T;
-                this.vy = Math.max(-21, Math.min(-6, this.vy));
-                sfx.dash();
-            }
-        } else if (this.mode === 'air') {
-            this.vy += GRAVITY * dt;
-            this.x += this.vx * dt;
-            this.y += this.vy * dt;
-            this.pitch = Math.max(-0.5, Math.min(0.6, -this.vy * 0.05));
-            if (this.y >= ground) { this.y = ground; this.mode = 'land'; this.pitch = 0; spawnParticles(this.x + this.w / 2, SCREEN_HEIGHT - 20, ['#CF9579', '#E4A082'], 14); }
-        } else {
-            this.x -= sp;
-        }
-    }
-    draw(dtSec) {
-        super.draw(dtSec);
-        this.pivot.rotation.z = -this.pitch;
-    }
-}
-
-// ------------------------------------------------------------------ BELLA'S SPEECH BUBBLES
-const BELLA_WORDS = [
-    'Slay', 'Yaaas', 'Bork', 'SLAY!', 'Yaaas!', 'BORK!', 'Slaaay', 'Bork bork',
-    'Periodt', 'Iconic', 'Queen', 'Ate', 'No crumbs', 'Fierce', 'Mother', 'Snatched',
-    'Bye!', 'Rude!', 'Ew.', 'Yikes', 'Not today', 'Main character', 'Bestie',
-    'Woof!', 'Arf!', 'Boop!', 'Zoomies!', 'Good girl', 'Treat pls', 'Sniff sniff',
-    'Bad lizard', 'Return to sender', 'Sit. Stay.', 'Who let me out?', 'Pawsitively',
-];
-let bubbles = [];
-function spawnBubble(hero) {
-    const word = BELLA_WORDS[Math.floor(Math.random() * BELLA_WORDS.length)];
-    const mat = new THREE.SpriteMaterial({ map: bubbleTexture(word), transparent: true, depthWrite: false });
-    const sp = new THREE.Sprite(mat);
-    sp.scale.set(150, 94, 1);
-    actors.add(sp);
-    bubbles.push({ sp, x: hero.x + hero.w * 0.8, y: hero.y - 20, w: 130, h: 80, vx: 13, life: 1.6, t: 0 });
-    sfx.collect();
-}
-function updateBubbles(dtSec) {
-    for (const b of bubbles) {
-        b.t += dtSec;
-        b.x += b.vx * dt;
-        b.y += Math.sin(b.t * 10) * 0.8;
-        b.life -= dtSec;
-        b.sp.position.set(wx(b.x + b.w / 2), wy(b.y + b.h / 2), 40);
-        const pop = Math.min(1, b.t * 6);
-        b.sp.scale.set(150 * pop, 94 * pop, 1);
-        if (gameState === 'PLAY') {
-            for (const o of obstacles) {
-                if (o.markedForDeletion || o.type === 'truck' || (o.type === 'drone' && o.isFalling)) continue;
-                if (colliderect({ x: b.x, y: b.y, w: b.w, h: b.h }, o.getRect())) {
-                    o.kill();
-                    if (playMode === 'TUTORIAL' && currentTutType === 'bellashout') { tutProgress++; tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal; }
-                    spawnParticles(b.x + b.w / 2, b.y + b.h / 2, ['#E86A9A', '#FFF8FC', '#F4A8C0'], 18);
-                    b.life = 0;
-                    break;
-                }
-            }
-        }
-    }
-    bubbles = bubbles.filter(b => {
-        if (b.life > 0 && b.x < SCREEN_WIDTH + 50) return true;
-        actors.remove(b.sp); b.sp.material.dispose(); return false;
-    });
-}
-function clearBubbles() { bubbles.forEach(b => { actors.remove(b.sp); b.sp.material.dispose(); }); bubbles = []; }
-
-class Pickup {
-    constructor(kind, lane, stationary, fixedX, fixedY) {
-        this.kind = kind;
-        this.stationary = !!stationary;
-        const big = kind === 'mail';
-        this.w = (big ? 80 : 60) * ITEM_SCALE; this.h = (big ? 80 : 50) * ITEM_SCALE;
-        const laneHeight = (SCREEN_HEIGHT * (2 / 3)) / 3;
-        this.x = stationary && fixedX != null ? fixedX : SCREEN_WIDTH;
-        this.y = stationary && fixedY != null ? fixedY : lane * laneHeight + laneHeight / 2 - this.h / 2;
-        this.collected = false;
-        this.model = big ? buildMail() : buildBone();
-        this.model.scale.setScalar(ITEM_SCALE * (big ? 1.05 : 1.1));
-        actors.add(this.model);
-        this.shadow = makeShadow();
-    }
-    update() { if (!this.stationary) this.x -= currentObsSpeed * dt; }
-    draw(dtSec) {
-        this.model.visible = !this.collected;
-        this.model.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2), 20);
-        this.model.userData.update(dtSec);
-        placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.w * 0.7);
-    }
-    getRect() { return { x: this.x, y: this.y, w: this.w, h: this.h }; }
-    remove() { actors.remove(this.model); actors.remove(this.shadow); }
-}
 
 let corg, obstacles = [], icons = [], bones = [], score = 0, topScore = 0, lastSpawn = 0;
+let boss = null;
+// the current run, for medals and the leaderboard: time spent playing and hits taken
+let runTime = 0, runHits = 0;
 let lastOpenLanes = [0, 1, 2];
 
 function clearEntities() {
     clearBubbles();
+    if (boss) { boss.remove(); boss = null; }
+    bossHud.style.display = 'none';
     obstacles.forEach(o => o.remove());
     icons.forEach(m => m.remove());
     bones.forEach(b => b.remove());
@@ -1088,7 +199,7 @@ function clearEntities() {
     clearParticles();
 }
 
-const allMenus = [startMenu, levelMenu, scoreMenu, pauseMenu, controlsMenu, objectiveMenu, devMenu, tutorialMenu, codecMenu];
+const allMenus = [startMenu, levelMenu, scoreMenu, pauseMenu, controlsMenu, objectiveMenu, devMenu, tutorialMenu, codecMenu, settingsMenu, resultsMenu];
 function hideMenus() { allMenus.forEach(m => m.style.display = 'none'); }
 
 function initMenu() {
@@ -1101,7 +212,8 @@ function initMenu() {
     hudScore.style.display = 'none'; hudLevelInd.style.display = 'none'; tutorialProgressHUD.style.display = 'none';
     hudHealth.style.display = 'none'; hudCountdown.style.display = 'none'; hudGameover.style.display = 'none';
     closeViewer();
-    corg = new Corg();
+    playMode = 'NORMAL'; currentLevel = 1;
+    corg = new Hero(currentHero());
     corg.x = 100;
     score = 0;
     Object.keys(keys).forEach(k => keys[k] = false);
@@ -1117,6 +229,7 @@ function initMenu() {
     resetCamera();
     lastTime = performance.now();
     updateDevButtonVisibility();
+    updatePlayButton();
 }
 
 function startGame(mode, devEnemy, tutList, startLevel) {
@@ -1127,25 +240,30 @@ function startGame(mode, devEnemy, tutList, startLevel) {
     score = 0;
     Object.keys(keys).forEach(k => keys[k] = false);
     invulnTimer = 0;
-    currentHealth = MAX_HEALTH;
     currentLevel = startLevel;
     levelCompleteTriggered = false;
-    updateHealthHUD();
+    runTime = 0; runHits = 0;
     hideMenus();
     hudScore.style.display = 'none'; hudLevelInd.style.display = 'none'; tutorialProgressHUD.style.display = 'none'; hudHealth.style.display = 'none';
     hudGameover.style.display = 'none';
     playMode = mode;
     surviveLeft = ((LEVELS[startLevel] && LEVELS[startLevel].survive) || 0) * 1000;
-    corg = new Corg();
+    if (playMode === 'TUTORIAL') { tutorialQueue = tutList; isAllTutorials = tutList.length > 1; currentTutType = null; tutPhase = 0; }
+    corg = new Hero(currentHero());
+    currentHealth = maxHP();
+    updateHealthHUD();
     lastOpenLanes = window.isPortraitDevice ? [1, 2] : [0, 1, 2];
     if (playMode === 'DEV') currentDevEnemy = devEnemy;
-    else if (playMode === 'TUTORIAL') { tutorialQueue = tutList; isAllTutorials = tutList.length > 1; currentTutType = null; tutPhase = 0; }
     world.setTheme(playMode === 'NORMAL' ? levelCfg().theme : 'day');
-    music.play(trackFor(playMode === 'NORMAL' ? levelCfg().theme : 'day'));
+    music.play(playMode === 'NORMAL' ? levelTrack() : 'day');
+    if (playMode === 'NORMAL' && levelCfg().boss) spawnBoss();
     // camera swoops out from a close-up while the corgi walks in
-    camera.position.set(-300, -260, D * 0.55);
-    cam.curLook.set(-500, -330, 0);
-    resetCamera(); cam.speed = 1.6;
+    resetCamera();
+    if (!settings.reduceMotion) {
+        camera.position.set(-300, -260, D * 0.55);
+        cam.curLook.set(-500, -330, 0);
+        cam.speed = 1.6;
+    } else { camera.position.copy(cam.pos); cam.curLook.copy(cam.look); }
     gameState = 'ZOOM_OUT';
 }
 
@@ -1154,63 +272,73 @@ function quickRestart() {
     clearEntities();
     hudGameover.style.display = 'none';
     hudCountdown.style.display = 'none';
-    corg = new Corg();
+    corg = new Hero(currentHero());
     corg.x = 100;
     score = 0;
     surviveLeft = (levelCfg().survive || 0) * 1000;
-    if (playMode === 'NORMAL' && levelCfg().lizards) { spawnOpeningLizards(); invulnTimer = 1500; }
+    if (playMode === 'NORMAL' && levelCfg().lizards) spawnOpeningLizards();
+    if (playMode === 'NORMAL' && levelCfg().boss) spawnBoss();
     levelCompleteTriggered = false;
-    currentHealth = MAX_HEALTH;
+    runTime = 0; runHits = 0;
+    currentHealth = maxHP();
     updateHealthHUD();
-    invulnTimer = 0;
+    invulnTimer = 1200; // a moment's grace so nothing hits you on the first frame
     lastOpenLanes = window.isPortraitDevice ? [1, 2] : [0, 1, 2];
     gameState = 'PLAY';
     lastTime = performance.now();
     lastSpawn = lastTime;
 }
 
-// ------------------------------------------------------------------ cutscenes
-const BARK = { type: 'dialogue', speaker: 'AGENT BARKLEE', image: 'assets/agentBarklee.png' };
-const BELLA = { type: 'dialogue', speaker: 'BARKY BELLA', image: 'BELLA_PORTRAIT' };
-const say = (who, text) => Object.assign({}, who, { text });
-// Before level 2: Barklee's call, cut off by the ambush (level 2 IS the ambush)
-const preLevel2Cutscene = [
-    say(BARK, "Hmph. So you're the 'Super Corg' I've been hearing about. You can call me Agent Barklee, and you need to listen up before you get yourself clipped."),
-    say(BARK, "You think you're the first one to notice something is rotten in the neighborhood? You've been running around snagging those ten pieces of mail trying to piece it together, but the top brass of the dog world has known the truth since pre-history. Humanity completely forgot, but we never did\u2014"),
-    { type: 'action3d', part: 'A' },
-];
-// After surviving level 2: the mortar team saves the day, then Barklee explains
-const postLevel2Cutscene = [
-    { type: 'action3d', part: 'B' },
-    say(BARK, "Well, you know what they look like now. No time to celebrate, kid\u2014it all started 5,000 years ago when the first scales infiltrated the Mesopotamian courier networks..."),
-    say(BARK, "...They realized back then that whoever controls the distribution of written scrolls controls the flow of information itself. They traded their desert sands for bureaucratic marble, weaving themselves into the very fabric of human infrastructure. Humanity grew lazy, blind, and dependent on the system, completely forgetting the ancient cold-blooded threat right beneath their noses. But our ancestors\u2014the first Pharaoh hounds, the imperial guardians\u2014we watched them adapt from parchment to post offices."),
-    say(BARK, "Now, they're using modern tracking data and logistics to map out every human stronghold, preparing for the final harvest. You sticking your furry nose into those ten envelopes tipped them off that someone was finally waking up."),
-    say(BARK, "That little ambush was just a taste of what's coming, and my tennis-ball mortar team won't always be around to bail you out. If you want to shut down this conspiracy for good, your next stop is the main sorting facility downtown. I'll keep this channel open, but from here on out, every mailman you see is a potential predator. Barklee out."),
-];
-// After level 3: Super Corg rescues Barky Bella
-const postLevel3Cutscene = [
-    { type: 'action3d', part: 'C' },
-    say(BARK, "Kid, meet Barky Bella. The scales had her crated up for 'processing'. Bad move on their part."),
-    say(BELLA, "Yaaas, FINALLY. Those lizards were so not it. Twelve hours in a box with zero snacks? Unforgivable."),
-    say(BARK, "Bella can't fly or dash like you, Corg, but she's got a double jump and the loudest mouth in the district. Bella, you're on point for the next sector."),
-    say(BELLA, "Jump twice to get some air, hit SHIFT and I'll tell 'em exactly how I feel. Slay. Bork. Let's go."),
-];
+// RESTART from the pause menu: the whole level again, or the current drill
+function restartLevel() {
+    hideMenus();
+    if (playMode === 'NORMAL') startGame('NORMAL', null, [], currentLevel);
+    else if (playMode === 'DEV') startGame('DEV', currentDevEnemy);
+    else if (playMode === 'TUTORIAL' && currentTutType) { tutorialQueue.unshift(currentTutType); tutPhase = 0; gameState = 'PLAY'; startNextTutorial(false); }
+}
 
+// ------------------------------------------------------------------ boss (level 6)
+const bossHooks = {
+    hurt: (knock) => hurtCorg(knock),
+    hitStop: (ms) => G.hitStop(ms),
+    banner: (text) => showBanner(text),
+    spawnBone: () => {
+        const minL = window.isPortraitDevice ? 1 : 0;
+        bones.push(new Pickup('bone', minL + Math.floor(Math.random() * (3 - minL))));
+    },
+    onDefeated: () => { if (!levelCompleteTriggered && gameState === 'PLAY') onLevelComplete(); },
+};
+function spawnBoss() {
+    if (boss) boss.remove();
+    boss = new Boss(bossHooks);
+    G.boss = boss;
+    $('boss-name').textContent = BOSS_NAME;
+    bossHud.style.display = 'block';
+}
+let bannerTimer = null;
+function showBanner(text, ms) {
+    bannerEl.textContent = text;
+    bannerEl.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => bannerEl.classList.remove('show'), ms || 1800);
+}
+
+// ------------------------------------------------------------------ cutscenes
 let activeCutscene = null, cutsceneIndex = 0, cutsceneNext = null;
 let action = null;
 const captionEl = $('cine-caption'), letterboxEl = $('letterbox'), staticEl = $('static-overlay'), flashEl = $('flash-overlay'), skipEl = $('skip-hint');
 
 const actionApi = {
-    scene: actors, corgModel, bellaModel, D,
+    scene: actors, corgModel, bellaModel, hercModel, D,
     setTheme: (th) => world.setTheme(th),
     spawnParticles: (x, y, z, cols, n, sp, chunky) => spawnParticlesWorld(x, y, z, cols, n, sp, chunky),
     setCameraTarget: (p, l) => setCameraTarget(p, l, 2.2),
     resetCamera,
-    shake: (a) => { cam.shake = Math.max(cam.shake, a); },
+    shake: (a) => G.shake(a),
     caption: (txt) => { captionEl.textContent = txt; captionEl.style.display = txt ? 'block' : 'none'; },
     letterbox: (on) => { letterboxEl.classList.toggle('on', on); skipEl.style.display = 'none'; }, // the SKIP button replaces the old hint
     staticBurst: (ms) => { staticEl.style.backgroundImage = `url(${noiseTex()})`; staticEl.classList.add('on'); setTimeout(() => staticEl.classList.remove('on'), ms); },
-    flashScreen: () => { flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on'); },
+    flashScreen: () => { if (settings.reduceMotion) return; flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on'); },
 };
 
 function startCodecSequence(script, onComplete) {
@@ -1248,13 +376,16 @@ function renderCodecFrame() {
     requestAnimationFrame(fitCodecText);
     const img = $('codec-img');
     img.className = 'codec-portrait';
-    img.src = frame.image === 'BELLA_PORTRAIT' ? bellaPortrait() : frame.image;
+    img.src = frame.image.startsWith('PORTRAIT:') ? heroPortrait(frame.image.slice(9)) : frame.image;
+    $('codec-name').style.color = frame.speaker === 'HERCULES' ? '#D9A35C' : frame.speaker === 'BARKY BELLA' ? '#E86A9A' : '#679481';
 }
 
-// Render Bella's codec portrait from her 3D model (once)
-let bellaPortraitURL = null;
-function bellaPortrait() {
-    if (bellaPortraitURL) return bellaPortraitURL;
+// Render a hero's codec portrait from their 3D model (once each). The camera
+// is framed for Bella and scaled to the other dogs' height.
+const portraitURLs = {};
+function heroPortrait(hero) {
+    if (portraitURLs[hero]) return portraitURLs[hero];
+    const model = heroModels[hero] || bellaModel;
     const size = 360;
     const rt = new THREE.WebGLRenderTarget(size, size);
     rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -1262,11 +393,16 @@ function bellaPortrait() {
     ps.background = new THREE.Color(0x0E1A12);
     ps.add(new THREE.AmbientLight(0xffffff, 1.2));
     const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(1, 1, 2); ps.add(dl);
-    const m = bellaModel.clone(true);
+    const heightOf = (mdl) => { const c = mdl.clone(true); c.scale.setScalar(1); c.rotation.set(0, 0, 0); c.position.set(0, 0, 0); c.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(c); return b.max.y - b.min.y; };
+    const k = hero === 'bella' ? 1 : heightOf(model) / heightOf(bellaModel);
+    const m = model.clone(true);
     m.visible = true; m.scale.setScalar(1); m.position.set(0, 0, 0); m.rotation.set(0, -0.9, 0);
+    if (m.userData.update) m.userData.update(0, 'stand');
     ps.add(m);
     const pc = new THREE.PerspectiveCamera(30, 1, 1, 2000);
-    pc.position.set(48, 116, 205); pc.lookAt(26, 98, 50);
+    const ly = hero === 'hercules' ? 0.74 : 1; // his head sits lower on his body than Bella's
+    const zk = hero === 'hercules' ? 0.8 : 1;
+    pc.position.set(48 * k, 116 * k * ly * 1.04, (50 + 155 * zk) * k); pc.lookAt(26 * k, 98 * k * ly * 1.06, 50 * k);
     renderer.setRenderTarget(rt);
     renderer.render(ps, pc);
     const px = new Uint8Array(size * size * 4);
@@ -1278,8 +414,8 @@ function bellaPortrait() {
     const img = ctx.createImageData(size, size);
     for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
     ctx.putImageData(img, 0, 0);
-    bellaPortraitURL = c.toDataURL();
-    return bellaPortraitURL;
+    portraitURLs[hero] = c.toDataURL();
+    return portraitURLs[hero];
 }
 
 function advanceCodec() {
@@ -1322,6 +458,7 @@ function startNextTutorial(isInitial) {
     if (tutorialQueue.length === 0) {
         if (trainingMode === 'basic') { trainingMode = null; saveTrainingDone(); startGame('NORMAL', null, [], 1); return; }
         if (trainingMode === 'bella') { trainingMode = null; startGame('NORMAL', null, [], 4); return; }
+        if (trainingMode === 'herc') { trainingMode = null; startGame('NORMAL', null, [], 7); return; }
         initMenu();
         if (!isAllTutorials) { startMenu.style.display = 'none'; tutorialMenu.style.display = 'flex'; }
         return;
@@ -1330,67 +467,28 @@ function startNextTutorial(isInitial) {
     currentTutType = tutorialQueue.shift();
     tutPhase = 0; tutProgress = 0; score = 0;
     const want = tutHeroFor(currentTutType);
-    if (!isInitial || !corg || corg.hero !== want) { corg = new Corg(want); corg.x = 100; }
+    if (!isInitial || !corg || corg.hero !== want) { corg = new Hero(want); corg.x = 100; }
     const intro = first && trainingMode === 'basic' ? '<div class="tut-banner">TRAINING: clear all 4 drills to start your first mission</div>'
-        : first && trainingMode === 'bella' ? '<div class="tut-banner">BELLA\'S DRILLS: she moves differently! Clear 2 drills to start level 4</div>' : '';
+        : first && trainingMode === 'bella' ? '<div class="tut-banner">BELLA\'S DRILLS: she moves differently! Clear 2 drills to start level 4</div>'
+        : first && trainingMode === 'herc' ? '<div class="tut-banner">HERCULES\' DRILLS: small, fast, grumpy. Clear 2 drills to start level 7</div>' : '';
     clearEntities();
     updateHealthHUD();
     tutorialProgressHUD.style.display = 'none';
     const cardHtml = tutCard(currentTutType);
-    if (currentTutType === 'sploot' || currentTutType === 'control' || currentTutType === 'bellashout') tutGoal = 3;
+    if (currentTutType === 'sploot' || currentTutType === 'control' || currentTutType === 'bellashout' || currentTutType === 'hercbite') tutGoal = 3;
     if (currentTutType === 'health') { currentHealth = 1; updateHealthHUD(); }
     showTutorialMsg(intro + cardHtml);
-}
-// ------------------------------------------------------------------ tutorial instruction cards
-// The button names match whatever the player last used (keyboard, touch or a controller).
-function card(title, steps, goal) {
-    return `<h2>${title}</h2><ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol>`
-        + `<div class="tut-goal">GOAL: ${goal}</div><div class="tut-go">${labels().go}</div>`;
-}
-const doneCard = (word) => `<h2>${word}</h2><div class="tut-go">Drill complete! ${labels().go.replace('start', 'continue')}</div>`;
-function tutCard(type) {
-    const L = labels();
-    const cards = {
-        movement: () => card('FLY & MOVE', [
-            `Press JUMP to flap upward: ${L.jump}. Keep pressing it to stay in the air.`,
-            `Steer left and right: ${L.move}.`,
-            'Fly into each envelope to grab it.',
-        ], 'collect all the mail.'),
-        sploot: () => card('SPLOOT BOMB', [
-            'Fly up <b>above</b> a drone.',
-            `As you fall onto it, <b>hold DOWN</b>: ${L.down}.`,
-            'SPLOOT! The drone drops and explodes on the street, wiping out anything nearby.',
-        ], 'sploot bomb 3 drones.'),
-        control: () => card('RIDE & STEER', [
-            'Land on top of a drone <b>without</b> holding down. You\'ll ride it.',
-            `While riding, <b>hold DOWN</b> to steer it toward the ground (${L.down}). Steer left and right to aim.`,
-            'Hop off before it hits! Its crash blasts everything around it.',
-        ], 'steer 3 drones into the ground.'),
-        health: () => card('HEALTH', [
-            'Your hearts (top right) are your health. Every hit costs one.',
-            'You\'re down to 1 heart. Grab bones to heal.',
-        ], 'refill all 3 hearts.'),
-        bellajump: () => card('DOUBLE JUMP', [
-            `Bella can't fly. Press JUMP to hop: ${L.jump}.`,
-            'Press JUMP <b>again in the air</b> for a flipping double jump.',
-            'Landing on the ground, a drone or a truck gives her both jumps back.',
-        ], 'grab the 3 envelopes hanging up high.'),
-        bellashout: () => card('SHOUT', [
-            `Shout with ${L.dash}.`,
-            'Her words fly forward and knock out carriers, bikes and drones.',
-            'Jump first to shout at things in the air.',
-        ], 'take out 3 targets.'),
-    };
-    return cards[type] ? cards[type]() : '';
 }
 function tutObjective() {
     switch (currentTutType) {
         case 'movement': return 'MAIL: ' + Math.min(score, 4) + '/4';
         case 'sploot': return 'SPLOOT: ' + tutProgress + '/' + tutGoal;
         case 'control': return 'STEER: ' + tutProgress + '/' + tutGoal;
-        case 'health': return 'HEARTS: ' + currentHealth + '/' + MAX_HEALTH;
+        case 'health': return 'HEARTS: ' + currentHealth + '/' + maxHP();
         case 'bellajump': return 'HIGH MAIL: ' + Math.min(score, 3) + '/3';
         case 'bellashout': return 'SHOUT: ' + tutProgress + '/' + tutGoal;
+        case 'hercglide': return 'MAIL: ' + Math.min(score, 3) + '/3';
+        case 'hercbite': return 'BITE: ' + tutProgress + '/' + tutGoal;
         default: return '';
     }
 }
@@ -1414,6 +512,13 @@ function dismissTutorialMsg() {
         tutorialProgressHUD.style.display = 'block';
         tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
         if (tutPhase === 0) { spawnShoutTarget(); tutPhase = 1; }
+    } else if (currentTutType === 'hercglide') {
+        // spread far apart and high up: jump twice, then hold JUMP to float across
+        if (tutPhase === 0) { [520, 1000, 1480].forEach((x, i) => icons.push(new Pickup('mail', 1, true, Math.min(x, SCREEN_WIDTH - 120), 350 - (i % 2) * 15))); tutPhase = 1; }
+    } else if (currentTutType === 'hercbite') {
+        tutorialProgressHUD.style.display = 'block';
+        tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
+        if (tutPhase === 0) { spawnBiteTarget(); tutPhase = 1; }
     } else if (currentTutType === 'health') {
         if (tutPhase === 0) {
             const minL = window.isPortraitDevice ? 1 : 0;
@@ -1434,6 +539,13 @@ function spawnShoutTarget() {
         o.x = SCREEN_WIDTH * 0.62;
         obstacles.push(o);
     }
+}
+// Hercules' bite drill: a carrier, then a lizard, then a low drone
+function spawnBiteTarget() {
+    const k = tutProgress % 3;
+    if (k === 0) { const o = new Obstacle('mailman', 3, false, false, 'walker' + Math.floor(Math.random() * 5), true); o.x = SCREEN_WIDTH - 360; obstacles.push(o); }
+    else if (k === 1) { const lz = new Lizard(false, SCREEN_WIDTH - 340); lz.entered = true; obstacles.push(lz); }
+    else { const o = new Obstacle('drone', 2, false, false, 'drone1b', true); o.x = SCREEN_WIDTH * 0.6; obstacles.push(o); }
 }
 function spawnTutorialDrone() {
     // never the top row - you need room above a drone to land on it
@@ -1467,11 +579,12 @@ function openViewer() {
             bld: [() => LANDMARKS[parseInt(params.get('b') || '0', 10)].build()],
             bg: [...BACKDROP_FRONT, ...BACKDROP_MID, ...BACKDROP_FAR].filter((_, i) => !params.has('b') || i === parseInt(params.get('b'), 10)).map(L => () => L.build()),
             bella: [() => buildBella(), () => buildBella(), () => buildBella()],
+            herc: [() => buildHercules(), () => buildHercules(), () => buildHercules()],
             newdrones: ['f', 'g', 'h', 'i', 'j'].map(v => () => buildDrone(v)),
             truck: [() => buildMailTruck(false)],
         };
         const list = sets[solo] || sets.corgi;
-        const sp = solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' ? 420 : 300;
+        const sp = solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' ? 420 : 300;
         list.forEach((make, i) => {
             const m = make();
             const holder = new THREE.Group();
@@ -1482,7 +595,8 @@ function openViewer() {
             if (solo === 'pickups') m.scale.setScalar(3);
             viewer.group.add(holder);
             if (solo === 'bella') m.scale.setScalar(2);
-            viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : null });
+            if (solo === 'herc') m.scale.setScalar(2.4);
+            viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : null });
         });
         world.root.visible = false;
         scene.background = new THREE.Color(0xE9DDBB);
@@ -1544,37 +658,69 @@ function updateViewer(dtSec) {
 
 // ------------------------------------------------------------------ UI wiring
 function updateBellaTutButtons() {
-    const show = account.isDev || account.maxLevelBeaten >= 3;
-    document.querySelectorAll('.tut-bella').forEach(b => { b.style.display = show ? 'block' : 'none'; });
+    const bella = account.isDev || account.maxLevelBeaten >= 3;
+    const herc = account.isDev || account.maxLevelBeaten >= 6;
+    document.querySelectorAll('.tut-bella').forEach(b => { b.style.display = bella ? '' : 'none'; });
+    document.querySelectorAll('.tut-herc').forEach(b => { b.style.display = herc ? '' : 'none'; });
+    document.querySelector('.tut-bella-lock').style.display = bella ? 'none' : 'block';
+    document.querySelector('.tut-herc-lock').style.display = herc ? 'none' : 'block';
+}
+// PLAY carries on from the first level you haven't beaten
+function nextLevelToPlay() { return Math.max(1, Math.min(TOTAL_LEVELS, (account.maxLevelBeaten || 0) + 1)); }
+function updatePlayButton() {
+    const sub = $('play-sub');
+    if (!sub) return;
+    if (!account.trainingDone) { sub.textContent = 'Start with training'; return; }
+    const n = nextLevelToPlay();
+    sub.textContent = (account.maxLevelBeaten >= TOTAL_LEVELS ? 'Replay ' : 'Level ') + n + ': ' + LEVELS[n].name;
+}
+function playMain() {
+    if (!account.trainingDone) { startTraining(); return; }
+    const n = account.maxLevelBeaten >= TOTAL_LEVELS ? 1 : nextLevelToPlay();
+    startGame('NORMAL', null, [], n);
 }
 function updateDevButtonVisibility() {
     updateBellaTutButtons();
     $('dev-start-btn').style.display = (account.isDev || params.has('dev')) ? 'block' : 'none'; // dev account only
 }
+const HERO_LABEL = { corgi: 'Super Corg', bella: 'Barky Bella', hercules: 'Hercules' };
 function updateLevelSelectUI() {
     const grid = $('level-grid');
     grid.innerHTML = '';
-    const tb = document.createElement('button');
-    tb.className = 'ui-box menu-btn';
-    tb.innerText = account.trainingDone ? 'TRAINING ✓' : 'TRAINING';
-    tb.onclick = startTraining;
-    grid.appendChild(tb);
-    for (let i = 1; i <= TOTAL_LEVELS; i++) {
+    const card = (cls, html, fn) => {
         const btn = document.createElement('button');
-        btn.className = 'ui-box menu-btn';
-        // the dev account always has every level unlocked
-        const open = i === 1 ? account.trainingDone : i <= account.maxLevelBeaten + 1;
-        if (account.isDev || open) { btn.innerText = `LEVEL ${i}`; btn.onclick = () => startGame('NORMAL', null, [], i); }
-        else { btn.innerText = 'LOCKED'; btn.style.opacity = '0.5'; btn.style.pointerEvents = 'none'; }
+        btn.className = 'ui-box menu-btn level-card ' + cls;
+        btn.innerHTML = html;
+        if (fn) btn.onclick = fn;
         grid.appendChild(btn);
+        return btn;
+    };
+    card('train', `<span class="lc-num">TRAINING</span><span class="lc-name">Learn to fly</span><span class="lc-hero">Super Corg</span>`
+        + `<span class="lc-best">${account.trainingDone ? '✓ Done' : 'Start here!'}</span>`, startTraining);
+    for (let i = 1; i <= TOTAL_LEVELS; i++) {
+        const L = LEVELS[i];
+        // the dev account always has every level unlocked
+        const open = account.isDev || (i === 1 ? account.trainingDone : i <= account.maxLevelBeaten + 1);
+        const best = bestFor(i);
+        const bestTxt = best ? (L.survive ? best.hits + (best.hits === 1 ? ' hit' : ' hits') : fmtTime(best.time)) : (open ? 'Not cleared yet' : '');
+        const medal = best ? best.medal : 'none';
+        const html = `<span class="lc-num">${i}</span>${L.boss ? '<span class="lc-tag">BOSS</span>' : L.survive ? '<span class="lc-tag">SURVIVE</span>' : ''}`
+            + `<span class="lc-name">${open ? L.name : '???'}</span><span class="lc-hero">${open ? HERO_LABEL[L.hero || 'corgi'] : 'Locked'}</span>`
+            + `<span class="lc-best">${open ? `<span class="medal-dot ${medal}" style="margin-left:0"></span>${bestTxt}` : ''}</span>`;
+        const c = card((L.boss ? 'boss ' : '') + (open ? '' : 'locked'), html, open ? () => startGame('NORMAL', null, [], i) : null);
+        c.setAttribute('aria-label', `Level ${i}: ${L.name}${open ? '' : ' (locked)'}`);
     }
 }
 onAccountChange((acc) => {
     const loginBtn = $('login-btn');
-    if (acc.user && !acc.user.isAnonymous) { loginBtn.innerText = 'LOGOUT GOOGLE'; loginBtn.style.background = '#ACBA8A'; loginBtn.style.color = '#8D4645'; }
-    else { loginBtn.innerText = 'CONNECT GOOGLE'; loginBtn.style.background = '#E4A082'; loginBtn.style.color = '#BA5851'; }
+    const google = acc.user && !acc.user.isAnonymous;
+    loginBtn.innerText = google ? 'SIGN OUT' : 'SIGN IN WITH GOOGLE';
+    loginBtn.classList.toggle('on', !!google);
+    $('account-line').textContent = google ? 'Signed in as ' + (acc.user.displayName || 'you') + ' · progress saves to your account' : 'Playing as a guest · progress saves on this device';
+    mergeCloudRecords(acc.cloudRecords);
     updateDevButtonVisibility();
     updateLevelSelectUI();
+    updatePlayButton();
 });
 
 const addBtnListener = (id, fn, el, fn2) => {
@@ -1586,8 +732,9 @@ const addBtnListener = (id, fn, el, fn2) => {
 };
 function startTraining() { trainingMode = 'basic'; startGame('TUTORIAL', null, ['movement', 'sploot', 'control', 'health']); }
 function startBellaTraining() { trainingMode = 'bella'; startGame('TUTORIAL', null, ['bellajump', 'bellashout']); }
+function startHercTraining() { trainingMode = 'herc'; startGame('TUTORIAL', null, ['hercglide', 'hercbite']); }
 // PLAY: training first if it hasn't been cleared yet
-addBtnListener('start-btn', () => account.trainingDone ? startGame('NORMAL', null, [], 1) : startTraining());
+addBtnListener('start-btn', playMain);
 addBtnListener('level-select-btn', () => { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); });
 addBtnListener('level-back-btn', () => { levelMenu.style.display = 'none'; startMenu.style.display = 'flex'; });
 addBtnListener('login-btn', toggleLogin);
@@ -1595,12 +742,13 @@ addBtnListener('dev-start-btn', () => { if (!account.isDev && !params.has('dev')
 addBtnListener('dev-back-btn', () => { devMenu.style.display = 'none'; if (previousMenuState === 'PAUSE') pauseMenu.style.display = 'flex'; else startMenu.style.display = 'flex'; });
 addBtnListener('test-cutscene-btn', () => {
     devMenu.style.display = 'none';
-    startCodecSequence([...preLevel2Cutscene, ...postLevel2Cutscene, ...postLevel3Cutscene], () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; });
+    startCodecSequence([...postLevel5Cutscene, ...postLevel6Cutscene, ...postLevel7Cutscene], () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; });
 });
 addBtnListener('viewer-btn', openViewer);
 addBtnListener('dev-hero-btn', () => {
-    heroOverride = heroOverride === 'bella' ? null : 'bella';
-    $('dev-hero-btn').innerText = 'HERO: ' + (heroOverride === 'bella' ? 'BELLA' : 'CORGI');
+    const order = [null, 'bella', 'hercules'];
+    heroOverride = order[(order.indexOf(heroOverride) + 1) % order.length];
+    $('dev-hero-btn').innerText = 'HERO: ' + (heroOverride || 'corgi').toUpperCase();
 });
 addBtnListener('viewer-back-btn', () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; });
 document.querySelectorAll('.dev-enemy-btn').forEach(btn => {
@@ -1614,12 +762,45 @@ document.querySelectorAll('.tut-btn').forEach(btn => {
     const fn = () => {
         const t = btn.getAttribute('data-tut');
         trainingMode = null;
-        startGame('TUTORIAL', null, t === 'all' ? ['movement', 'sploot', 'control', 'health'] : t === 'bellaall' ? ['bellajump', 'bellashout'] : [t]);
+        startGame('TUTORIAL', null, t === 'all' ? ['movement', 'sploot', 'control', 'health'] : t === 'bellaall' ? ['bellajump', 'bellashout'] : t === 'hercall' ? ['hercglide', 'hercbite'] : [t]);
     };
     btn.addEventListener('click', fn);
     btn.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false });
 });
-addBtnListener('score-btn', () => { startMenu.style.display = 'none'; scoreMenu.style.display = 'flex'; $('score-title').innerText = 'HIGH SCORE: ' + topScore; gameState = 'SCORE_MENU'; });
+addBtnListener('score-btn', () => { startMenu.style.display = 'none'; scoreMenu.style.display = 'flex'; gameState = 'SCORE_MENU'; showBoard(Math.max(1, Math.min(TOTAL_LEVELS, account.maxLevelBeaten || 1))); });
+// ------------------------------------------------------------------ leaderboard screen
+let boardLevel = 1, boardReq = 0;
+function showBoard(level) {
+    boardLevel = level;
+    const tabs = $('lb-tabs');
+    tabs.innerHTML = '';
+    for (let i = 1; i <= TOTAL_LEVELS; i++) {
+        const b = document.createElement('button');
+        b.className = 'ui-box menu-btn' + (i === level ? ' active' : '');
+        b.textContent = LEVELS[i].boss ? i + ' ★' : String(i);
+        b.title = LEVELS[i].name;
+        b.onclick = () => showBoard(i);
+        tabs.appendChild(b);
+    }
+    const body = $('lb-body'), mine = $('lb-mine');
+    const L = LEVELS[level];
+    const best = bestFor(level);
+    mine.textContent = 'Level ' + level + ': ' + L.name + ' · Your best: ' + (best ? (L.survive ? best.hits + ' hits' : fmtTime(best.time) + ' (' + best.hits + ' hits)') + ' · ' + best.medal.toUpperCase() : 'not cleared yet');
+    body.innerHTML = '<div class="lb-msg">Loading…</div>';
+    const req = ++boardReq;
+    fetchLeaderboard(level).then(res => {
+        if (req !== boardReq) return;
+        if (res.error) {
+            body.innerHTML = `<div class="lb-msg">${res.error === 'permission-denied' ? 'Sign in with Google to see the leaderboard.' : 'Couldn\'t reach the leaderboard right now.'}</div>`;
+            return;
+        }
+        if (!res.rows.length) { body.innerHTML = '<div class="lb-msg">No times yet. Be the first!</div>'; return; }
+        const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        body.innerHTML = '<table class="lb-table"><tr><th class="rank">#</th><th>NAME</th><th>' + (L.survive ? 'HITS' : 'TIME') + '</th><th>HITS</th><th>MEDAL</th></tr>'
+            + res.rows.map((r, i) => `<tr class="${r.id === res.mine ? 'me' : ''}"><td class="rank">${i + 1}</td><td>${esc(r.name || 'Pup')}</td><td>${L.survive ? esc(r.hits) : fmtTime(r.time)}</td><td>${esc(r.hits)}</td><td><span class="medal-dot ${esc(r.medal)}" style="margin-left:0"></span></td></tr>`).join('')
+            + '</table>';
+    });
+}
 addBtnListener('back-btn', () => { scoreMenu.style.display = 'none'; startMenu.style.display = 'flex'; gameState = 'MENU'; });
 // Controls screen: opens on the tab for whatever the player last used
 let ctlTab = null;
@@ -1640,17 +821,72 @@ addBtnListener('controls-start-btn', () => openControls('MENU'));
 addBtnListener('controls-pause-btn', () => openControls('PAUSE'));
 addBtnListener('controls-back-btn', () => { controlsMenu.style.display = 'none'; if (previousMenuState === 'PAUSE') { pauseMenu.style.display = 'flex'; gameState = 'PAUSE'; } else { startMenu.style.display = 'flex'; gameState = 'MENU'; } });
 addBtnListener('resume-btn', () => { pauseMenu.style.display = 'none'; gameState = 'PLAY'; lastTime = performance.now(); });
+addBtnListener('restart-btn', restartLevel);
+// ------------------------------------------------------------------ settings screen
+let settingsFrom = 'MENU';
+function openSettings(from) {
+    settingsFrom = from;
+    (from === 'PAUSE' ? pauseMenu : startMenu).style.display = 'none';
+    settingsMenu.style.display = 'flex';
+    gameState = 'SETTINGS';
+    syncSettingsUI();
+}
+function syncSettingsUI() {
+    $('set-music').value = Math.round(settings.musicVol * 100); $('set-music-val').textContent = Math.round(settings.musicVol * 100) + '%';
+    $('set-sfx').value = Math.round(settings.sfxVol * 100); $('set-sfx-val').textContent = Math.round(settings.sfxVol * 100) + '%';
+    const seg = (id, v) => $(id).querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', b.dataset.v === String(v)));
+    seg('set-shake', settings.shake); seg('set-hitpause', settings.hitPause ? 1 : 0); seg('set-motion', settings.reduceMotion ? 1 : 0);
+    document.querySelector('.fs-row').classList.toggle('hidden', !fsSupported);
+}
+$('set-music').addEventListener('input', (e) => setSetting('musicVol', e.target.value / 100));
+$('set-sfx').addEventListener('input', (e) => setSetting('sfxVol', e.target.value / 100));
+$('set-sfx').addEventListener('change', () => sfx.collect());
+const segHandler = (id, fn) => $(id).querySelectorAll('.seg-btn').forEach(b => addBtnListener(null, null, b, () => { fn(b.dataset.v); sfx.click(); }));
+segHandler('set-shake', (v) => setSetting('shake', v));
+segHandler('set-hitpause', (v) => setSetting('hitPause', v === '1'));
+segHandler('set-motion', (v) => setSetting('reduceMotion', v === '1'));
+onSettingsChange((st) => {
+    music.setVolume(st.musicVol);
+    setSfxVolume(st.sfxVol);
+    uiRoot.classList.toggle('reduce-motion', st.reduceMotion);
+    if (settingsMenu.style.display === 'flex') syncSettingsUI();
+});
+addBtnListener('settings-btn', () => openSettings('MENU'));
+addBtnListener('settings-pause-btn', () => openSettings('PAUSE'));
+addBtnListener('settings-back-btn', () => {
+    settingsMenu.style.display = 'none';
+    if (settingsFrom === 'PAUSE') { pauseMenu.style.display = 'flex'; gameState = 'PAUSE'; } else { startMenu.style.display = 'flex'; gameState = 'MENU'; }
+});
 addBtnListener('objective-btn', () => {
     pauseMenu.style.display = 'none'; objectiveMenu.style.display = 'flex';
-    $('objective-text').innerText = playMode !== 'NORMAL' ? 'SURVIVE AND PRACTICE'
-        : levelCfg().survive ? 'SURVIVE THE LIZARD ATTACK FOR ' + levelCfg().survive + ' SECONDS. BOMB THEM WITH DRONES!'
+    const cfg = levelCfg();
+    $('objective-text').innerText = playMode !== 'NORMAL' ? 'PRACTICE: ' + (tutObjective() || 'have fun')
+        : cfg.boss ? 'TAKE DOWN THE POSTMASTER GENERAL\'S MOTHERSHIP'
+        : cfg.survive ? 'SURVIVE THE LIZARD ATTACK FOR ' + cfg.survive + ' SECONDS'
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
+    const tips = playMode !== 'NORMAL' ? [] : cfg.boss ? ['Land on the glass dome while holding DOWN to sploot it.', 'Knock its drones into the hull, or ride one and steer it in for double damage.', 'When it slams the street, get in the air, then hit it while it\'s stunned.', 'Dashing goes straight through its envelopes.']
+        : cfg.hero === 'hercules' ? ['Hold JUMP while falling to shiver-glide.', 'Lunge-bite carriers, lizards and low drones.', 'You only have 2 hearts. Bones heal.']
+        : cfg.hero === 'bella' ? ['Jump twice for a flipping double jump.', 'Shout to knock things out, left or right.'] : cfg.survive ? ['Sploot drones onto the lizards below.', 'Grab bones to heal.'] : ['Sploot drones or ride them down to clear the way.', 'Grab bones to heal.'];
+    $('objective-tips').innerHTML = tips.length ? '<ul>' + tips.map(t => '<li>' + t + '</li>').join('') + '</ul>' : '';
     gameState = 'OBJECTIVE';
 });
 addBtnListener('objective-back-btn', () => { objectiveMenu.style.display = 'none'; pauseMenu.style.display = 'flex'; gameState = 'PAUSE'; });
 addBtnListener('quit-btn', initMenu);
 addBtnListener('main-menu-btn', initMenu);
 addBtnListener('quick-restart-btn', quickRestart);
+addBtnListener('crash-menu-btn', () => { $('crash-box').style.display = 'none'; crashed = false; try { initMenu(); } catch (e) { location.reload(); } lastTime = performance.now(); requestAnimationFrame(loop); });
+// results screen
+addBtnListener('res-continue-btn', () => { resultsMenu.style.display = 'none'; afterResults(); });
+addBtnListener('res-retry-btn', () => { resultsMenu.style.display = 'none'; startGame('NORMAL', null, [], currentLevel); });
+addBtnListener('crash-list-btn', async () => {
+    const el = $('crash-list');
+    el.style.display = 'block';
+    el.textContent = 'Loading crash reports…';
+    const res = await fetchCrashes(25);
+    if (res.error) { el.textContent = 'Could not load crash reports: ' + res.error; return; }
+    const rows = res.rows;
+    el.textContent = rows.length ? rows.map(r => `${r.when || ''}  [${r.build}] L${r.level} ${r.hero} ${r.state}${r.embedded ? ' (embedded)' : ''}\n  ${r.msg}\n  ${(r.stack || '').split('\n').slice(0, 3).join('\n  ')}\n  ${r.ua || ''}`).join('\n\n') : 'No crash reports. Nice!';
+});
 
 // ------------------------------------------------------------------ input
 function getGameTouch(t) {
@@ -1668,7 +904,7 @@ window.addEventListener('touchstart', (e) => {
     Array.from(e.changedTouches).forEach(t => {
         const pos = getGameTouch(t);
         if (pos.x < gameW / 2) leftTouch = { active: true, id: t.identifier, startX: pos.x, startY: pos.y, currentX: pos.x, currentY: pos.y };
-        else rightTouch = { active: true, id: t.identifier, startX: pos.x, startY: pos.y, currentY: pos.y, startTime: performance.now(), moved: false };
+        else { rightTouch = { active: true, id: t.identifier, startX: pos.x, startY: pos.y, currentY: pos.y, startTime: performance.now(), moved: false }; keys.jump = true; } // holding = Hercules glides
     });
 }, { passive: false });
 window.addEventListener('touchmove', (e) => {
@@ -1693,6 +929,7 @@ const handleTouchEnd = (e) => {
     Array.from(e.changedTouches).forEach(t => {
         if (leftTouch.active && t.identifier === leftTouch.id) { leftTouch.active = false; keys.left = keys.right = keys.down = false; }
         if (rightTouch.active && t.identifier === rightTouch.id) {
+            keys.jump = false;
             const duration = performance.now() - rightTouch.startTime;
             if (!rightTouch.moved && duration < TIME_THRESHOLD) {
                 if (gameState === 'PLAY') corg.flap();
@@ -1706,18 +943,17 @@ const handleTouchEnd = (e) => {
 window.addEventListener('touchend', handleTouchEnd);
 window.addEventListener('touchcancel', handleTouchEnd);
 
-function updateMusicBtn() { const b = $('music-btn'); if (b) b.innerText = music.muted ? 'MUSIC: OFF' : 'MUSIC: ON'; }
-addBtnListener('music-btn', () => { music.toggleMute(); updateMusicBtn(); });
+function updateMusicBtn() { /* the MUSIC button moved into SETTINGS (volume sliders); M still mutes */ }
 // Fullscreen buttons use plain click: browsers only allow fullscreen from a
 // click/touchend, and addBtnListener fires on touchstart.
 function updateFsBtns() {
-    for (const id of ['fs-btn', 'fs-pause-btn']) {
+    for (const id of ['fs-btn']) {
         const b = $(id); if (!b) continue;
         b.classList.toggle('hidden', !fsSupported);
         b.innerText = isFullscreen() ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
     }
 }
-for (const id of ['fs-btn', 'fs-pause-btn']) {
+for (const id of ['fs-btn']) {
     const b = $(id);
     if (b) b.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
 }
@@ -1732,6 +968,8 @@ function goBack() {
     else if (gameState === 'VIEWER') $('viewer-back-btn').click();
     else if (gameState === 'CONTROLS') $('controls-back-btn').click();
     else if (gameState === 'OBJECTIVE') $('objective-back-btn').click();
+    else if (gameState === 'SETTINGS') $('settings-back-btn').click();
+    else if (gameState === 'RESULTS') $('res-continue-btn').click();
     else if (gameState === 'SCORE_MENU') $('back-btn').click();
     else if (devMenu.style.display === 'flex') $('dev-back-btn').click();
     else if (tutorialMenu.style.display === 'flex') $('tut-back-btn').click();
@@ -1751,10 +989,11 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = true;
     if (e.code === 'KeyW' || e.code === 'Space' || e.code === 'ArrowUp') {
+        keys.jump = true;
         if (e.repeat) return;
         if (gameState === 'PLAY') corg.flap();
         else if (gameState === 'GAMEOVER' && playMode !== 'TUTORIAL') quickRestart();
-        else if (gameState === 'MENU') { if (account.trainingDone) startGame('NORMAL', null, [], 1); else startTraining(); }
+        else if (gameState === 'MENU' && startMenu.style.display === 'flex' && e.code === 'Space') playMain();
     }
     if (e.code === 'Escape') goBack();
 });
@@ -1763,6 +1002,7 @@ window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = false;
     if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = false;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = false;
+    if (e.code === 'KeyW' || e.code === 'Space' || e.code === 'ArrowUp') keys.jump = false;
 });
 window.addEventListener('mousedown', (e) => {
     if (!isPad(lastDevice())) noteDevice('keyboard');
@@ -1770,11 +1010,16 @@ window.addEventListener('mousedown', (e) => {
     sfx.unlock();
     if (gameState === 'VIEWER' && viewer) { viewer.drag = e.clientX; return; }
     if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') return; // use the NEXT button
+    keys.jump = true;
     if (gameState === 'PLAY') corg.flap();
     else if (gameState === 'GAMEOVER' && playMode !== 'TUTORIAL') quickRestart();
 });
 window.addEventListener('mousemove', (e) => { if (viewer && viewer.drag != null) { viewer.yaw += (e.clientX - viewer.drag) * 0.01; viewer.drag = e.clientX; } });
-window.addEventListener('mouseup', () => { if (viewer) viewer.drag = null; });
+window.addEventListener('mouseup', () => { keys.jump = false; if (viewer) viewer.drag = null; });
+// auto-pause when the tab or app goes to the background
+function autoPause() { if (gameState === 'PLAY' && !params.has('sim')) { Object.keys(keys).forEach(k => keys[k] = false); goBack(); } }
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
+window.addEventListener('blur', autoPause);
 
 
 // ------------------------------------------------------------------ game controllers
@@ -1789,10 +1034,10 @@ function padSetFocus(el) {
 function activeMenuEl() {
     if (hudGameover.style.display === 'flex') return hudGameover;
     if (viewerHud.style.display === 'block') return viewerHud;
-    return [controlsMenu, objectiveMenu, pauseMenu, devMenu, tutorialMenu, levelMenu, scoreMenu, startMenu].find(m => m.style.display === 'flex') || null;
+    return [resultsMenu, settingsMenu, controlsMenu, objectiveMenu, pauseMenu, devMenu, tutorialMenu, levelMenu, scoreMenu, startMenu].find(m => m.style.display === 'flex') || null;
 }
 function padFocusables(container) {
-    return [...container.querySelectorAll('.menu-btn, .ctl-tab')].filter(el =>
+    return [...container.querySelectorAll('.menu-btn, .ctl-tab, .set-range')].filter(el =>
         el.offsetParent !== null && getComputedStyle(el).display !== 'none' && el.style.pointerEvents !== 'none');
 }
 function padMoveFocus(dx, dy, container) {
@@ -1854,13 +1099,13 @@ function pollGamepad(frameTime) {
 
     if (gameState === 'PLAY' || gameState === 'WALK_IN' || gameState === 'COUNTDOWN') {
         if (padFocus) padSetFocus(null);
-        keys.left = left; keys.right = right; keys.down = down;
+        keys.left = left; keys.right = right; keys.down = down; keys.jump = pressed[0];
         keys.shift = pressed[2] || pressed[5] || pressed[7];
         if (edge(0) && gameState === 'PLAY') corg.flap();
         if (edge(9)) goBack();
         return;
     }
-    keys.left = keys.right = keys.down = keys.shift = false;
+    keys.left = keys.right = keys.down = keys.shift = keys.jump = false;
     if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') { if (edge(3)) userAdvance(); return; } // top face button only
     if (gameState === 'PAUSE' && edge(9)) { goBack(); return; }
     // menus: d-pad / stick to move the highlight, south to select, east to go back
@@ -1872,6 +1117,17 @@ function pollGamepad(frameTime) {
     }
     const dir = up ? 'u' : down ? 'd' : left ? 'l' : right ? 'r' : '';
     padRepeat -= frameTime;
+    // a highlighted volume slider: left / right change it
+    if (padFocus && padFocus.classList.contains('set-range') && (dir === 'l' || dir === 'r')) {
+        if (dir !== padDir || padRepeat <= 0) {
+            padRepeat = dir !== padDir ? 300 : 90;
+            padFocus.value = Math.max(0, Math.min(100, +padFocus.value + (dir === 'r' ? 5 : -5)));
+            padFocus.dispatchEvent(new Event('input'));
+        }
+        padDir = dir;
+        if (edge(1)) goBack();
+        return;
+    }
     if (dir && (dir !== padDir || padRepeat <= 0)) {
         padRepeat = dir !== padDir ? 380 : 160;
         padMoveFocus(dir === 'l' ? -1 : dir === 'r' ? 1 : 0, dir === 'u' ? -1 : dir === 'd' ? 1 : 0, menu);
@@ -1889,8 +1145,9 @@ const bot = params.has('bot');
 function runBot() {
     if (gameState === 'TUTORIAL_TEXT' && frameCount % 30 === 0) { dismissTutorialMsg(); return; }
     if (gameState === 'CUTSCENE' && !action && frameCount % 30 === 0) { advanceCodec(); return; }
+    if (gameState === 'RESULTS' && frameCount % 30 === 0) { resultsMenu.style.display = 'none'; afterResults(); return; }
     if (gameState !== 'PLAY' || !corg) return;
-    if (params.has('god')) currentHealth = MAX_HEALTH;
+    if (params.has('god')) currentHealth = maxHP();
     if (params.has('ontruck')) { // test hook: drop onto the nearest truck and ride it
         const t = obstacles.find(o => o.type === 'truck' && o.x < SCREEN_WIDTH - 300);
         if (t && !corg.onTruck && !corg.dropped) { corg.x = t.x + t.w / 2 + (parseFloat(params.get('ontruck')) || 0); corg.y = 100; corg.velocity = 0; corg.dropped = true; }
@@ -1900,7 +1157,7 @@ function runBot() {
     }
     if (params.has('shoot') && frameCount % 25 === 0) { keys.shift = true; setTimeout(() => { keys.shift = false; }, 0); }
     if (params.has('win') && playMode === 'NORMAL' && String(currentLevel) === params.get('win')) {
-        if (levelCfg().survive) surviveLeft = 0; else score = levelGoals[currentLevel];
+        if (levelCfg().survive) surviveLeft = 0; else if (boss) { if (boss.state !== 'intro' && boss.hp > 0) { boss.invuln = 0; boss.damage(1); } } else score = levelGoals[currentLevel];
     }
     keys.down = false;
     if (frameCount % 38 === 0 && corg.y > 250) corg.flap();
@@ -1964,7 +1221,7 @@ let lizardTimer = 0;
 function spawnLizards(frameTime) {
     lizardTimer -= frameTime;
     const n = obstacles.filter(o => o.isLizard && !o.markedForDeletion).length;
-    if (lizardTimer <= 0 && n < 8) {
+    if (lizardTimer <= 0 && n < (levelCfg().lizardCap || 8)) {
         lizardTimer = 2600 + Math.random() * 1800;
         // come in from whichever side the corgi isn't hugging
         let fromLeft = Math.random() < 0.5;
@@ -2060,31 +1317,65 @@ function demoStep(t, frameTime, dtSec) {
     if (gameState === 'PLAY') gameState = saved;
 }
 
+// Level cleared: save, show the results card (medal, time, hits, leaderboard),
+// then CONTINUE plays the story bit that leads into the next level.
 function onLevelComplete() {
     levelCompleteTriggered = true;
     saveProgress(currentLevel);
-    const nextLevel = currentLevel + 1;
-    const go = () => startGame('NORMAL', null, [], nextLevel);
-    if (currentLevel === 1) startCodecSequence(preLevel2Cutscene, go);
-    else if (currentLevel === 2) startCodecSequence(postLevel2Cutscene, go);
-    else if (currentLevel === 3) startCodecSequence(postLevel3Cutscene, startBellaTraining);
-    else if (currentLevel === 4) startCodecSequence([
-        say(BARK, "Nice work, Bella. Bad news: the sun's going down and the scales are swarming the sorting district - trucks and all."),
-        say(BELLA, "Lizards in the dark? Ew. Fine. I'll keep them busy."),
-        say(BARK, "Hold out until my mortar team is in range. Use those drones - and that mouth. Barklee out."),
-    ], go);
-    else startCodecSequence([
-        say(BELLA, "And THAT is how it's done. Periodt."),
-        say(BARK, 'YOU DID IT! The district is clear and the mail is safe - for now. YOU ARE THE GOODEST DOGS!'),
-    ], initMenu);
+    const level = currentLevel;
+    const run = recordRun(level, runTime, runHits, corg ? corg.hero : 'corgi');
+    const L = levelCfg();
+    gameState = 'RESULTS';
+    Object.keys(keys).forEach(k => keys[k] = false);
+    music.stop();
+    sfx.fanfare();
+    setTimeout(() => sfx.medal(), 450);
+    bossHud.style.display = 'none';
+    hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none'; tutorialProgressHUD.style.display = 'none';
+    hideMenus();
+    $('res-title').textContent = L.boss ? 'BOSS DEFEATED!' : L.survive ? 'YOU SURVIVED!' : 'LEVEL CLEAR!';
+    $('res-level').textContent = 'Level ' + level + ': ' + L.name;
+    const md = $('res-medal');
+    md.className = 'medal-big ' + run.medal;
+    md.querySelector('span').textContent = run.medal.toUpperCase();
+    md.style.animation = 'none'; void md.offsetWidth; md.style.animation = '';
+    $('res-time').textContent = fmtTime(run.time);
+    $('res-hits').textContent = String(run.hits);
+    const prev = run.prevBest;
+    $('res-best').textContent = prev ? (L.survive ? prev.hits + ' hits' : fmtTime(prev.time)) : '-';
+    $('res-new').classList.toggle('show', !!(run.newBest && prev));
+    const lb = $('res-lb');
+    if (canSubmit()) {
+        lb.textContent = 'Posting to the leaderboard…';
+        submitScore(level, run).then(r => {
+            lb.textContent = r.ok ? (r.improved ? '🏆 Posted to the level ' + level + ' leaderboard!' : 'Your leaderboard entry is still your better run.') : 'Couldn\'t reach the leaderboard (' + r.reason + ').';
+        });
+    } else lb.textContent = 'Sign in with Google on the title screen to post your times to the leaderboard.';
+    $('res-continue-btn').innerHTML = level >= TOTAL_LEVELS ? 'FINISH ▶' : 'CONTINUE ▶';
+    resultsMenu.style.display = 'flex';
+    updateLevelSelectUI();
+    updatePlayButton();
+}
+function afterResults() {
+    if (gameState !== 'RESULTS') return;
+    const level = currentLevel;
+    const go = () => startGame('NORMAL', null, [], level + 1);
+    const scripts = { 1: [preLevel2Cutscene, go], 2: [postLevel2Cutscene, go], 3: [postLevel3Cutscene, startBellaTraining],
+        4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, initMenu] };
+    const [script, next] = scripts[level] || [[], initMenu];
+    clearEntities();
+    corg.hide();
+    startCodecSequence(script, next);
 }
 
 function hurtCorg(knock) {
     currentHealth--;
+    runHits++;
     updateHealthHUD();
     sfx.hurt();
     spawnParticles(corg.x + corg.w / 2, corg.y + corg.h / 2, ['#F7E3A9', '#679481', '#DA6A5C', '#8D4645'], 30);
-    cam.shake = 10;
+    G.shake(10);
+    G.hitStop(90);
     if (currentHealth <= 0) gameState = 'GAMEOVER';
     else { invulnTimer = 2000; corg.velocity = knock; }
 }
@@ -2117,14 +1408,23 @@ function frame(t, render) {
         if (!Number.isFinite(frameTime)) frameTime = 16.67;
         lastTime = t;
         const dtSec = frameTime / 1000;
-        const paused = gameState === 'PAUSE' || gameState === 'CONTROLS' || gameState === 'OBJECTIVE' || gameState === 'TUTORIAL_TEXT';
-        const gamePaused = gameState === 'PAUSE' || gameState === 'OBJECTIVE' || (gameState === 'CONTROLS' && previousMenuState === 'PAUSE');
+        const paused = gameState === 'PAUSE' || gameState === 'CONTROLS' || gameState === 'OBJECTIVE' || gameState === 'TUTORIAL_TEXT' || gameState === 'RESULTS'
+            || (gameState === 'SETTINGS' && settingsFrom === 'PAUSE');
+        const gamePaused = gameState === 'PAUSE' || gameState === 'OBJECTIVE' || (gameState === 'CONTROLS' && previousMenuState === 'PAUSE') || (gameState === 'SETTINGS' && settingsFrom === 'PAUSE');
         if (gamePaused && !music.paused) music.pause();
         else if (!gamePaused && music.paused) music.resume();
         updateNextBtn();
         if (bot && gameState === 'TUTORIAL_TEXT' && (frameCount++ % 30 === 0)) dismissTutorialMsg();
         if (paused) { if (render) { renderer.render(scene, camera); requestAnimationFrame(loop); } return; }
+        // hit-pause: freeze the action for a split second when something big lands
+        if (hitStopT > 0 && gameState === 'PLAY') {
+            hitStopT -= frameTime;
+            updateCamera(dtSec);
+            if (render) { renderer.render(scene, camera); requestAnimationFrame(loop); }
+            return;
+        }
         dt = Math.min(frameTime / 16.67, 2);
+        if (gameState === 'PLAY' && playMode === 'NORMAL' && !levelCompleteTriggered) runTime += dtSec;
 
         if (gameState === 'PLAY' || gameState === 'GAMEOVER') {
             if (playMode === 'NORMAL') {
@@ -2133,16 +1433,18 @@ function frame(t, render) {
                 if (cfg.survive) {
                     const sLeft = Math.max(0, Math.ceil(surviveLeft / 1000));
                     hudScore.innerText = 'SURVIVE ' + Math.floor(sLeft / 60) + ':' + String(sLeft % 60).padStart(2, '0');
-                } else hudScore.innerText = 'SCORE: ' + score + '/' + (levelGoals[currentLevel] || '∞');
+                } else if (cfg.boss) hudScore.innerText = 'TIME ' + fmtTime(runTime).replace(/\.\d$/, '');
+                else hudScore.innerText = 'MAIL: ' + score + '/' + (levelGoals[currentLevel] || '∞');
                 hudLevelInd.style.display = 'block';
-                hudLevelInd.innerText = 'LVL ' + currentLevel + (cfg.lizards ? ' · LIZARD ATTACK' : cfg.hero === 'bella' ? ' · BARKY BELLA' : '');
+                hudLevelInd.innerText = 'LVL ' + currentLevel + ' · ' + (cfg.boss ? 'BOSS' : cfg.name.toUpperCase());
+                if (boss) $('boss-fill').style.width = (100 * boss.hp / boss.maxHp) + '%';
             } else if (playMode === 'TUTORIAL' && currentTutType) {
                 // drills get the same objective box as missions
                 hudScore.style.display = 'block';
                 hudScore.innerText = tutObjective();
                 tutorialProgressHUD.style.display = 'none';
                 hudLevelInd.style.display = 'block';
-                hudLevelInd.innerText = trainingMode === 'basic' ? 'TRAINING' : trainingMode === 'bella' ? "BELLA'S DRILLS" : 'TUTORIAL';
+                hudLevelInd.innerText = trainingMode === 'basic' ? 'TRAINING' : trainingMode === 'bella' ? "BELLA'S DRILLS" : trainingMode === 'herc' ? "HERCULES' DRILLS" : 'TUTORIAL';
             } else hudLevelInd.style.display = 'none';
             hudHealth.style.display = 'flex';
         } else {
@@ -2160,7 +1462,7 @@ function frame(t, render) {
             currentObsFreq = BASE_OBSTACLE_FREQUENCY - dm * 600 - 50;
         } else currentObsSpeed = BASE_OBSTACLE_SPEED;
 
-        if (gameState === 'WALK_IN' && playMode === 'NORMAL') {
+        if (gameState === 'WALK_IN' && playMode === 'NORMAL' && !levelCfg().boss) {
             if (t - lastSpawn > BASE_OBSTACLE_FREQUENCY * 2.5) {
                 lastSpawn = t;
                 const minL = window.isPortraitDevice ? 1 : 0;
@@ -2179,6 +1481,7 @@ function frame(t, render) {
             corg.x += 4 * dt;
             corg.update(frameTime);
             corg.draw(dtSec);
+            if (boss) { boss.update(frameTime); boss.draw(dtSec); }
             if (corg.x >= 100) {
                 corg.x = 100;
                 if (playMode === 'NORMAL') { gameState = 'COUNTDOWN'; countdownTimer = params.has('nocount') ? 0 : 3000; }
@@ -2192,6 +1495,7 @@ function frame(t, render) {
             countdownTimer -= frameTime;
             corg.update(frameTime);
             corg.draw(dtSec);
+            if (boss) { boss.update(frameTime); boss.draw(dtSec); }
             obstacles.forEach(o => { o.update(obstacles, frameTime); o.draw(dtSec); });
             cullEntities();
             const n = Math.ceil(countdownTimer / 1000);
@@ -2200,7 +1504,7 @@ function frame(t, render) {
                 hudCountdown.style.display = 'none'; gameState = 'PLAY'; lastSpawn = t;
                 if (playMode === 'NORMAL' && levelCfg().lizards) {
                     // the ambush picks up right where the cutscene left off
-                    spawnOpeningLizards();
+                    if (levelCfg().survive) spawnOpeningLizards(); else lizardTimer = 4000;
                     invulnTimer = 1500; // brief grace period so nothing hits you on frame one
                 }
             }
@@ -2219,11 +1523,12 @@ function frame(t, render) {
                 if (cfg.survive) {
                     surviveLeft -= frameTime;
                     if (surviveLeft <= 0 && !levelCompleteTriggered) onLevelComplete();
-                } else {
+                } else if (!cfg.boss) {
                     const goal = levelGoals[currentLevel] || 999;
                     if (score >= goal && !levelCompleteTriggered) onLevelComplete();
                 }
-                if (gameState === 'PLAY' && t - lastSpawn > currentObsFreq && !levelCompleteTriggered) spawnWave(t);
+                if (boss) boss.update(frameTime);
+                if (gameState === 'PLAY' && !cfg.boss && t - lastSpawn > currentObsFreq && !levelCompleteTriggered) spawnWave(t);
                 if (gameState === 'PLAY' && cfg.lizards && !levelCompleteTriggered) spawnLizards(frameTime);
             } else if (playMode === 'DEV') {
                 if (obstacles.length === 0 && t - lastSpawn > 500) {
@@ -2249,15 +1554,26 @@ function frame(t, render) {
                         showTutorialMsg(doneCard('NICE!'));
                     } else if (tutPhase === 1 && obstacles.length === 0) spawnTutorialDrone();
                 } else if (currentTutType === 'health') {
-                    if (currentHealth >= MAX_HEALTH && tutPhase !== 'congrats') { tutPhase = 'congrats'; showTutorialMsg(doneCard('NICE!')); }
+                    if (currentHealth >= maxHP() && tutPhase !== 'congrats') { tutPhase = 'congrats'; showTutorialMsg(doneCard('NICE!')); }
+                } else if (currentTutType === 'hercglide') {
+                    if (tutPhase === 1 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg(doneCard('HMPH. NOT BAD.')); }
+                } else if (currentTutType === 'hercbite') {
+                    if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
+                        tutPhase = 'congrats';
+                        tutorialProgressHUD.style.display = 'none';
+                        obstacles.forEach(o => o.remove()); obstacles = [];
+                        showTutorialMsg(doneCard('CHOMP!'));
+                    } else if (tutPhase === 1 && !obstacles.some(o => !o.markedForDeletion && !o.isFalling)) {
+                        if (!obstacles.length) spawnBiteTarget();
+                    }
                 } else if (currentTutType === 'bellajump') {
-                    if (tutPhase === 1 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg('<h2>YAAAS!</h2><div class="tut-go">Drill complete! Press any key or tap to continue</div>'); }
+                    if (tutPhase === 1 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg(doneCard('YAAAS!')); }
                 } else if (currentTutType === 'bellashout') {
                     if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
                         tutPhase = 'congrats';
                         tutorialProgressHUD.style.display = 'none';
                         obstacles.forEach(o => o.remove()); obstacles = [];
-                        showTutorialMsg('<h2>SLAY!</h2><div class="tut-go">Drill complete! Press any key or tap to continue</div>');
+                        showTutorialMsg(doneCard('SLAY!'));
                     } else if (tutPhase === 1 && !obstacles.some(o => !o.markedForDeletion && !o.isFalling)) {
                         if (!obstacles.length) spawnShoutTarget();
                     }
@@ -2269,6 +1585,16 @@ function frame(t, render) {
                     o.update(obstacles, frameTime);
                     if (o.markedForDeletion || gameState !== 'PLAY') return;
                     const cRect = corg.getRect(), oRect = o.getRect();
+                    // Hercules' lunge bites whatever it hits (not trucks)
+                    if (corg.hero === 'hercules' && corg.isDashing && o.type !== 'truck' && !o.isFalling && colliderect(cRect, oRect)) {
+                        o.kill();
+                        sfx.bite();
+                        G.hitStop(60);
+                        G.shake(5);
+                        spawnParticles(o.x + o.w / 2, o.y + o.h / 2, ['#F7E3A9', '#D3A466', '#FFFFFF'], 18);
+                        if (playMode === 'TUTORIAL' && currentTutType === 'hercbite') { tutProgress++; tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal; }
+                        return;
+                    }
                     if (colliderect(cRect, oRect)) {
                         if (o.type === 'drone' && !o.isFalling) {
                             const isLanding = corg.velocity > 0 && (cRect.y + cRect.h * 0.5) < (oRect.y + oRect.h * 0.5);
@@ -2279,7 +1605,8 @@ function frame(t, render) {
                                     o.rotationSpeed = 0.05;
                                     spawnParticles(o.x + o.w / 2, o.y, ['#8D4645', '#BA5851', '#C97062'], 30);
                                     sfx.sploot();
-                                    cam.shake = 6;
+                                    G.shake(6);
+                                    G.hitStop(70);
                                     invulnTimer = 500; corg.velocity = FLAP_STRENGTH * 0.7;
                                 } else { corg.ridingDrone = o; corg.velocity = 0; }
                             } else if (corg.ridingDrone !== o && invulnTimer <= 0 && !corg.isDashing) hurtCorg(-5);
@@ -2299,7 +1626,7 @@ function frame(t, render) {
                 icons.forEach(m => {
                     m.update();
                     if (!m.collected && colliderect(corg.getRect(), m.getRect())) {
-                        m.collected = true; score++; topScore = Math.max(score, topScore);
+                        m.collected = true; score++;
                         sfx.collect();
                         spawnParticles(m.x + m.w / 2, m.y + m.h / 2, ['#F6E3AA', '#DA6A5C', '#FFFFFF'], 14);
                     }
@@ -2309,13 +1636,14 @@ function frame(t, render) {
                     if (!b.collected && colliderect(corg.getRect(), b.getRect())) {
                         b.collected = true;
                         sfx.bone();
-                        if (currentHealth < MAX_HEALTH) { currentHealth++; updateHealthHUD(); }
+                        if (currentHealth < maxHP()) { currentHealth++; updateHealthHUD(); }
                     }
                 });
                 cullEntities();
             }
-            if (gameState === 'PLAY' || gameState === 'GAMEOVER') {
+            if (gameState === 'PLAY' || gameState === 'GAMEOVER' || gameState === 'RESULTS') {
                 corg.draw(dtSec);
+                if (boss) boss.draw(dtSec);
                 obstacles.forEach(o => o.draw(dtSec));
                 icons.forEach(m => m.draw(dtSec));
                 bones.forEach(b => b.draw(dtSec));
@@ -2328,9 +1656,16 @@ function frame(t, render) {
             bones.forEach(b => { b.update(); b.draw(dtSec); });
             cullEntities();
             corg.hide();
+            if (boss) { boss.update(frameTime); boss.draw(dtSec); }
             if (playMode === 'NORMAL' || playMode === 'DEV') {
-                hudGameover.style.display = 'flex';
-                $('go-score').innerText = 'TOP SCORE: ' + topScore;
+                if (hudGameover.style.display !== 'flex') {
+                    hudGameover.style.display = 'flex';
+                    const cfg = levelCfg();
+                    $('go-score').innerText = playMode === 'DEV' ? 'Knocked out!'
+                        : cfg.boss && boss ? 'The mothership had ' + boss.hp + ' of ' + boss.maxHp + ' health left'
+                        : cfg.survive ? 'You held out for ' + fmtTime(runTime).replace(/\.\d$/, '') + ' of ' + fmtTime(cfg.survive).replace(/\.\d$/, '')
+                        : 'Mail delivered: ' + score + ' / ' + (levelGoals[currentLevel] || 0);
+                }
             } else if (playMode === 'TUTORIAL') {
                 tutorialQueue.unshift(currentTutType);
                 startNextTutorial(false);
@@ -2344,22 +1679,52 @@ function frame(t, render) {
         if (render) { renderer.render(scene, camera); requestAnimationFrame(loop); }
     } catch (error) {
         console.error(error);
+        crashed = true;
+        reportCrash(error, { state: gameState, level: currentLevel, hero: corg ? corg.hero : '', mode: playMode });
         const box = $('crash-box');
-        box.style.display = 'block';
-        box.textContent = 'CRASH DETECTED! Please share this with Unca G:\n' + error.message + '\n' + (error.stack || '').split('\n').slice(0, 8).join('\n');
+        box.style.display = 'flex';
+        $('crash-text').textContent = 'Oops! Something broke. A report was sent so it can be fixed.\n\n' + error.message + '\n' + (error.stack || '').split('\n').slice(0, 6).join('\n');
     }
 }
+let crashed = false;
 
 // ------------------------------------------------------------------ boot
+const LOAD_TIPS = [
+    'Hold DOWN as you land on a drone to sploot-bomb it.',
+    'Land on a drone without holding DOWN to ride it, then hold DOWN to steer it into the street.',
+    'Dashing makes Super Corg untouchable for a moment.',
+    'Bones heal one heart.',
+    'Bella can jump twice. Her shouts fly whichever way she\'s facing.',
+    'Finish a level without getting hit for a GOLD medal.',
+    'Sign in with Google to put your best times on the leaderboard.',
+    'Hercules is tiny and fast, but he only has 2 hearts. Hold JUMP to glide.',
+    'Screen shake, hit pause and volume are all in SETTINGS.',
+];
+function setLoad(pct) { const f = $('load-fill'); if (f) f.style.width = pct + '%'; }
 async function boot() {
     addBtnListener('next-btn', userAdvance);
+    let tipI = Math.floor(Math.random() * LOAD_TIPS.length);
+    const tipEl = $('load-tip');
+    const showTip = () => { tipEl.textContent = 'Tip: ' + LOAD_TIPS[tipI++ % LOAD_TIPS.length]; };
+    showTip();
+    const tipTimer = setInterval(showTip, 3200);
+    // errors outside the game loop (button handlers, async code) get reported too
+    window.addEventListener('error', (e) => { if (e.error) reportCrash(e.error, { state: gameState, level: currentLevel, mode: playMode, where: 'window' }); });
+    window.addEventListener('unhandledrejection', (e) => { const r = e.reason; if (r instanceof Error) reportCrash(r, { state: gameState, level: currentLevel, mode: playMode, where: 'promise' }); });
+    setLoad(15);
     await preloadLogo();
+    setLoad(30);
     initFirebase();
     resize();
     initMenu();
+    setLoad(45);
     await world.load();
+    setLoad(85);
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    setLoad(100);
+    clearInterval(tipTimer);
     $('loading').style.display = 'none';
+    registerServiceWorker();
     // debug / testing hooks
     if (params.has('nofog')) scene.fog = null;
     if (params.has('viewer')) openViewer();
@@ -2369,12 +1734,14 @@ async function boot() {
     } else if (params.has('cut')) {
         hideMenus();
         const which = params.get('cut');
-        const script = which === 'B' ? postLevel2Cutscene : which === 'C' ? postLevel3Cutscene : preLevel2Cutscene;
+        const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene }[which] || preLevel2Cutscene;
         startCodecSequence(script, initMenu);
         const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '2' : '0'), 10);
         for (let i = 0; i < skip; i++) advanceCodec();
     } else if (params.has('tut')) startGame('TUTORIAL', null, params.get('tut').split(','));
-    else if (params.has('train')) { if (params.get('train') === 'bella') startBellaTraining(); else startTraining(); }
+    else if (params.has('train')) { const w = params.get('train'); if (w === 'bella') startBellaTraining(); else if (w === 'herc') startHercTraining(); else startTraining(); }
+    else if (params.has('settings')) openSettings('MENU');
+    else if (params.has('board')) $('score-btn').click();
     else if (params.has('ctl')) { noteDevice(params.get('ctl')); openControls('MENU'); }
     else if (params.has('levels')) { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); }
     else if (params.has('devenemy')) startGame('DEV', params.get('devenemy'));
@@ -2385,8 +1752,17 @@ async function boot() {
         for (let i = 0; i < n; i++) { ft += 16.67; frame(ft, false); }
         if (params.has('setscore')) score = parseInt(params.get('setscore'), 10);
     }
-    if (LOCAL_TESTING) window.__corg = { startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, setScore: (s) => { score = s; } };
+    if (LOCAL_TESTING) window.__corg = { get obstacles() { return obstacles; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; } };
     if (!params.has('sim')) lastTime = performance.now();
     requestAnimationFrame(loop);
+}
+// Offline / home-screen support: cache the game so it starts fast and works
+// without a connection. Not inside iframes (itch.io) or when testing locally.
+function registerServiceWorker() {
+    let embedded = false;
+    try { embedded = window.self !== window.top; } catch (e) { embedded = true; }
+    if (embedded || (LOCAL_TESTING && !params.has('sw')) || !('serviceWorker' in navigator)) return;
+    try { navigator.serviceWorker.register('sw.js').catch(e => console.info('Offline cache unavailable:', e && e.message)); }
+    catch (e) { console.info('Offline cache unavailable:', e && e.message); }
 }
 boot();
