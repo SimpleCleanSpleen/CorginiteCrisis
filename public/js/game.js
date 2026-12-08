@@ -1276,18 +1276,58 @@ function startNextTutorial(isInitial) {
     tutPhase = 0; tutProgress = 0;
     const want = tutHeroFor(currentTutType);
     if (!isInitial || !corg || corg.hero !== want) { corg = new Corg(want); corg.x = 100; }
-    const intro = first && trainingMode === 'basic' ? '<b>TRAINING</b> - clear every drill to start your first mission.<br><br>'
-        : first && trainingMode === 'bella' ? "<b>BELLA'S DRILLS</b> - she moves differently. Clear these to start level 4.<br><br>" : '';
+    const intro = first && trainingMode === 'basic' ? '<div class="tut-banner">TRAINING: clear all 4 drills to start your first mission</div>'
+        : first && trainingMode === 'bella' ? '<div class="tut-banner">BELLA\'S DRILLS: she moves differently! Clear 2 drills to start level 4</div>' : '';
     clearEntities();
     updateHealthHUD();
     tutorialProgressHUD.style.display = 'none';
-    if (currentTutType === 'movement') showTutorialMsg(intro + 'Collect all the mail to complete.');
-    else if (currentTutType === 'sploot') { tutGoal = 3; showTutorialMsg(intro + 'Hold DOWN before landing on a drone to Sploot Bomb it! Destroy 3 drones.'); }
-    else if (currentTutType === 'control') { tutGoal = 3; showTutorialMsg(intro + 'Land on a drone, then press DOWN to steer it to the ground. Destroy 3 drones.'); }
-    else if (currentTutType === 'health') { currentHealth = 1; updateHealthHUD(); showTutorialMsg(intro + 'Collect bones to restore health. Each heart in the top right represents one health.'); }
-    else if (currentTutType === 'bellajump') showTutorialMsg(intro + "Bella can't fly. Press JUMP, then JUMP again in the air for a flipping double jump! Grab the high mail.");
-    else if (currentTutType === 'bellashout') { tutGoal = 3; showTutorialMsg(intro + 'Press SHIFT to shout! Her words knock out enemies. Take out 3 targets - jump to shout at the drone.'); }
+    const card = TUT_CARDS[currentTutType];
+    if (currentTutType === 'sploot' || currentTutType === 'control' || currentTutType === 'bellashout') tutGoal = 3;
+    if (currentTutType === 'health') { currentHealth = 1; updateHealthHUD(); }
+    showTutorialMsg(intro + card);
 }
+// ------------------------------------------------------------------ tutorial instruction cards
+const K = (k) => `<kbd>${k}</kbd>`;
+const JUMP = `${K('SPACE')} ${K('W')} ${K('↑')} <span class="touch">or tap the right side</span>`;
+const MOVE = `${K('A')} ${K('D')} ${K('←')} ${K('→')} <span class="touch">or drag on the left side</span>`;
+const DOWN = `${K('S')} ${K('↓')} <span class="touch">or drag down on the left side</span>`;
+const SHIFT = `${K('SHIFT')} <span class="touch">or swipe up on the right side</span>`;
+function card(title, steps, goal) {
+    return `<h2>${title}</h2><ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol>`
+        + `<div class="tut-goal">GOAL: ${goal}</div><div class="tut-go">Press any key or tap to start</div>`;
+}
+const DRILL_DONE = '<h2>NICE!</h2><div class="tut-go">Drill complete! Press any key or tap to continue</div>';
+const TUT_CARDS = {
+    movement: card('FLY & MOVE', [
+        `Press JUMP to flap upward: ${JUMP}. Keep tapping to stay in the air.`,
+        `Steer left and right: ${MOVE}.`,
+        'Fly into each envelope to grab it.',
+    ], 'collect all the mail.'),
+    sploot: card('SPLOOT BOMB', [
+        'Fly up <b>above</b> a drone.',
+        `As you fall onto it, <b>hold DOWN</b>: ${DOWN}.`,
+        'SPLOOT! The drone drops and explodes on the street, wiping out anything nearby.',
+    ], 'sploot bomb 3 drones.'),
+    control: card('RIDE & STEER', [
+        'Land on top of a drone <b>without</b> holding down. You\'ll ride it.',
+        `While riding, <b>hold DOWN</b> to steer it toward the ground (${DOWN}), and use ${K('A')} ${K('D')} to aim.`,
+        'Hop off before it hits! Its crash blasts everything around it.',
+    ], 'steer 3 drones into the ground.'),
+    health: card('HEALTH', [
+        'Your hearts (top right) are your health. Every hit costs one.',
+        'You\'re down to 1 heart. Grab bones to heal.',
+    ], 'refill all 3 hearts.'),
+    bellajump: card('DOUBLE JUMP', [
+        `Bella can't fly. Press JUMP to hop: ${JUMP}.`,
+        'Press JUMP <b>again in the air</b> for a flipping double jump.',
+        'Landing on the ground, a drone or a truck gives her both jumps back.',
+    ], 'grab the 3 envelopes hanging up high.'),
+    bellashout: card('SHOUT', [
+        `Press ${SHIFT} to shout.`,
+        'Her words fly forward and knock out carriers, bikes and drones.',
+        'Jump first to shout at things in the air.',
+    ], 'take out 3 targets.'),
+};
 function showTutorialMsg(msg) { gameState = 'TUTORIAL_TEXT'; tutorialMsgBox.innerHTML = msg; tutorialMsgBox.style.display = 'block'; }
 function dismissTutorialMsg() {
     if (gameState !== 'TUTORIAL_TEXT') return;
@@ -1330,7 +1370,8 @@ function spawnShoutTarget() {
     }
 }
 function spawnTutorialDrone() {
-    const laneOptions = window.isPortraitDevice ? [1, 2] : [0, 1, 2];
+    // never the top row - you need room above a drone to land on it
+    const laneOptions = [1, 2];
     const lane = laneOptions[Math.floor(Math.random() * laneOptions.length)];
     const basic = ['1a', '1b', '1c', '1d', '1e'];
     const type = 'drone' + (Math.random() < 0.3 ? '3' : basic[Math.floor(Math.random() * basic.length)]);
@@ -1978,24 +2019,24 @@ function frame(t, render) {
                         const minL = window.isPortraitDevice ? 1 : 0;
                         [300, 800, 1300].forEach(x => icons.push(new Pickup('mail', minL, true, x, window.isPortraitDevice ? 300 : 200)));
                         tutPhase = 2;
-                    } else if (tutPhase === 2 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg('Congrats!'); }
+                    } else if (tutPhase === 2 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg(DRILL_DONE); }
                 } else if (currentTutType === 'sploot' || currentTutType === 'control') {
                     if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
                         tutPhase = 'congrats';
                         tutorialProgressHUD.style.display = 'none';
                         obstacles.forEach(o => o.remove()); obstacles = [];
-                        showTutorialMsg('Congrats!');
+                        showTutorialMsg(DRILL_DONE);
                     } else if (tutPhase === 1 && obstacles.length === 0) spawnTutorialDrone();
                 } else if (currentTutType === 'health') {
-                    if (currentHealth >= MAX_HEALTH && tutPhase !== 'congrats') { tutPhase = 'congrats'; showTutorialMsg('Congrats!'); }
+                    if (currentHealth >= MAX_HEALTH && tutPhase !== 'congrats') { tutPhase = 'congrats'; showTutorialMsg(DRILL_DONE); }
                 } else if (currentTutType === 'bellajump') {
-                    if (tutPhase === 1 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg('Yaaas! Congrats!'); }
+                    if (tutPhase === 1 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg('<h2>YAAAS!</h2><div class="tut-go">Drill complete! Press any key or tap to continue</div>'); }
                 } else if (currentTutType === 'bellashout') {
                     if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
                         tutPhase = 'congrats';
                         tutorialProgressHUD.style.display = 'none';
                         obstacles.forEach(o => o.remove()); obstacles = [];
-                        showTutorialMsg('Slay! Congrats!');
+                        showTutorialMsg('<h2>SLAY!</h2><div class="tut-go">Drill complete! Press any key or tap to continue</div>');
                     } else if (tutPhase === 1 && !obstacles.some(o => !o.markedForDeletion && !o.isFalling)) {
                         if (!obstacles.length) spawnShoutTarget();
                     }
