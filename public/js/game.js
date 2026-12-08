@@ -11,6 +11,7 @@ import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
+import { DEVICES, lastDevice, noteDevice, isPad, padType, labels, controlsHTML } from './controls.js';
 // night missions get the creepy theme, Bella's dusk level gets her groove
 const trackFor = (theme) => theme === 'night' ? 'night' : theme === 'dusk' ? 'dusk' : 'day';
 
@@ -1281,53 +1282,53 @@ function startNextTutorial(isInitial) {
     clearEntities();
     updateHealthHUD();
     tutorialProgressHUD.style.display = 'none';
-    const card = TUT_CARDS[currentTutType];
+    const cardHtml = tutCard(currentTutType);
     if (currentTutType === 'sploot' || currentTutType === 'control' || currentTutType === 'bellashout') tutGoal = 3;
     if (currentTutType === 'health') { currentHealth = 1; updateHealthHUD(); }
-    showTutorialMsg(intro + card);
+    showTutorialMsg(intro + cardHtml);
 }
 // ------------------------------------------------------------------ tutorial instruction cards
-const K = (k) => `<kbd>${k}</kbd>`;
-const JUMP = `${K('SPACE')} ${K('W')} ${K('↑')} <span class="touch">or tap the right side</span>`;
-const MOVE = `${K('A')} ${K('D')} ${K('←')} ${K('→')} <span class="touch">or drag on the left side</span>`;
-const DOWN = `${K('S')} ${K('↓')} <span class="touch">or drag down on the left side</span>`;
-const SHIFT = `${K('SHIFT')} <span class="touch">or swipe up on the right side</span>`;
+// The button names match whatever the player last used (keyboard, touch or a controller).
 function card(title, steps, goal) {
     return `<h2>${title}</h2><ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol>`
-        + `<div class="tut-goal">GOAL: ${goal}</div><div class="tut-go">Press any key or tap to start</div>`;
+        + `<div class="tut-goal">GOAL: ${goal}</div><div class="tut-go">${labels().go}</div>`;
 }
-const DRILL_DONE = '<h2>NICE!</h2><div class="tut-go">Drill complete! Press any key or tap to continue</div>';
-const TUT_CARDS = {
-    movement: card('FLY & MOVE', [
-        `Press JUMP to flap upward: ${JUMP}. Keep tapping to stay in the air.`,
-        `Steer left and right: ${MOVE}.`,
-        'Fly into each envelope to grab it.',
-    ], 'collect all the mail.'),
-    sploot: card('SPLOOT BOMB', [
-        'Fly up <b>above</b> a drone.',
-        `As you fall onto it, <b>hold DOWN</b>: ${DOWN}.`,
-        'SPLOOT! The drone drops and explodes on the street, wiping out anything nearby.',
-    ], 'sploot bomb 3 drones.'),
-    control: card('RIDE & STEER', [
-        'Land on top of a drone <b>without</b> holding down. You\'ll ride it.',
-        `While riding, <b>hold DOWN</b> to steer it toward the ground (${DOWN}), and use ${K('A')} ${K('D')} to aim.`,
-        'Hop off before it hits! Its crash blasts everything around it.',
-    ], 'steer 3 drones into the ground.'),
-    health: card('HEALTH', [
-        'Your hearts (top right) are your health. Every hit costs one.',
-        'You\'re down to 1 heart. Grab bones to heal.',
-    ], 'refill all 3 hearts.'),
-    bellajump: card('DOUBLE JUMP', [
-        `Bella can't fly. Press JUMP to hop: ${JUMP}.`,
-        'Press JUMP <b>again in the air</b> for a flipping double jump.',
-        'Landing on the ground, a drone or a truck gives her both jumps back.',
-    ], 'grab the 3 envelopes hanging up high.'),
-    bellashout: card('SHOUT', [
-        `Press ${SHIFT} to shout.`,
-        'Her words fly forward and knock out carriers, bikes and drones.',
-        'Jump first to shout at things in the air.',
-    ], 'take out 3 targets.'),
-};
+const doneCard = (word) => `<h2>${word}</h2><div class="tut-go">Drill complete! ${labels().go.replace('start', 'continue')}</div>`;
+function tutCard(type) {
+    const L = labels();
+    const cards = {
+        movement: () => card('FLY & MOVE', [
+            `Press JUMP to flap upward: ${L.jump}. Keep pressing it to stay in the air.`,
+            `Steer left and right: ${L.move}.`,
+            'Fly into each envelope to grab it.',
+        ], 'collect all the mail.'),
+        sploot: () => card('SPLOOT BOMB', [
+            'Fly up <b>above</b> a drone.',
+            `As you fall onto it, <b>hold DOWN</b>: ${L.down}.`,
+            'SPLOOT! The drone drops and explodes on the street, wiping out anything nearby.',
+        ], 'sploot bomb 3 drones.'),
+        control: () => card('RIDE & STEER', [
+            'Land on top of a drone <b>without</b> holding down. You\'ll ride it.',
+            `While riding, <b>hold DOWN</b> to steer it toward the ground (${L.down}). Steer left and right to aim.`,
+            'Hop off before it hits! Its crash blasts everything around it.',
+        ], 'steer 3 drones into the ground.'),
+        health: () => card('HEALTH', [
+            'Your hearts (top right) are your health. Every hit costs one.',
+            'You\'re down to 1 heart. Grab bones to heal.',
+        ], 'refill all 3 hearts.'),
+        bellajump: () => card('DOUBLE JUMP', [
+            `Bella can't fly. Press JUMP to hop: ${L.jump}.`,
+            'Press JUMP <b>again in the air</b> for a flipping double jump.',
+            'Landing on the ground, a drone or a truck gives her both jumps back.',
+        ], 'grab the 3 envelopes hanging up high.'),
+        bellashout: () => card('SHOUT', [
+            `Shout with ${L.dash}.`,
+            'Her words fly forward and knock out carriers, bikes and drones.',
+            'Jump first to shout at things in the air.',
+        ], 'take out 3 targets.'),
+    };
+    return cards[type] ? cards[type]() : '';
+}
 function showTutorialMsg(msg) { gameState = 'TUTORIAL_TEXT'; tutorialMsgBox.innerHTML = msg; tutorialMsgBox.style.display = 'block'; }
 function dismissTutorialMsg() {
     if (gameState !== 'TUTORIAL_TEXT') return;
@@ -1511,8 +1512,9 @@ onAccountChange((acc) => {
     updateLevelSelectUI();
 });
 
-const addBtnListener = (id, fn) => {
-    const btn = $(id);
+const addBtnListener = (id, fn, el, fn2) => {
+    if (el) { fn = fn2; }
+    const btn = el || $(id);
     if (!btn) return;
     btn.addEventListener('click', fn);
     btn.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false });
@@ -1554,8 +1556,23 @@ document.querySelectorAll('.tut-btn').forEach(btn => {
 });
 addBtnListener('score-btn', () => { startMenu.style.display = 'none'; scoreMenu.style.display = 'flex'; $('score-title').innerText = 'HIGH SCORE: ' + topScore; gameState = 'SCORE_MENU'; });
 addBtnListener('back-btn', () => { scoreMenu.style.display = 'none'; startMenu.style.display = 'flex'; gameState = 'MENU'; });
-addBtnListener('controls-start-btn', () => { previousMenuState = 'MENU'; startMenu.style.display = 'none'; controlsMenu.style.display = 'flex'; gameState = 'CONTROLS'; });
-addBtnListener('controls-pause-btn', () => { previousMenuState = 'PAUSE'; pauseMenu.style.display = 'none'; controlsMenu.style.display = 'flex'; gameState = 'CONTROLS'; });
+// Controls screen: opens on the tab for whatever the player last used
+let ctlTab = null;
+function showControlsTab(tab) {
+    ctlTab = tab;
+    document.querySelectorAll('.ctl-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    $('ctl-panel').innerHTML = controlsHTML(tab);
+}
+function openControls(from) {
+    previousMenuState = from;
+    (from === 'PAUSE' ? pauseMenu : startMenu).style.display = 'none';
+    controlsMenu.style.display = 'flex';
+    gameState = 'CONTROLS';
+    showControlsTab(lastDevice());
+}
+document.querySelectorAll('.ctl-tab').forEach(b => addBtnListener(null, null, b, () => showControlsTab(b.dataset.tab)));
+addBtnListener('controls-start-btn', () => openControls('MENU'));
+addBtnListener('controls-pause-btn', () => openControls('PAUSE'));
 addBtnListener('controls-back-btn', () => { controlsMenu.style.display = 'none'; if (previousMenuState === 'PAUSE') { pauseMenu.style.display = 'flex'; gameState = 'PAUSE'; } else { startMenu.style.display = 'flex'; gameState = 'MENU'; } });
 addBtnListener('resume-btn', () => { pauseMenu.style.display = 'none'; gameState = 'PLAY'; lastTime = performance.now(); });
 addBtnListener('objective-btn', () => {
@@ -1578,6 +1595,7 @@ function getGameTouch(t) {
 let leftTouch = { active: false }, rightTouch = { active: false };
 const TAP_THRESHOLD = 30, TIME_THRESHOLD = 300;
 window.addEventListener('touchstart', (e) => {
+    noteDevice('touch');
     if (e.target.closest('.menu-btn') || e.target.closest('#codec-menu')) return;
     sfx.unlock();
     if (gameState === 'TUTORIAL_TEXT') { e.preventDefault(); dismissTutorialMsg(); return; }
@@ -1627,7 +1645,21 @@ window.addEventListener('touchcancel', handleTouchEnd);
 function updateMusicBtn() { const b = $('music-btn'); if (b) b.innerText = music.muted ? 'MUSIC: OFF' : 'MUSIC: ON'; }
 addBtnListener('music-btn', () => { music.toggleMute(); updateMusicBtn(); });
 updateMusicBtn();
+// ESC on keyboard, B / Circle / A(Switch) on a controller, the back gesture everywhere
+function goBack() {
+    if (gameState === 'PLAY') { gameState = 'PAUSE'; pauseMenu.style.display = 'flex'; }
+    else if (gameState === 'PAUSE') { gameState = 'PLAY'; pauseMenu.style.display = 'none'; lastTime = performance.now(); }
+    else if (gameState === 'GAMEOVER') initMenu();
+    else if (gameState === 'VIEWER') $('viewer-back-btn').click();
+    else if (gameState === 'CONTROLS') $('controls-back-btn').click();
+    else if (gameState === 'OBJECTIVE') $('objective-back-btn').click();
+    else if (gameState === 'SCORE_MENU') $('back-btn').click();
+    else if (devMenu.style.display === 'flex') $('dev-back-btn').click();
+    else if (tutorialMenu.style.display === 'flex') $('tut-back-btn').click();
+    else if (levelMenu.style.display === 'flex') $('level-back-btn').click();
+}
 window.addEventListener('keydown', (e) => {
+    noteDevice('keyboard');
     sfx.unlock();
     if (e.code === 'KeyM' && !e.repeat) { music.toggleMute(); updateMusicBtn(); }
     if (gameState === 'TUTORIAL_TEXT') { dismissTutorialMsg(); return; }
@@ -1642,18 +1674,7 @@ window.addEventListener('keydown', (e) => {
         else if (gameState === 'GAMEOVER' && playMode !== 'TUTORIAL') quickRestart();
         else if (gameState === 'MENU') { if (account.trainingDone) startGame('NORMAL', null, [], 1); else startTraining(); }
     }
-    if (e.code === 'Escape') {
-        if (gameState === 'PLAY') { gameState = 'PAUSE'; pauseMenu.style.display = 'flex'; }
-        else if (gameState === 'PAUSE') { gameState = 'PLAY'; pauseMenu.style.display = 'none'; lastTime = performance.now(); }
-        else if (gameState === 'GAMEOVER') initMenu();
-        else if (gameState === 'VIEWER') $('viewer-back-btn').click();
-        else if (gameState === 'CONTROLS') $('controls-back-btn').click();
-        else if (gameState === 'OBJECTIVE') $('objective-back-btn').click();
-        else if (gameState === 'SCORE_MENU') $('back-btn').click();
-        else if (devMenu.style.display === 'flex') $('dev-back-btn').click();
-        else if (tutorialMenu.style.display === 'flex') $('tut-back-btn').click();
-        else if (levelMenu.style.display === 'flex') $('level-back-btn').click();
-    }
+    if (e.code === 'Escape') goBack();
 });
 window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = false;
@@ -1662,6 +1683,7 @@ window.addEventListener('keyup', (e) => {
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = false;
 });
 window.addEventListener('mousedown', (e) => {
+    if (!isPad(lastDevice())) noteDevice('keyboard');
     if (e.target.closest('.menu-btn') || e.target.closest('#codec-menu')) return;
     sfx.unlock();
     if (gameState === 'VIEWER' && viewer) { viewer.drag = e.clientX; return; }
@@ -1672,6 +1694,91 @@ window.addEventListener('mousedown', (e) => {
 });
 window.addEventListener('mousemove', (e) => { if (viewer && viewer.drag != null) { viewer.yaw += (e.clientX - viewer.drag) * 0.01; viewer.drag = e.clientX; } });
 window.addEventListener('mouseup', () => { if (viewer) viewer.drag = null; });
+
+
+// ------------------------------------------------------------------ game controllers
+// Standard gamepad layout: 0 south (jump/select), 1 east (back), 2 west (dash/shout),
+// 4/5 bumpers, 6/7 triggers, 8 select (music), 9 start (pause), 12-15 d-pad.
+let padPrev = [], padFocus = null, padRepeat = 0, padDir = '';
+function padSetFocus(el) {
+    if (padFocus) padFocus.classList.remove('pad-focus');
+    padFocus = el;
+    if (el) el.classList.add('pad-focus');
+}
+function activeMenuEl() {
+    if (hudGameover.style.display === 'flex') return hudGameover;
+    if (viewerHud.style.display === 'block') return viewerHud;
+    return [controlsMenu, objectiveMenu, pauseMenu, devMenu, tutorialMenu, levelMenu, scoreMenu, startMenu].find(m => m.style.display === 'flex') || null;
+}
+function padFocusables(container) {
+    return [...container.querySelectorAll('.menu-btn, .ctl-tab')].filter(el =>
+        el.offsetParent !== null && getComputedStyle(el).display !== 'none' && el.style.pointerEvents !== 'none');
+}
+function padMoveFocus(dx, dy, container) {
+    const els = padFocusables(container);
+    if (!els.length) return;
+    if (!padFocus || !els.includes(padFocus)) { padSetFocus(els[0]); return; }
+    // the whole game is rotated 90° on portrait phones
+    if (window.isPortraitDevice) { const t = dx; dx = -dy; dy = t; }
+    const r = padFocus.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let best = null, bd = Infinity;
+    for (const el of els) {
+        if (el === padFocus) continue;
+        const q = el.getBoundingClientRect();
+        const x = q.left + q.width / 2 - cx, y = q.top + q.height / 2 - cy;
+        const along = x * dx + y * dy;
+        if (along <= 5) continue;
+        const d = along + Math.abs(x * dy - y * dx) * 2.5;
+        if (d < bd) { bd = d; best = el; }
+    }
+    if (best) padSetFocus(best);
+}
+function pollGamepad(frameTime) {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let gp = null;
+    for (const p of pads) if (p && p.connected) { gp = p; break; }
+    if (!gp) { padPrev = []; return; }
+    const pressed = gp.buttons.map(b => !!(b && b.pressed));
+    const edge = (i) => pressed[i] && !padPrev[i];
+    padPrev = pressed;
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    if (pressed.some(Boolean) || Math.abs(ax) > 0.5 || Math.abs(ay) > 0.5) { noteDevice(padType(gp.id)); sfx.unlock(); }
+    if (!isPad(lastDevice())) { if (padFocus) padSetFocus(null); return; }
+    const left = pressed[14] || ax < -0.4, right = pressed[15] || ax > 0.4;
+    const up = pressed[12] || ay < -0.5, down = pressed[13] || ay > 0.5;
+    if (edge(8)) { music.toggleMute(); updateMusicBtn(); }
+
+    if (gameState === 'PLAY' || gameState === 'WALK_IN' || gameState === 'COUNTDOWN') {
+        if (padFocus) padSetFocus(null);
+        keys.left = left; keys.right = right; keys.down = down;
+        keys.shift = pressed[2] || pressed[5] || pressed[7];
+        if (edge(0) && gameState === 'PLAY') corg.flap();
+        if (edge(9)) goBack();
+        return;
+    }
+    keys.left = keys.right = keys.down = keys.shift = false;
+    if (gameState === 'TUTORIAL_TEXT') { if (edge(0) || edge(9)) dismissTutorialMsg(); return; }
+    if (gameState === 'CUTSCENE') { if (edge(0) || edge(1) || edge(9)) advanceCodec(); return; }
+    if (gameState === 'PAUSE' && edge(9)) { goBack(); return; }
+    // menus: d-pad / stick to move the highlight, south to select, east to go back
+    const menu = activeMenuEl();
+    if (!menu) return;
+    if (gameState === 'CONTROLS' && (edge(4) || edge(5))) {
+        const i = DEVICES.indexOf(ctlTab);
+        showControlsTab(DEVICES[(i + (edge(5) ? 1 : DEVICES.length - 1)) % DEVICES.length]);
+    }
+    const dir = up ? 'u' : down ? 'd' : left ? 'l' : right ? 'r' : '';
+    padRepeat -= frameTime;
+    if (dir && (dir !== padDir || padRepeat <= 0)) {
+        padRepeat = dir !== padDir ? 380 : 160;
+        padMoveFocus(dir === 'l' ? -1 : dir === 'r' ? 1 : 0, dir === 'u' ? -1 : dir === 'd' ? 1 : 0, menu);
+    }
+    padDir = dir;
+    if (!padFocus || !menu.contains(padFocus)) { const els = padFocusables(menu); if (els.length) padSetFocus(els[0]); }
+    if (edge(0) && padFocus) { const el = padFocus; padSetFocus(null); el.click(); }
+    else if (edge(1)) goBack();
+}
 
 // ------------------------------------------------------------------ main loop
 let lastTime = 0, frameCount = 0;
@@ -1900,6 +2007,7 @@ let simulating = false;
 function frame(t, render) {
     try {
         if (!Number.isFinite(lastTime)) lastTime = t;
+        if (render) pollGamepad(Math.max(0, Math.min(t - lastTime, 100)) || 16);
         let frameTime = Math.max(0, Math.min(t - lastTime, 100));
         if (!Number.isFinite(frameTime)) frameTime = 16.67;
         lastTime = t;
@@ -2019,16 +2127,16 @@ function frame(t, render) {
                         const minL = window.isPortraitDevice ? 1 : 0;
                         [300, 800, 1300].forEach(x => icons.push(new Pickup('mail', minL, true, x, window.isPortraitDevice ? 300 : 200)));
                         tutPhase = 2;
-                    } else if (tutPhase === 2 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg(DRILL_DONE); }
+                    } else if (tutPhase === 2 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg(doneCard('NICE!')); }
                 } else if (currentTutType === 'sploot' || currentTutType === 'control') {
                     if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
                         tutPhase = 'congrats';
                         tutorialProgressHUD.style.display = 'none';
                         obstacles.forEach(o => o.remove()); obstacles = [];
-                        showTutorialMsg(DRILL_DONE);
+                        showTutorialMsg(doneCard('NICE!'));
                     } else if (tutPhase === 1 && obstacles.length === 0) spawnTutorialDrone();
                 } else if (currentTutType === 'health') {
-                    if (currentHealth >= MAX_HEALTH && tutPhase !== 'congrats') { tutPhase = 'congrats'; showTutorialMsg(DRILL_DONE); }
+                    if (currentHealth >= MAX_HEALTH && tutPhase !== 'congrats') { tutPhase = 'congrats'; showTutorialMsg(doneCard('NICE!')); }
                 } else if (currentTutType === 'bellajump') {
                     if (tutPhase === 1 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg('<h2>YAAAS!</h2><div class="tut-go">Drill complete! Press any key or tap to continue</div>'); }
                 } else if (currentTutType === 'bellashout') {
@@ -2153,6 +2261,7 @@ async function boot() {
         for (let i = 0; i < skip; i++) advanceCodec();
     } else if (params.has('tut')) startGame('TUTORIAL', null, params.get('tut').split(','));
     else if (params.has('train')) { if (params.get('train') === 'bella') startBellaTraining(); else startTraining(); }
+    else if (params.has('ctl')) { noteDevice(params.get('ctl')); openControls('MENU'); }
     else if (params.has('levels')) { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); }
     else if (params.has('devenemy')) startGame('DEV', params.get('devenemy'));
     if (params.has('sim')) {

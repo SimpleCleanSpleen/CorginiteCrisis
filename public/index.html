@@ -56,13 +56,15 @@
     </div>
 
     <div id="controls-menu" class="menu-overlay" style="display: none;">
-        <div class="menu-title">CONTROLS</div>
-        <div class="ui-box" style="font-size: 32px; padding: 25px; margin-bottom: 25px; line-height: 1.6;">
-            W / UP / SPACE / RIGHT-TAP - Jump (Bella: double jump)<br>
-            A / S / D / ARROWS / LEFT-DRAG - Move / Drop<br>
-            SHIFT / RIGHT-SWIPE-UP - Dash (Bella: shout)<br>
-            M - Music on/off<br>
-            ESC - Pause / Back
+        <div class="ctl-wrap">
+            <div class="ctl-tabs" role="tablist">
+                <button class="ctl-tab" data-tab="keyboard" role="tab">⌨ Keyboard</button>
+                <button class="ctl-tab" data-tab="touch" role="tab">✋ Touch</button>
+                <button class="ctl-tab" data-tab="xbox" role="tab">Xbox</button>
+                <button class="ctl-tab" data-tab="switch" role="tab">Switch</button>
+                <button class="ctl-tab" data-tab="playstation" role="tab">PlayStation</button>
+            </div>
+            <div class="ctl-panel" id="ctl-panel" role="tabpanel"></div>
         </div>
         <button class="ui-box menu-btn" id="controls-back-btn">BACK</button>
     </div>
