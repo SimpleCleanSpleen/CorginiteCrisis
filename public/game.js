@@ -278,6 +278,9 @@ loadImg('bg2', 'assets/background2.png');
 images['building1a'] = document.getElementById('anim-b1a');
 images['building1b'] = document.getElementById('anim-b1b');
 images['building1c'] = document.getElementById('anim-b1c');
+// Hand-drawn feature buildings, shuffled randomly along the front row of the city
+const BUILDING_TILE_IDS = ['gym', 'uthoff', 'koppies_diner', 'church', 'megs'];
+BUILDING_TILE_IDS.forEach(id => loadImg('tile_' + id, 'assets/buildings/' + id + '.png'));
 const bikeImg = loadImg('bike', 'assets/bike1.png');
 const droneVariants = [
     loadImg('drone1a', 'assets/drone1a.png'),
@@ -337,15 +340,87 @@ function spawnParticles(x, y, colors, count) {
     }
 }
 
+// Procedurally drawn strip of generic buildings (used for the far skyline layers)
+function makeCityStrip(width, height, opts) {
+    const c = document.createElement('canvas');
+    c.width = width; c.height = height;
+    const g = c.getContext('2d');
+    const palettes = opts.palettes;
+    let x = 0;
+    while (x < width) {
+        const w = opts.minW + Math.random() * (opts.maxW - opts.minW);
+        const h = opts.minH + Math.random() * (opts.maxH - opts.minH);
+        const p = palettes[Math.floor(Math.random() * palettes.length)];
+        const top = height - h;
+        g.fillStyle = p.wall; g.fillRect(x, top, w, h);
+        g.fillStyle = p.shade; g.fillRect(x + w * 0.78, top, w * 0.22, h);
+        g.fillStyle = p.trim; g.fillRect(x - 4, top - 10, w + 8, 12);
+        if (opts.windows) {
+            const cols = Math.max(2, Math.floor(w / 34)), rows = Math.max(3, Math.floor(h / 46));
+            const cw = (w * 0.74) / cols;
+            for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+                g.fillStyle = p.win;
+                g.fillRect(x + 8 + k * cw, top + 18 + r * 46, cw - 10, 26);
+            }
+        }
+        if (Math.random() < 0.35) { // water tower
+            const tx = x + w * (0.2 + Math.random() * 0.5);
+            g.fillStyle = p.trim; g.fillRect(tx, top - 50, 30, 34); g.fillRect(tx + 4, top - 16, 4, 16); g.fillRect(tx + 22, top - 16, 4, 16);
+            g.beginPath(); g.moveTo(tx - 4, top - 50); g.lineTo(tx + 15, top - 66); g.lineTo(tx + 34, top - 50); g.fill();
+        }
+        g.strokeStyle = opts.outline; g.lineWidth = 3; g.strokeRect(x, top, w, h);
+        x += w + (Math.random() < 0.3 ? 6 + Math.random() * 20 : 0);
+    }
+    if (opts.haze) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = opts.haze; g.fillRect(0, 0, width, height); }
+    return c;
+}
+
 class ParallaxBackground {
     constructor() {
         this.layers = [
+            { id: 'farcity',    speed: 0.05, scroll: 0 },                  // procedurally drawn distant skyline
             { id: 'street',     speed: 1.0,  scroll: 0 },
             { id: 'building1c', speed: 0.12, scroll: 0, heightMod: 1.0 },  // furthest back, slowest
             { id: 'building1b', speed: 0.22, scroll: 0, heightMod: 1.0 },  // mid layer
-            { id: 'building1a', speed: 0.38, scroll: 0, heightMod: 1.0 },  // closest building, fastest
-            { id: 'bg2',        speed: 0.5,  scroll: 0, heightMod: 0.60 }  // foreground detail layer
+            { id: 'building1a', speed: 0.38, scroll: 0, heightMod: 1.0 },  // closest generic buildings
+            { id: 'bg2',        speed: 0.5,  scroll: 0, heightMod: 0.60 }, // clouds
+            { id: 'tiles',      speed: 0.55, scroll: 0 }                   // hand-drawn feature buildings (front row)
         ];
+        this.farCity = makeCityStrip(2400, 560, {
+            minW: 90, maxW: 190, minH: 220, maxH: 520, windows: true, outline: 'rgba(141,70,69,0.5)',
+            haze: 'rgba(222,208,180,0.55)',
+            palettes: [
+                { wall: '#C97062', shade: '#A8574F', trim: '#8D4645', win: '#E4A082' },
+                { wall: '#D9A47E', shade: '#B9805F', trim: '#8D4645', win: '#F1C99A' },
+                { wall: '#B9B08A', shade: '#99906C', trim: '#7E6B55', win: '#DCD3A8' },
+                { wall: '#E4A082', shade: '#C2806A', trim: '#BA5851', win: '#F3C8A6' },
+            ],
+        });
+        this.tiles = [];        // { id, x } in screen pixels, front row
+        this.lastTiles = [];
+    }
+    tileScale() { return 0.9; }
+    nextTileId() {
+        let id;
+        do { id = BUILDING_TILE_IDS[Math.floor(Math.random() * BUILDING_TILE_IDS.length)]; }
+        while (this.lastTiles.includes(id));
+        this.lastTiles.push(id);
+        if (this.lastTiles.length > 2) this.lastTiles.shift();
+        return id;
+    }
+    fillTiles() {
+        const k = this.tileScale();
+        let right = this.tiles.length ? this.tiles[this.tiles.length - 1].right : -50;
+        while (right < SCREEN_WIDTH + 200) {
+            const id = this.nextTileId();
+            const img = images['tile_' + id];
+            if (!img || !img.complete || !img.naturalWidth) return;
+            const gap = 10 + Math.random() * 70;
+            const x = right + gap;
+            const w = img.naturalWidth * k;
+            this.tiles.push({ id, x, right: x + w });
+            right = x + w;
+        }
     }
     update() {
         const baseSpeed = BACKGROUND_SCROLL_SPEED * dt;
@@ -353,8 +428,15 @@ class ParallaxBackground {
             if (layer.id === 'street') {
                 layer.scroll -= baseSpeed * layer.speed;
                 if (Math.abs(layer.scroll) >= 200) layer.scroll = 0;
+            } else if (layer.id === 'farcity') {
+                layer.scroll -= baseSpeed * layer.speed;
+                if (Math.abs(layer.scroll) >= this.farCity.width) layer.scroll = 0;
+            } else if (layer.id === 'tiles') {
+                const dx = baseSpeed * layer.speed;
+                this.tiles.forEach(t => { t.x -= dx; t.right -= dx; });
+                this.tiles = this.tiles.filter(t => t.right > -20);
+                this.fillTiles();
             } else if (layer.id.startsWith('building')) {
-                // Buildings scroll; wrap based on 1.5x natural width to match draw size
                 const img = images[layer.id];
                 if (img && img.complete && img.naturalWidth > 0) {
                     layer.scroll -= baseSpeed * layer.speed;
@@ -373,8 +455,12 @@ class ParallaxBackground {
     }
     draw() {
         const groundY = SCREEN_HEIGHT - (SCREEN_HEIGHT / 3); // top of the street band
+        const buildingBase = groundY + SCREEN_HEIGHT * 0.12 - 16; // where the generic buildings meet the street
         this.layers.forEach(layer => {
-            if (layer.id === 'street') {
+            if (layer.id === 'farcity') {
+                const w = this.farCity.width, h = this.farCity.height;
+                for (let x = layer.scroll; x < SCREEN_WIDTH; x += w) ctx.drawImage(this.farCity, x, buildingBase - h - 40, w, h);
+            } else if (layer.id === 'street') {
                 ctx.fillStyle = '#CF9579'; ctx.fillRect(0, groundY, SCREEN_WIDTH, SCREEN_HEIGHT / 3);
                 ctx.strokeStyle = '#A86259'; ctx.lineWidth = 10;
                 ctx.beginPath(); ctx.moveTo(0, groundY + 5); ctx.lineTo(SCREEN_WIDTH, groundY + 5); ctx.stroke();
@@ -383,8 +469,16 @@ class ParallaxBackground {
                     ctx.beginPath(); ctx.moveTo(x, groundY + 35); ctx.lineTo(x + 100, groundY + 35); ctx.stroke();
                     ctx.beginPath(); ctx.moveTo(x + 200, groundY + 85); ctx.lineTo(x + 300, groundY + 85); ctx.stroke();
                 }
+            } else if (layer.id === 'tiles') {
+                const k = this.tileScale();
+                this.tiles.forEach(t => {
+                    const img = images['tile_' + t.id];
+                    if (!img || !img.complete) return;
+                    const w = img.naturalWidth * k, h = img.naturalHeight * k;
+                    ctx.drawImage(img, t.x, buildingBase - h + 4, w, h);
+                });
             } else if (layer.id.startsWith('building')) {
-                // Draw at 1.5x natural size (uniform scale, no stretch), anchored to ground
+                // Draw at 2.5x natural size (uniform scale, no stretch), anchored to ground
                 const img = images[layer.id];
                 if (img && img.complete && img.naturalWidth > 0) {
                     const imgWidth = img.naturalWidth * 2.5;
