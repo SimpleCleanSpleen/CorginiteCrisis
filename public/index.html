@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>CorginiteCrisis 3D</title>
     <link rel="icon" href="assets/icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,6 +16,8 @@
 <body>
 <div id="game-wrapper">
     <canvas id="gameCanvas"></canvas>
+    <!-- every menu / HUD element lives in this layer, which is scaled to the screen -->
+    <div id="ui-root">
 
     <div id="loading" class="menu-overlay" style="z-index: 90; background: #8D4645;">
         <div class="menu-title">LOADING...</div>
@@ -126,18 +128,18 @@
         <button class="ui-box menu-btn" id="tut-back-btn">BACK</button>
     </div>
 
-    <div id="codec-menu" class="menu-overlay" style="display: none; background: #0a110a; justify-content: space-between; padding: 0;">
+    <div id="codec-menu" class="menu-overlay codec" style="display: none;">
         <div class="codec-scanlines"></div>
-        <div style="width: 100%; height: 60%; display: flex; align-items: center; justify-content: center; z-index: 61;">
-            <div style="display: flex; flex-direction: column; align-items: center;">
+        <div class="codec-layout">
+            <div class="codec-left">
                 <img id="codec-img" src="assets/agentBarklee.png" class="codec-portrait" alt="" />
-                <div id="codec-name" style="color: #679481; font-family: 'VT323', monospace; font-size: 55px; margin-top: 20px;">AGENT BARKLEE</div>
-                <div style="color: #679481; font-family: 'VT323', monospace; font-size: 35px; margin-top: 5px;">140.15 MHz</div>
+                <div id="codec-name" class="codec-name">AGENT BARKLEE</div>
+                <div class="codec-freq">140.15 MHz</div>
             </div>
-        </div>
-        <div style="width: 100%; height: 40%; box-sizing: border-box; background: rgba(10,20,10,0.95); border-top: 6px solid #679481; padding: 50px 80px; position: relative; z-index: 61;">
-            <div id="codec-text" style="color: #fff; font-family: 'VT323', monospace; font-size: 42px; line-height: 1.4;"></div>
-            <div style="color: #679481; font-family: 'VT323', monospace; font-size: 35px; position: absolute; bottom: 30px; right: 50px; animation: pulse-op 1s infinite; cursor: pointer;">▼ CLICK / TAP TO ADVANCE</div>
+            <div class="codec-right" id="codec-box">
+                <div id="codec-text" class="codec-text"></div>
+                <div class="codec-advance" id="codec-advance">▼ CLICK / TAP TO ADVANCE</div>
+            </div>
         </div>
     </div>
 
@@ -161,13 +163,14 @@
     <div id="hud-level-indicator" class="ui-box score-display" style="top: 30px; bottom: auto; left: 30px; right: auto; font-size: 30px; padding: 10px 20px; display: none;">LVL 1</div>
     <div id="tutorial-msg-box" class="ui-box"></div>
 
-    <div id="hud-gameover" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 20; pointer-events: none; padding-bottom: 220px; box-sizing: border-box; background-color: rgba(141,70,69,0.5);">
-        <img src="assets/gameover.png" alt="Game over" style="width: 650px; max-width: 90%; height: auto; margin-bottom: 10px; pointer-events: none;" />
+    <div id="hud-gameover" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 20; pointer-events: none; box-sizing: border-box; background-color: rgba(141,70,69,0.5);">
+        <img src="assets/gameover.png" alt="Game over" style="width: 650px; max-width: 70%; max-height: 42%; object-fit: contain; margin-bottom: 10px; pointer-events: none;" />
         <div class="ui-box" id="go-score" style="font-size: 40px; padding: 10px 30px; margin-bottom: 10px;">TOP SCORE: 0</div>
         <div class="ui-box menu-btn" id="quick-restart-btn" style="font-size: 26px; padding: 10px 30px; margin-bottom: 10px; pointer-events: auto;">QUICK RESTART</div>
         <div class="ui-box menu-btn" id="main-menu-btn" style="font-size: 26px; padding: 10px 30px; pointer-events: auto;">MAIN MENU</div>
     </div>
     <pre id="crash-box"></pre>
+    </div>
 </div>
 
 

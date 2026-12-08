@@ -354,3 +354,31 @@ canvas {
 
 /* gamepad menu focus */
 .pad-focus { outline: 5px solid #3F8A78 !important; outline-offset: 4px; transform: scale(1.06); }
+
+/* ---------- responsive UI layer ---------- */
+/* Laid out at a fixed design height (900, or less on small screens so things get
+   bigger) and scaled to the real screen by resize() in game.js. */
+#ui-root { position: absolute; top: 0; left: 0; transform-origin: 0 0; overflow: hidden; }
+#ui-root[data-size="phone"] .menu-title { font-size: 76px; margin-bottom: 16px; }
+#ui-root[data-size="phone"] .menu-btn { font-size: 40px; padding: 14px 32px; margin: 8px; }
+#ui-root[data-size="phone"] #start-menu > div { max-width: 1200px !important; gap: 12px !important; }
+#ui-root[data-size="phone"] .dev-grid-wide .menu-btn { font-size: 24px; padding: 8px 10px; }
+#ui-root[data-size="phone"] .score-display, #ui-root[data-size="phone"] .tutorial-score-display { font-size: 46px; }
+#ui-root[data-size="phone"] .ctl-svg { max-height: 230px; }
+#ui-root[data-size="phone"] .ctl-row { font-size: 19px; }
+#ui-root[data-size="phone"] #tutorial-msg-box.ui-box { font-size: 25px; }
+
+/* Barklee codec: portrait on the left, speech on the right; text shrinks to fit */
+.menu-overlay.codec { background: #0a110a; padding: 0; justify-content: center; }
+.codec-layout { position: absolute; inset: 6% 4%; display: flex; gap: 3%; align-items: center; z-index: 61; }
+.codec-left { flex: 0 0 30%; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.codec .codec-portrait { width: 100%; max-width: 400px; height: auto; aspect-ratio: 1 / 1; }
+.codec-name { color: #679481; font-family: 'VT323', monospace; font-size: 52px; margin-top: 14px; text-align: center; line-height: 1; }
+.codec-freq { color: #679481; font-family: 'VT323', monospace; font-size: 32px; margin-top: 4px; }
+.codec-right {
+    flex: 1 1 auto; align-self: stretch; position: relative; min-width: 0;
+    background: rgba(10, 20, 10, 0.95); border: 6px solid #679481; border-radius: 10px;
+    padding: 36px 40px 72px; display: flex; align-items: center; box-sizing: border-box;
+}
+.codec-text { color: #fff; font-family: 'VT323', monospace; font-size: 46px; line-height: 1.32; width: 100%; }
+.codec-advance { color: #679481; font-family: 'VT323', monospace; font-size: 32px; position: absolute; bottom: 18px; right: 28px; animation: pulse-op 1s infinite; cursor: pointer; }

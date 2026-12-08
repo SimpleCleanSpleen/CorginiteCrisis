@@ -77,31 +77,57 @@ const wy = (py) => GAME_H / 2 - py;
 let CORGI_SCALE = 1.2, BIKE_SCALE = 1.2, MAILMAN_SCALE = 1.2, BASE_DRONE_WIDTH = 213, ITEM_SCALE = 1.0;
 window.isPortraitDevice = false;
 
+const uiRoot = $('ui-root');
 function resize() {
-    const isPortrait = window.innerHeight > window.innerWidth;
+    // use the real visible size (100vh on phones includes the hidden browser bars)
+    const vw = window.visualViewport ? Math.round(window.visualViewport.width) : window.innerWidth;
+    const vh = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
+    const isPortrait = vh > vw;
     window.isPortraitDevice = isPortrait;
-    const viewW = isPortrait ? window.innerHeight : window.innerWidth;
-    const viewH = isPortrait ? window.innerWidth : window.innerHeight;
+    const viewW = isPortrait ? vh : vw;
+    const viewH = isPortrait ? vw : vh;
     SCREEN_WIDTH = GAME_H * (viewW / viewH);
+    wrapper.style.width = viewW + 'px';
+    wrapper.style.height = viewH + 'px';
     if (isPortrait) {
+        // phones held upright: rotate the whole game to landscape
         wrapper.style.transform = 'rotate(90deg)';
-        wrapper.style.width = viewW + 'px';
-        wrapper.style.height = viewH + 'px';
-        wrapper.style.top = ((window.innerHeight - viewH) / 2) + 'px';
-        wrapper.style.left = ((window.innerWidth - viewW) / 2) + 'px';
+        wrapper.style.top = ((vh - viewH) / 2) + 'px';
+        wrapper.style.left = ((vw - viewW) / 2) + 'px';
     } else {
         wrapper.style.transform = '';
-        wrapper.style.width = '100vw'; wrapper.style.height = '100vh';
         wrapper.style.top = '0'; wrapper.style.left = '0';
     }
     renderer.setSize(viewW, viewH);
     camera.aspect = viewW / viewH;
     camera.updateProjectionMatrix();
+
+    // UI layer: designed at 900px tall; smaller screens use a shorter design
+    // height so every menu, card and HUD item comes out bigger and easier to tap
+    const designH = viewH <= 520 ? 680 : viewH <= 780 ? 820 : 900;
+    const uiScale = viewH / designH;
+    uiRoot.style.width = (viewW / uiScale) + 'px';
+    uiRoot.style.height = designH + 'px';
+    uiRoot.style.transform = `scale(${uiScale})`;
+    uiRoot.dataset.size = designH === 680 ? 'phone' : designH === 820 ? 'laptop' : 'full';
+
     const m = isPortrait ? 1.35 : 1.0;
     CORGI_SCALE = 1.2 * m; BIKE_SCALE = 1.2 * m; MAILMAN_SCALE = 1.2 * m; BASE_DRONE_WIDTH = 213 * m; ITEM_SCALE = m;
-    if (corg) { corg.w = 121 * CORGI_SCALE; corg.h = 86 * CORGI_SCALE; corg.fitModel(); }
+    if (corg) { const k = corg.hero === 'bella' ? 1.3 : 1; corg.w = 121 * CORGI_SCALE * k; corg.h = 86 * CORGI_SCALE * k; corg.fitModel(); }
     world.resize(SCREEN_WIDTH);
+    fitCodecText();
 }
+// shrink Barklee's text until the whole speech fits in its box
+function fitCodecText() {
+    const box = $('codec-box'), el = $('codec-text');
+    if (!box || !el || codecMenu.style.display === 'none') return;
+    const cs = getComputedStyle(box);
+    const avail = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    let size = 46;
+    el.style.fontSize = size + 'px';
+    while (el.scrollHeight > avail && size > 18) { size -= 2; el.style.fontSize = size + 'px'; }
+}
+if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
 window.addEventListener('resize', resize);
 
 // ------------------------------------------------------------------ constants (from the 2D game)
@@ -1216,6 +1242,9 @@ function renderCodecFrame() {
     $('codec-name').innerText = frame.speaker;
     $('codec-name').style.color = '#679481';
     $('codec-text').innerText = frame.text;
+    $('codec-advance').textContent = isPad(lastDevice()) ? '▼ PRESS ' + labels().jump.replace(/<[^>]+>/g, '') + ' TO CONTINUE'
+        : lastDevice() === 'touch' ? '▼ TAP TO CONTINUE' : '▼ CLICK OR PRESS ANY KEY';
+    requestAnimationFrame(fitCodecText);
     const img = $('codec-img');
     img.className = 'codec-portrait';
     img.src = frame.image === 'BELLA_PORTRAIT' ? bellaPortrait() : frame.image;
@@ -1236,7 +1265,7 @@ function bellaPortrait() {
     m.visible = true; m.scale.setScalar(1); m.position.set(0, 0, 0); m.rotation.set(0, -0.9, 0);
     ps.add(m);
     const pc = new THREE.PerspectiveCamera(30, 1, 1, 2000);
-    pc.position.set(66, 118, 200); pc.lookAt(40, 100, 50);
+    pc.position.set(48, 116, 205); pc.lookAt(26, 98, 50);
     renderer.setRenderTarget(rt);
     renderer.render(ps, pc);
     const px = new Uint8Array(size * size * 4);
