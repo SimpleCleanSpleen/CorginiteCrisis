@@ -393,3 +393,14 @@ canvas {
 }
 #next-btn .next-hint { font-family: 'Fredoka', sans-serif; font-size: 18px; background: #F7E3A9; color: #3F8A78; border-radius: 6px; padding: 1px 8px; }
 #next-btn.dim { opacity: 0.45; }
+
+/* fullscreen toggle + iPhone home-screen tip */
+.fs-btn.hidden { display: none !important; }
+#homescreen-tip {
+    display: none; margin-top: 22px; padding: 10px 20px; border-radius: 12px;
+    background: rgba(247,227,169,0.92); color: #8D4645; border: 3px solid #8D4645;
+    font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 22px; text-align: center;
+}
+#homescreen-tip.show { display: block; }
+/* keep NEXT clear of the objective box in the bottom-right */
+#next-btn.raised { bottom: 118px; }

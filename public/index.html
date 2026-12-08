@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>CorginiteCrisis 3D</title>
     <link rel="icon" href="assets/icon.png">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="assets/icon.png">
+    <meta name="theme-color" content="#8D4645">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Corginite">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Monofett&family=VT323&family=Fredoka:wght@500;700&family=Lilita+One&family=Rubik:wght@800&family=Bungee&family=Patrick+Hand&display=swap" rel="stylesheet">
@@ -33,9 +40,11 @@
             <button class="ui-box menu-btn" id="controls-start-btn">CONTROLS</button>
             <button class="ui-box menu-btn" id="score-btn">HIGHSCORE</button>
             <button class="ui-box menu-btn" id="music-btn">MUSIC: ON</button>
+            <button class="ui-box menu-btn fs-btn" id="fs-btn">FULLSCREEN</button>
             <a class="ui-box menu-btn" id="classic-btn" href="https://corginitecrisis.quest/classic/" style="text-decoration:none;">CLASSIC 2D</a>
             <button class="ui-box menu-btn" id="login-btn" style="background: #E4A082; border-color: #BA5851; color: #BA5851;">CONNECT GOOGLE</button>
         </div>
+        <div id="homescreen-tip">📲 For fullscreen on iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b></div>
     </div>
 
     <div id="level-menu" class="menu-overlay" style="display: none;">
@@ -54,6 +63,7 @@
         <button class="ui-box menu-btn" id="resume-btn">RESUME</button>
         <button class="ui-box menu-btn" id="objective-btn">OBJECTIVE</button>
         <button class="ui-box menu-btn" id="controls-pause-btn">CONTROLS</button>
+        <button class="ui-box menu-btn fs-btn" id="fs-pause-btn">FULLSCREEN</button>
         <button class="ui-box menu-btn" id="quit-btn">MAIN MENU</button>
     </div>
 

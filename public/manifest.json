@@ -1,0 +1,15 @@
+{
+  "name": "Corginite Crisis",
+  "short_name": "Corginite",
+  "description": "Super Corg vs. the mail. A 2.5D arcade flyer.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#8D4645",
+  "theme_color": "#8D4645",
+  "icons": [
+    { "src": "/assets/icon.png", "sizes": "500x500", "type": "image/png", "purpose": "any" }
+  ]
+}

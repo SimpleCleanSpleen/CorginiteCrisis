@@ -1,6 +1,7 @@
 // Corginite Crisis 3D — the original 2D game's rules and level flow, rendered as
 // a 2.5D side-scroller with Three.js. Game logic still runs in the original
 // 1600x900 "pixel" play field; models are placed in a matching 3D world.
+import { initFullscreen, toggleFullscreen, isFullscreen, fsSupported, showHomeScreenTip } from './fullscreen.js';
 import * as THREE from 'three';
 import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildMailTruck, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
@@ -1313,6 +1314,7 @@ function updateNextBtn() {
     const html = `${label} ▶${hint ? `<span class="next-hint">${hint}</span>` : ''}`;
     if (nextBtn.dataset.html !== html) { nextBtn.innerHTML = html; nextBtn.dataset.html = html; }
     nextBtn.classList.toggle('dim', performance.now() < advanceLockUntil);
+    nextBtn.classList.toggle('raised', hudScore.style.display === 'block');
 }
 
 // ------------------------------------------------------------------ tutorials
@@ -1706,6 +1708,21 @@ window.addEventListener('touchcancel', handleTouchEnd);
 
 function updateMusicBtn() { const b = $('music-btn'); if (b) b.innerText = music.muted ? 'MUSIC: OFF' : 'MUSIC: ON'; }
 addBtnListener('music-btn', () => { music.toggleMute(); updateMusicBtn(); });
+// Fullscreen buttons use plain click: browsers only allow fullscreen from a
+// click/touchend, and addBtnListener fires on touchstart.
+function updateFsBtns() {
+    for (const id of ['fs-btn', 'fs-pause-btn']) {
+        const b = $(id); if (!b) continue;
+        b.classList.toggle('hidden', !fsSupported);
+        b.innerText = isFullscreen() ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
+    }
+}
+for (const id of ['fs-btn', 'fs-pause-btn']) {
+    const b = $(id);
+    if (b) b.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
+}
+initFullscreen(updateFsBtns);  // the window resize event re-fits the game
+if (showHomeScreenTip) $('homescreen-tip').classList.add('show');
 updateMusicBtn();
 // ESC on keyboard, B / Circle / A(Switch) on a controller, the back gesture everywhere
 function goBack() {
