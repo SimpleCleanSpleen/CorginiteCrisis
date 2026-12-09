@@ -1,0 +1,306 @@
+// End credits: the names roll up the screen while the cast goofs around on the
+// street behind them. Plays after the final level (and from CREDITS on the menu).
+//
+// The background is a loop of short "acts", one after another:
+//   parade  - Corg, Bella and Hercules strut across; Corg does flips
+//   chase   - lizards sneak in, Hercules yells at them, they run for it
+//   surf    - Super Corg surfs a drone across the sky
+//   saucer  - the Postmaster General's saucer drifts over, dropping parcels
+//   balls   - Barklee's tennis-ball mortar team fires a celebration barrage
+//   conga   - a conga line of lizards hops across in time
+import * as THREE from 'three';
+import { buildWalker, buildDrone, buildTennisBall, bubbleTexture, LIZARD_SKINS } from './models.js';
+import { buildMothership, buildPackage } from './boss.js';
+import { GROUND_Y } from './world.js';
+import { disposeModel } from './toon.js';
+import { sfx } from './sfx.js';
+
+const FACE_RIGHT = -0.3, FACE_LEFT = Math.PI + 0.3;
+const ROLL_SPEED = 62;          // px per second (UI space)
+const ACT_ORDER = ['parade', 'chase', 'surf', 'saucer', 'balls', 'conga'];
+
+const $ = (id) => document.getElementById(id);
+
+export class Credits {
+    constructor(api) { this.api = api; }
+
+    start(onDone) {
+        this.onDone = onDone;
+        this.t = 0;
+        this.done = false;
+        this.group = new THREE.Group();
+        this.api.scene.add(this.group);
+        this.actors = [];
+        this.sprites = [];
+        this.act = null; this.actIdx = 0; this.actT = 0;
+        this.box = $('credits');
+        this.roll = $('credits-roll');
+        this.box.style.display = 'block';
+        this.box.classList.remove('ended');
+        this.rollY = 0;
+        this.rollH = 0;
+        this.nextAct();
+    }
+
+    finish() {
+        if (this.done) return;
+        this.done = true;
+        this.box.style.display = 'none';
+        for (const m of [this.api.corgModel, this.api.bellaModel, this.api.hercModel]) m.visible = false;
+        for (const a of this.actors) if (!a.hero) { this.group.remove(a.m); disposeModel(a.m); }
+        for (const s of this.sprites) { this.group.remove(s.sp); s.sp.material.map.dispose(); s.sp.material.dispose(); }
+        this.api.scene.remove(this.group);
+        this.actors = []; this.sprites = [];
+        if (this.onDone) this.onDone();
+    }
+
+    // ------------------------------------------------------------- the roll
+    update(dt) {
+        if (this.done) return;
+        this.t += dt;
+        // the text starts just below the screen and scrolls up until the last
+        // line ("TO BE CONTINUED...") sits in the middle, then the menu button shows
+        if (!this.rollH) this.rollH = this.roll.offsetHeight;
+        const startY = 900, endY = 450 - this.rollH + 140;
+        this.rollY = Math.max(endY, startY - this.t * ROLL_SPEED);
+        this.roll.style.transform = `translate(-50%, ${this.rollY}px)`;
+        if (this.rollY <= endY && !this.box.classList.contains('ended')) this.box.classList.add('ended');
+
+        this.actT += dt;
+        if (this.act && this.act.update(dt, this.actT)) this.endAct();
+        this.updateActors(dt);
+        for (const s of this.sprites) {
+            s.t += dt;
+            const k = Math.min(1, s.t * 6);
+            s.sp.scale.set(150 * k, 94 * k, 1);
+            s.sp.position.y += dt * 20;
+            s.sp.material.opacity = Math.max(0, 1 - Math.max(0, s.t - 1.2));
+        }
+        this.sprites = this.sprites.filter(s => { if (s.t < 2.4) return true; this.group.remove(s.sp); s.sp.material.map.dispose(); s.sp.material.dispose(); return false; });
+    }
+
+    // ------------------------------------------------------------- actors
+    // a = { m, x, y, z, vx, vy, grav, bounce, spin, face, state, hero }
+    add(m, o) {
+        const a = Object.assign({ m, x: 0, y: GROUND_Y, z: 0, vx: 0, vy: 0, grav: 0, bounce: 0, spin: 0, face: 1, state: 'walk', flip: 0 }, o);
+        if (!a.hero) this.group.add(m);
+        m.visible = true;
+        this.actors.push(a);
+        return a;
+    }
+    hero(which, o) {
+        const m = this.api[which + 'Model'];
+        // a hero can only be in one place at a time: drop any earlier claim
+        this.actors = this.actors.filter(a => a.m !== m);
+        return this.add(m, Object.assign({ hero: true, z: 30 }, o));
+    }
+    lizard(i, o) { return this.add(buildWalker(i % 5, i % LIZARD_SKINS.length), Object.assign({ state: 'stalk', z: -20 + (i % 3) * 25 }, o)); }
+    say(word, x, y, style) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, style), transparent: true, depthWrite: false }));
+        sp.position.set(x, y, 80);
+        sp.scale.set(1, 1, 1);
+        this.group.add(sp);
+        this.sprites.push({ sp, t: 0 });
+        if (style === 'grump') sfx.grumble(); else sfx.shout();
+    }
+    hop(a, vy, flip) {
+        if (a.y > GROUND_Y + 1) return;
+        a.vy = vy; a.grav = 2400; a.flip = flip ? 0.55 : 0;
+        if (a.hero) sfx.jump();
+    }
+    updateActors(dt) {
+        for (const a of this.actors) {
+            a.x += a.vx * dt;
+            if (a.grav) {
+                a.vy -= a.grav * dt;
+                a.y += a.vy * dt;
+                const floor = a.floor != null ? a.floor : GROUND_Y;
+                if (a.y <= floor) {
+                    a.y = floor;
+                    if (a.bounce && Math.abs(a.vy) > 160) { a.vy = -a.vy * a.bounce; if (a.thud) a.thud(); }
+                    else { a.vy = 0; if (!a.keepGrav) a.grav = 0; }
+                }
+            } else a.y += a.vy * dt;
+            if (a.flip > 0) a.flip = Math.max(0, a.flip - dt);
+            const m = a.m;
+            m.position.set(a.x, a.y + (a.bob ? Math.sin(this.t * a.bob[0] + a.bob[2]) * a.bob[1] : 0), a.z);
+            if (a.noRot) { /* the act turns it */ }
+            else if (a.spin) m.rotation.z += a.spin * dt;
+            else if (a.yaw != null) m.rotation.set(0, a.yaw, 0);
+            else {
+                const flipAng = a.flip > 0 ? (1 - a.flip / 0.55) * Math.PI * 2 * (a.face > 0 ? -1 : 1) : 0;
+                m.rotation.set(0, a.face > 0 ? FACE_RIGHT : FACE_LEFT, flipAng);
+            }
+            if (m.userData.update) {
+                let st = a.state;
+                if (a.hero && a.y > GROUND_Y + 1 && !a.riding) st = a.flip > 0 ? 'flip' : a.vy > 0 ? 'jump' : 'fall';
+                m.userData.update(dt, st);
+            }
+            if (a.pilot) a.pilot.userData.update(dt, 'sit');
+        }
+        // anything well off-screen is finished
+        this.actors = this.actors.filter(a => {
+            if (Math.abs(a.x) < 1800 && a.y > GROUND_Y - 400) return true;
+            if (a.hero) a.m.visible = false;
+            else { this.group.remove(a.m); disposeModel(a.m); }
+            return false;
+        });
+    }
+
+    // ------------------------------------------------------------- acts
+    nextAct() {
+        const name = ACT_ORDER[this.actIdx++ % ACT_ORDER.length];
+        this.actT = 0;
+        this.act = this['act_' + name]();
+    }
+    endAct() {
+        // wait for the last actors of this act to clear the stage
+        if (this.actors.some(a => a.act === this.act && Math.abs(a.x) < 950)) return;
+        this.nextAct();
+    }
+
+    act_parade() {
+        const act = {};
+        const tag = (a) => { a.act = act; return a; };
+        const c = tag(this.hero('corg', { x: -1000, vx: 300, face: 1 }));
+        const b = tag(this.hero('bella', { x: -1180, vx: 300, face: 1 }));
+        const h = tag(this.hero('herc', { x: -1420, vx: 300, face: 1, z: 50 }));
+        let flips = 0, said = 0;
+        act.update = (dt, t) => {
+            if (c.x > -500 + flips * 380 && flips < 3) { flips++; this.hop(c, 900, true); }
+            if (b.x > -160 && said === 0) { said = 1; this.hop(b, 820, false); this.say(['SLAY!', 'YAAAS!', 'BORK!'][Math.floor(Math.random() * 3)], b.x + 60, GROUND_Y + 190); }
+            if (h.x > 40 && said === 1) { said = 2; h.vx = 0; h.state = 'glide'; this.say('HMPH.', h.x + 40, GROUND_Y + 150, 'grump'); }
+            if (said === 2 && t > 7.2) { said = 3; h.vx = 520; h.state = 'walk'; }
+            return said === 3;
+        };
+        return act;
+    }
+
+    act_chase() {
+        const act = {};
+        const liz = [0, 1, 2, 3].map(i => Object.assign(this.lizard(i, { x: -1000 - i * 150, vx: 210, face: 1 }), { act }));
+        const h = Object.assign(this.hero('herc', { x: 1050, vx: -360, face: -1, z: 60 }), { act });
+        let phase = 0;
+        act.update = (dt, t) => {
+            if (phase === 0 && h.x < 260) { h.vx = 0; h.state = 'stand'; phase = 1; }
+            if (phase === 1 && liz[0].x > -40) {
+                phase = 2; h.state = 'shout';
+                this.say('GET OFF MY LAWN!', h.x - 10, GROUND_Y + 170, 'grump');
+                this.api.shake(5);
+                for (const l of liz) { l.vx = 0; l.state = 'hiss'; }
+            }
+            if (phase === 2 && t > (act.t2 = act.t2 || t) + 0.9) {
+                phase = 3; h.state = 'bite'; h.vx = -650;
+                for (const [i, l] of liz.entries()) { l.vx = -520 - i * 40; l.face = -1; l.state = 'walk'; this.hop(l, 700 + i * 60); }
+                sfx.bite();
+            }
+            if (phase === 3 && h.x < -260) { phase = 4; h.vx = 0; h.state = 'stand'; h.face = 1; act.t4 = t; }
+            if (phase === 4 && t > act.t4 + 1.0) { phase = 5; h.state = 'walk'; h.vx = 380; }
+            return phase === 5;
+        };
+        return act;
+    }
+
+    act_surf() {
+        const act = {};
+        const drones = [];
+        for (let i = 0; i < 3; i++) {
+            const m = buildDrone('abc'[i]);
+            this.fit(m, i === 1 ? 190 : 150);
+            drones.push(this.add(m, { act, x: 1000 + i * 320, y: 80 + i * 70, z: -10, vx: -330, yaw: 0.35, bob: [2.2, 40, i * 1.7] }));
+        }
+        const ride = drones[1];
+        const c = Object.assign(this.hero('corg', { x: ride.x, y: ride.y + 40, face: -1, riding: true, state: 'stand' }), { act });
+        let jumped = false;
+        act.update = (dt, t) => {
+            if (!jumped) {
+                c.x = ride.x; c.y = ride.y + 38 + Math.sin(this.t * ride.bob[0] + ride.bob[2]) * ride.bob[1];
+                c.state = Math.sin(t * 3) > 0.6 ? 'dive' : 'stand';
+                if (ride.x < -380) {
+                    jumped = true; c.riding = false;
+                    c.vx = -260; c.vy = 700; c.grav = 2400; c.flip = 0.55;
+                    this.say('WHEEE!', c.x, c.y + 120);
+                    sfx.jump();
+                }
+            } else if (c.y <= GROUND_Y + 1) { c.state = 'walk'; c.vx = -420; }
+            for (const d of drones) d.m.userData.update && d.m.userData.update(dt);
+            return jumped;
+        };
+        return act;
+    }
+
+    act_saucer() {
+        const act = {};
+        const m = buildMothership();
+        m.scale.setScalar(0.72);
+        const u = m.userData;
+        const s = this.add(m, { act, x: -1250, y: 230, z: -60, vx: 230, noRot: true, bob: [1.6, 22, 0], pilot: u.pilot });
+        const kinds = ['box', 'tube', 'fragile', 'heavy', 'box'];
+        let dropped = 0, said = false;
+        act.update = (dt, t) => {
+            m.rotation.set(0.12, -0.12, Math.sin(this.t * 1.3) * 0.06);
+            if (u.beam) u.beam.material.opacity = 0.25 + Math.sin(this.t * 6) * 0.1;
+            if (s.x > -650 + dropped * 260 && dropped < kinds.length) {
+                const pk = buildPackage(kinds[dropped]);
+                const p = this.add(pk, { act, x: s.x, y: s.y - 90, z: 20, vx: 60 + Math.random() * 80, vy: 100, grav: 1500, bounce: 0.5, spin: (Math.random() - 0.5) * 6, floor: GROUND_Y + 24, keepGrav: true });
+                p.thud = () => sfx.thwack();
+                dropped++;
+            }
+            if (!said && s.x > 0) { said = true; this.say('RETURN TO SENDER!', s.x + 140, s.y + 40); }
+            // parcels slide off the street with the traffic
+            for (const a of this.actors) if (a.act === act && a.spin && a.y <= GROUND_Y + 25 && Math.abs(a.vy) < 1) { a.spin = 0; a.vx = -260; }
+            return dropped >= kinds.length && s.x > 1100;
+        };
+        return act;
+    }
+
+    act_balls() {
+        const act = {};
+        const b = Object.assign(this.hero('bella', { x: -1000, vx: 280, face: 1, z: 40 }), { act });
+        let fired = 0, next = 0.6, stopped = false;
+        act.update = (dt, t) => {
+            if (!stopped && b.x > -60) { stopped = true; b.vx = 0; b.state = 'shout'; this.say('INCOMING!', b.x + 40, GROUND_Y + 180); }
+            if (stopped && fired < 26 && t > next) {
+                next = t + 0.11; fired++;
+                const ball = buildTennisBall(15);
+                this.add(ball, { act, x: (Math.random() - 0.5) * 1500, y: 520 + Math.random() * 200, z: -80 + Math.random() * 160, vx: (Math.random() - 0.5) * 200, vy: -200, grav: 1700, bounce: 0.62, floor: GROUND_Y + 15, keepGrav: true, spin: (Math.random() - 0.5) * 10 });
+            }
+            if (stopped && fired > 4 && fired < 26 && Math.random() < dt * 2) this.hop(b, 760, true);
+            if (fired >= 26 && !act.leave) { act.leave = t; }
+            if (act.leave && t > act.leave + 1.4) {
+                b.state = 'walk'; b.vx = 420;
+                for (const a of this.actors) if (a.act === act && !a.hero) { a.vx = -300; }
+                return true;
+            }
+            return false;
+        };
+        return act;
+    }
+
+    act_conga() {
+        const act = {};
+        const n = 6;
+        const line = [];
+        for (let i = 0; i < n; i++) line.push(Object.assign(this.lizard(i, { x: -950 - i * 110, vx: 230, face: 1, z: 0, state: 'walk' }), { act }));
+        const c = Object.assign(this.hero('corg', { x: -950 - n * 110 - 60, vx: 230, face: 1 }), { act });
+        let beat = 0, said = false;
+        act.update = (dt, t) => {
+            // everybody hops on the beat, one after another down the line
+            const k = Math.floor(t / 0.45);
+            if (k > beat) {
+                beat = k;
+                line.forEach((l, i) => { if ((k + i) % 2 === 0) this.hop(l, 520); });
+                if (k % 4 === 0) this.hop(c, 820, true);
+            }
+            if (!said && line[0].x > -100) { said = true; this.say('HISSSS!', line[0].x + 30, GROUND_Y + 200); }
+            return c.x > 1100;
+        };
+        return act;
+    }
+
+    fit(m, width) {
+        const box = new THREE.Box3().setFromObject(m);
+        const w = box.max.x - box.min.x;
+        if (w > 0) m.scale.multiplyScalar(width / w);
+    }
+}

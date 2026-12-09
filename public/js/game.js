@@ -23,6 +23,7 @@ import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
 import { sfx, setSfxVolume } from './sfx.js';
 import { music } from './music.js';
+import { Credits } from './credits.js';
 import { DEVICES, lastDevice, noteDevice, isPad, padType, labels, controlsHTML } from './controls.js';
 // night missions get the creepy theme, Bella's dusk level gets her groove; the boss
 // and Hercules have their own tracks
@@ -966,6 +967,7 @@ function goBack() {
     else if (gameState === 'PAUSE') { gameState = 'PLAY'; pauseMenu.style.display = 'none'; lastTime = performance.now(); }
     else if (gameState === 'GAMEOVER') initMenu();
     else if (gameState === 'VIEWER') $('viewer-back-btn').click();
+    else if (gameState === 'CREDITS') endCredits();
     else if (gameState === 'CONTROLS') $('controls-back-btn').click();
     else if (gameState === 'OBJECTIVE') $('objective-back-btn').click();
     else if (gameState === 'SETTINGS') $('settings-back-btn').click();
@@ -1108,6 +1110,7 @@ function pollGamepad(frameTime) {
     keys.left = keys.right = keys.down = keys.shift = keys.jump = false;
     if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') { if (edge(3)) userAdvance(); return; } // top face button only
     if (gameState === 'PAUSE' && edge(9)) { goBack(); return; }
+    if (gameState === 'CREDITS' && (edge(9) || edge(1) || (credits && credits.box.classList.contains('ended') && edge(0)))) { endCredits(); return; }
     // menus: d-pad / stick to move the highlight, south to select, east to go back
     const menu = activeMenuEl();
     if (!menu) return;
@@ -1356,12 +1359,33 @@ function onLevelComplete() {
     updateLevelSelectUI();
     updatePlayButton();
 }
+// ------------------------------------------------------------------ end credits
+let credits = null;
+function startCredits() {
+    clearEntities();
+    stopAction();
+    hideMenus();
+    corg.hide();
+    hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none';
+    tutorialProgressHUD.style.display = 'none'; hudGameover.style.display = 'none';
+    gameState = 'CREDITS';
+    world.setTheme('dusk');
+    music.play('credits');
+    resetCamera();
+    credits = new Credits(actionApi);
+    credits.start(() => { credits = null; initMenu(); });
+}
+function endCredits() { if (credits) credits.finish(); }
+addBtnListener('credits-btn', () => startCredits());
+addBtnListener('credits-skip-btn', () => endCredits());
+addBtnListener('credits-menu-btn', () => endCredits());
+
 function afterResults() {
     if (gameState !== 'RESULTS') return;
     const level = currentLevel;
     const go = () => startGame('NORMAL', null, [], level + 1);
     const scripts = { 1: [preLevel2Cutscene, go], 2: [postLevel2Cutscene, go], 3: [postLevel3Cutscene, startBellaTraining],
-        4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, initMenu] };
+        4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, startCredits] };
     const [script, next] = scripts[level] || [[], initMenu];
     clearEntities();
     corg.hide();
@@ -1516,6 +1540,8 @@ function frame(t, render) {
             bones.forEach(b => b.draw(dtSec));
         } else if (gameState === 'VIEWER') {
             updateViewer(dtSec);
+        } else if (gameState === 'CREDITS') {
+            if (credits) credits.update(dtSec);
         } else if (gameState === 'PLAY') {
             corg.update(frameTime);
             if (playMode === 'NORMAL') {
@@ -1725,6 +1751,7 @@ async function boot() {
     clearInterval(tipTimer);
     $('loading').style.display = 'none';
     registerServiceWorker();
+    music.preload();
     // debug / testing hooks
     if (params.has('nofog')) scene.fog = null;
     if (params.has('viewer')) openViewer();
@@ -1741,6 +1768,7 @@ async function boot() {
     } else if (params.has('tut')) startGame('TUTORIAL', null, params.get('tut').split(','));
     else if (params.has('train')) { const w = params.get('train'); if (w === 'bella') startBellaTraining(); else if (w === 'herc') startHercTraining(); else startTraining(); }
     else if (params.has('settings')) openSettings('MENU');
+    else if (params.has('credits')) startCredits();
     else if (params.has('board')) $('score-btn').click();
     else if (params.has('ctl')) { noteDevice(params.get('ctl')); openControls('MENU'); }
     else if (params.has('levels')) { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); }

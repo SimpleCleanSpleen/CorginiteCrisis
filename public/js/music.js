@@ -1,5 +1,12 @@
-// Original chiptune soundtrack, synthesized live with WebAudio (no audio files,
-// no licensing). Three looping tracks:
+// Soundtrack: three songs by Luna (assets/*.m4a), looped gaplessly with WebAudio.
+//   "I Sense Evil"          - the upbeat music: menu, day, dusk, Hercules, credits
+//   "Reptiles"              - creepy night missions (level 2)
+//   "Bring On the Mailmen"  - the boss battle
+// Each loops on its exact musical length (the files carry a few ms of encoder
+// padding at the end that would cause a hiccup).
+//
+// The original synthesized chiptune tracks below are kept only as a fallback in
+// case a song can't be loaded or decoded:
 //   day   - upbeat street chase (levels 1, 3, 5 and the menu)
 //   night - slow, creepy music-box theme for night missions (level 2+)
 //   dusk  - sassy, swung groove for Barky Bella (level 4)
@@ -101,6 +108,14 @@ export const TRACKS = {
     },
 };
 
+const SONGS = {
+    evil: { url: 'assets/I sense evil.m4a', len: 33 },
+    reptiles: { url: 'assets/Reptiles.m4a', len: 48 },
+    mailmen: { url: 'assets/Bring on the mailmen.m4a', len: 64 },
+};
+const SONG_FOR = { day: 'evil', dusk: 'evil', herc: 'evil', credits: 'evil', night: 'reptiles', boss: 'mailmen' };
+const SONG_GAIN = 0.9;
+
 class Music {
     constructor() {
         this.track = null;
@@ -122,26 +137,118 @@ class Music {
             for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
         }
     }
+    // start fetching (and, once there's an audio context, decoding) every song
+    preload() {
+        for (const k of Object.keys(SONGS)) {
+            const song = SONGS[k];
+            if (!song.bytes) { song.bytes = fetch(encodeURI(song.url)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }); song.bytes.catch(() => {}); }
+        }
+    }
+    loadSong(key) {
+        const song = SONGS[key];
+        if (!song.bytes) song.bytes = fetch(encodeURI(song.url)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); });
+        if (song.buffer) return song.buffer;
+        const ctx = getCtx();
+        if (!ctx) return Promise.reject(new Error('no audio'));
+        song.buffer = song.bytes.then(ab => new Promise((res, rej) => {
+            // older Safari only has the callback form
+            const p = ctx.decodeAudioData(ab.slice(0), res, rej);
+            if (p && p.then) p.then(res, rej);
+        })).then(buf => {
+            // loop from the first audible sample, for exactly the song's length
+            const d = buf.getChannelData(0);
+            let first = 0;
+            while (first < d.length && first < buf.sampleRate && Math.abs(d[first]) < 0.002) first++;
+            song.loopStart = first / buf.sampleRate;
+            song.loopEnd = Math.min(buf.duration, song.loopStart + song.len);
+            return buf;
+        });
+        song.buffer.catch(() => { song.failed = true; });
+        return song.buffer;
+    }
     play(name) {
+        const key = SONG_FOR[name];
+        if (key && !SONGS[key].failed) {
+            // the same song under another name (day -> dusk) just keeps playing
+            if (this.songKey === key && (this.src || this.loading)) { this.name = name; return; }
+            this.stop();
+            const ctx = getCtx();
+            if (!ctx) return;
+            this.ensureOut(ctx);
+            this.name = name; this.songKey = key; this.loading = true;
+            this.loadSong(key).then(() => {
+                if (this.songKey !== key) return;
+                this.loading = false;
+                if (!this.paused) this.startSong(0);
+            }, () => {
+                if (this.songKey !== key) return;
+                this.loading = false; this.songKey = null; this.name = null;
+                this.play(name);   // falls back to the synth version
+            });
+            return;
+        }
         if (this.name === name && this.timer) return;
         this.stop();
         const ctx = getCtx();
         if (!ctx) return;
         this.ensureOut(ctx);
         this.name = name;
-        this.track = TRACKS[name];
+        this.track = TRACKS[name] || TRACKS.day;
         this.step = 0;
         this.nextTime = ctx.currentTime + 0.08;
         this.timer = setInterval(() => this.schedule(), 25);
     }
+    startSong(offset) {
+        const ctx = getCtx();
+        const song = SONGS[this.songKey];
+        song.buffer.then(buf => {
+            if (this.src || this.paused || SONGS[this.songKey] !== song) return;
+            if (!this.songOut) { this.songOut = ctx.createGain(); this.songOut.connect(ctx.destination); }
+            this.songOut.gain.value = this.level() * SONG_GAIN;
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.loop = true; src.loopStart = song.loopStart; src.loopEnd = song.loopEnd;
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.0001, ctx.currentTime);
+            g.gain.exponentialRampToValueAtTime(1, ctx.currentTime + 0.25);
+            src.connect(g); g.connect(this.songOut);
+            const at = song.loopStart + (offset || 0);
+            src.start(ctx.currentTime + 0.02, at);
+            this.src = src; this.srcGain = g;
+            this.srcT0 = ctx.currentTime + 0.02 - (offset || 0);
+        });
+    }
+    songPos() {
+        const song = SONGS[this.songKey], ctx = getCtx();
+        if (!song || !ctx) return 0;
+        return ((ctx.currentTime - this.srcT0) % song.len + song.len) % song.len;
+    }
+    stopSong(fade) {
+        if (!this.src) return;
+        const ctx = getCtx(), src = this.src, g = this.srcGain;
+        this.src = null; this.srcGain = null;
+        try {
+            g.gain.setTargetAtTime(0.0001, ctx.currentTime, fade ? 0.12 : 0.01);
+            src.stop(ctx.currentTime + (fade ? 0.6 : 0.05));
+        } catch (e) { /* already stopped */ }
+    }
     stop() {
         if (this.timer) clearInterval(this.timer);
         this.timer = null;
+        this.stopSong(true);
+        this.songKey = null; this.loading = false; this.songOffset = 0;
         this.name = null;
         this.paused = false;
     }
-    // pause keeps the place in the song; resume picks up from the same step
+    // pause keeps the place in the song; resume picks up from the same spot
     pause() {
+        if (this.songKey) {
+            if (this.paused) return;
+            this.songOffset = this.src ? this.songPos() : 0;
+            this.stopSong(false);
+            this.paused = true;
+            return;
+        }
         if (!this.timer) return;
         clearInterval(this.timer);
         this.timer = null;
@@ -149,6 +256,12 @@ class Music {
         if (this.out) this.out.gain.setTargetAtTime(0, getCtx().currentTime, 0.03);
     }
     resume() {
+        if (this.songKey) {
+            if (!this.paused) return;
+            this.paused = false;
+            if (!this.loading) this.startSong(this.songOffset || 0);
+            return;
+        }
         if (!this.paused || !this.track) { this.paused = false; return; }
         const ctx = getCtx();
         this.paused = false;
@@ -160,12 +273,14 @@ class Music {
         this.muted = !this.muted;
         setItem('cc3d_music_muted', this.muted ? '1' : '0');
         if (this.out) this.out.gain.value = this.level();
+        if (this.songOut) this.songOut.gain.value = this.level() * SONG_GAIN;
         return this.muted;
     }
     level() { return this.muted ? 0 : 0.8 * this.volume; }
     setVolume(v) {
         this.volume = Math.max(0, Math.min(1, v));
         if (this.out && !this.paused) this.out.gain.value = this.level();
+        if (this.songOut) this.songOut.gain.value = this.level() * SONG_GAIN;
     }
     schedule() {
         const ctx = getCtx();
