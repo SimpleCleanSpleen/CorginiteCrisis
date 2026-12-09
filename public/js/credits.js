@@ -207,15 +207,19 @@ export class Credits {
         for (let i = 0; i < 3; i++) {
             const m = buildDrone('abc'[i]);
             this.fit(m, i === 1 ? 190 : 150);
+            // where a rider's feet go: just below the top, like riding one in-game
+            const bb = new THREE.Box3().setFromObject(m);
+            m.userData.deck = bb.max.y - (bb.max.y - bb.min.y) * 0.36;
             drones.push(this.add(m, { act, x: 1000 + i * 320, y: 80 + i * 70, z: -10, vx: -330, yaw: 0.35, bob: [2.2, 40, i * 1.7] }));
         }
         const ride = drones[1];
-        const c = Object.assign(this.hero('corg', { x: ride.x, y: ride.y + 40, face: -1, riding: true, state: 'stand' }), { act });
+        const deck = () => ride.y + ride.m.userData.deck + Math.sin(this.t * ride.bob[0] + ride.bob[2]) * ride.bob[1];
+        const c = Object.assign(this.hero('corg', { x: ride.x, y: deck(), face: -1, riding: true, state: 'stand' }), { act });
         let jumped = false;
         act.update = (dt, t) => {
             if (!jumped) {
-                c.x = ride.x; c.y = ride.y + 38 + Math.sin(this.t * ride.bob[0] + ride.bob[2]) * ride.bob[1];
-                c.state = Math.sin(t * 3) > 0.6 ? 'dive' : 'stand';
+                c.x = ride.x; c.y = deck();
+                c.state = 'stand';
                 if (ride.x < -380) {
                     jumped = true; c.riding = false;
                     c.vx = -260; c.vy = 700; c.grav = 2400; c.flip = 0.55;
