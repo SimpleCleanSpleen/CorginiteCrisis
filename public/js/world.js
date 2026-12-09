@@ -152,12 +152,12 @@ export class World {
         const self = this;
         this.rows = [
             { z: -300, items: [], gap: [140, 420], make: () => self.makeProp() },
-            { z: -500, items: [], gap: [14, 60], make: () => self.makeFeature() },
-            { z: -1050, items: [], gap: [0, 40], make: () => Math.random() < 0.45 ? self.makeBackdrop(BACKDROP_MID, 'mid') : self.makeGeneric(rand(200, 360), rand(380, 720), 260) },
-            { z: -1800, items: [], gap: [0, 30], make: () => {
+            { z: -500, items: [], gap: [14, 60], make: (row) => self.makeFeature(row) },
+            { z: -1050, items: [], gap: [0, 40], make: (row) => (Math.random() < 0.45 && self.makeBackdrop(BACKDROP_MID, 'mid', row)) || self.makeGeneric(rand(200, 360), rand(380, 720), 260) },
+            { z: -1800, items: [], gap: [0, 30], make: (row) => {
                 // the Unca G billboard tower: roughly one per screen-width
                 self.sinceFar = (self.sinceFar || 0);
-                if (self.sinceFar > 2600 && Math.random() < 0.5) { self.sinceFar = 0; return self.makeBackdrop(BACKDROP_FAR, 'far'); }
+                if (self.sinceFar > 2600 && Math.random() < 0.5) { const tw = self.makeBackdrop(BACKDROP_FAR, 'far', row); if (tw) { self.sinceFar = 0; return tw; } }
                 const g = self.makeGeneric(rand(260, 460), rand(480, 900), 320);
                 self.sinceFar += g.userData.width;
                 return g;
@@ -172,7 +172,7 @@ export class World {
         if (initial && row.items.length === 0) row.cursor = -hw;
         // cursor = right edge of last item
         while (row.cursor < hw) {
-            const obj = row.make();
+            const obj = row.make(row);
             const gap = rand(row.gap[0], row.gap[1]);
             const x = row.cursor + gap;
             obj.position.x = x + obj.userData.width / 2;
@@ -183,27 +183,40 @@ export class World {
         }
     }
 
-    makeFeature() {
+    // ids of the named buildings currently standing in a row (i.e. on or near the screen)
+    inRow(row) { return new Set(row ? row.items.map(o => o.userData.tileId).filter(Boolean) : []); }
+
+    makeFeature(row) {
         const ids = Object.keys(this.landmarks || {});
         if (!ids.length) return this.makeGeneric(300, 400, 200);
-        // between the landmarks: the original game's little shops, or a generic building
-        if (Math.random() < 0.4) return Math.random() < 0.75 ? this.makeBackdrop(BACKDROP_FRONT, 'front') : this.makeGeneric(rand(180, 260), rand(300, 420), 160, false);
-        let id;
-        do { id = pick(ids); } while (ids.length > 2 && this.lastTiles.includes(id));
-        this.lastTiles.push(id); if (this.lastTiles.length > 2) this.lastTiles.shift();
+        // a plain building between some of the landmarks
+        if (Math.random() < 0.3) return this.makeGeneric(rand(180, 260), rand(300, 420), 160, false);
+        // never repeat a landmark that's still on screen (or about to scroll off)
+        const here = this.inRow(row);
+        let free = ids.filter(i => !here.has(i));
+        if (!free.length) return this.makeGeneric(rand(180, 260), rand(300, 420), 160, false);
+        // and prefer ones that haven't shown up lately
+        const fresh = free.filter(i => !this.lastTiles.includes(i));
+        const id = pick(fresh.length ? fresh : free);
+        this.lastTiles.push(id); if (this.lastTiles.length > 4) this.lastTiles.shift();
         const proto = this.landmarks[id];
         const g = proto.clone(true);
         g.position.set(0, SIDEWALK_Y, 0);
         const holder = new THREE.Group();
         holder.add(g);
         holder.userData.width = proto.userData.width;
+        holder.userData.tileId = id;
         return holder;
     }
 
-    makeBackdrop(list, key) {
+    // a named background building that isn't already in this row; null if none is free
+    makeBackdrop(list, key, row) {
         this.lastBackdrop = this.lastBackdrop || {};
-        let L;
-        do { L = pick(list); } while (list.length > 1 && L.id === this.lastBackdrop[key]);
+        const here = this.inRow(row);
+        const free = list.filter(L => !here.has(L.id));
+        if (!free.length) return null;
+        const fresh = free.filter(L => L.id !== this.lastBackdrop[key]);
+        const L = pick(fresh.length ? fresh : free);
         this.lastBackdrop[key] = L.id;
         const proto = this.backdrops[L.id];
         const holder = new THREE.Group();
@@ -211,6 +224,7 @@ export class World {
         g.position.set(0, SIDEWALK_Y, 0);
         holder.add(g);
         holder.userData.width = proto.userData.width;
+        holder.userData.tileId = L.id;
         return holder;
     }
 

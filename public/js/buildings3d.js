@@ -1112,27 +1112,6 @@ function vertSign(parent, word, x, y, z, w, h, opts) {
 }
 
 // ---- front row extras (small shops)
-export function buildCorgBlock() {
-    const W = 260, H = 360, g = new THREE.Group();
-    B(g, 0xB9C3A0, W, H, 180, 0, H / 2, -90);
-    roofCornice(g, W, 180, H, 0x8D7A5E);
-    windowGrid(g, 3, 3, -80, 130, 62, 72, 44, 52, 0x5E8C7C, 4);
-    glass(g, 100, 90, -50, 50, 2, 0x5E8C7C);
-    vertSign(g, 'CORG', -112, 200, 40, 50, 210, { bg: '#F4D86A' });
-    // round coffee-cup sign on a bracket
-    const cup = canvasTex(200, 200, (c, w, h) => {
-        c.fillStyle = '#F6E3AA'; c.strokeStyle = OUT; c.lineWidth = 14; c.beginPath(); c.arc(100, 100, 88, 0, 7); c.fill(); c.stroke();
-        c.lineWidth = 9; c.beginPath(); c.arc(100, 100, 66, 0, 7); c.stroke();
-        c.fillStyle = OUT; c.fillRect(62, 90, 66, 44); c.beginPath(); c.arc(132, 106, 14, -1.4, 1.4); c.stroke();
-        c.fillRect(54, 136, 92, 7); for (const x of [78, 96]) { c.beginPath(); c.moveTo(x, 80); c.quadraticCurveTo(x + 8, 66, x, 54); c.stroke(); }
-    });
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(34, 34, 6, 28), [toon(BROWN), ttoon(cup), toon(BROWN)]);
-    disc.rotation.x = Math.PI / 2;
-    disc.position.set(110, 220, 46); g.add(disc);
-    Rod(g, BROWN, 2.5, [110, 258, 0], [110, 258, 46]);
-    g.userData.width = W;
-    return addOutlines(g);
-}
 // ---- middle row
 export function buildGotMilk() {
     const W = 260, H = 560, g = new THREE.Group();
@@ -1208,9 +1187,7 @@ export function buildUncaGTower() {
     return addOutlines(g);
 }
 
-export const BACKDROP_FRONT = [
-    { id: 'corg', build: buildCorgBlock },
-];
+export const BACKDROP_FRONT = [];   // every front-row shop is now a full landmark
 export const BACKDROP_MID = [
     { id: 'gotmilk', build: buildGotMilk },
     { id: 'dogsignal', build: buildDogSignal }, { id: 'redstriped', build: buildRedStriped },
