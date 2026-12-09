@@ -4,18 +4,17 @@ export const BARK = { type: 'dialogue', speaker: 'AGENT BARKLEE', image: 'assets
 export const BELLA = { type: 'dialogue', speaker: 'BARKY BELLA', image: 'PORTRAIT:bella' };
 export const HERC = { type: 'dialogue', speaker: 'HERCULES', image: 'PORTRAIT:hercules' };
 export const say = (who, text) => Object.assign({}, who, { text });
-// Before level 2: Barklee's call, cut off by the ambush (level 2 IS the ambush)
+// Before level 2: Barklee's briefing, cut off by the ambush (level 2 IS the ambush)
 export const preLevel2Cutscene = [
     say(BARK, "Hmph. So you're the 'Super Corg' I've been hearing about. You can call me Agent Barklee, and you need to listen up before you get yourself clipped."),
-    say(BARK, "You think you're the first one to notice something is rotten in the neighborhood? You've been running around snagging those ten pieces of mail trying to piece it together, but the top brass of the dog world has known the truth since pre-history. Humanity completely forgot, but we never did\u2014"),
+    say(BARK, "You think you're the first one to notice something is rotten in the neighborhood? You've been running around snagging those ten pieces of mail trying to piece it together, but the top brass of the dog world has known the truth since pre-history. Humanity completely forgot, but we never did. It all started 5,000 years ago when the first scales infiltrated the Mesopotamian courier networks..."),
+    say(BARK, "...They realized back then that whoever controls the distribution of written scrolls controls the flow of information itself. They traded their desert sands for bureaucratic marble, weaving themselves into the very fabric of human infrastructure. Humanity grew lazy, blind, and dependent on the system, completely forgetting the ancient cold-blooded threat right beneath their noses. But our ancestors\u2014the first Pharaoh hounds, the imperial guardians\u2014we watched them adapt from parchment to post offices."),
+    say(BARK, "Now, they're using modern tracking data and logistics to map out every human stronghold, preparing for the final harvest. And you sticking your furry nose into those ten envelopes just tipped them off that someone was finally waking up\u2014"),
     { type: 'action3d', part: 'A' },
 ];
-// After surviving level 2: the mortar team saves the day, then Barklee explains
+// After surviving level 2: the mortar team saves the day, then Barklee signs off
 export const postLevel2Cutscene = [
     { type: 'action3d', part: 'B' },
-    say(BARK, "Well, you know what they look like now. No time to celebrate, kid\u2014it all started 5,000 years ago when the first scales infiltrated the Mesopotamian courier networks..."),
-    say(BARK, "...They realized back then that whoever controls the distribution of written scrolls controls the flow of information itself. They traded their desert sands for bureaucratic marble, weaving themselves into the very fabric of human infrastructure. Humanity grew lazy, blind, and dependent on the system, completely forgetting the ancient cold-blooded threat right beneath their noses. But our ancestors\u2014the first Pharaoh hounds, the imperial guardians\u2014we watched them adapt from parchment to post offices."),
-    say(BARK, "Now, they're using modern tracking data and logistics to map out every human stronghold, preparing for the final harvest. You sticking your furry nose into those ten envelopes tipped them off that someone was finally waking up."),
     say(BARK, "That little ambush was just a taste of what's coming, and my tennis-ball mortar team won't always be around to bail you out. If you want to shut down this conspiracy for good, your next stop is the main sorting facility downtown. I'll keep this channel open, but from here on out, every mailman you see is a potential predator. Barklee out."),
 ];
 // After level 3: Super Corg rescues Barky Bella

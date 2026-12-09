@@ -1736,7 +1736,7 @@ async function boot() {
         const which = params.get('cut');
         const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene }[which] || preLevel2Cutscene;
         startCodecSequence(script, initMenu);
-        const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '2' : '0'), 10);
+        const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '4' : '0'), 10);
         for (let i = 0; i < skip; i++) advanceCodec();
     } else if (params.has('tut')) startGame('TUTORIAL', null, params.get('tut').split(','));
     else if (params.has('train')) { const w = params.get('train'); if (w === 'bella') startBellaTraining(); else if (w === 'herc') startHercTraining(); else startTraining(); }
