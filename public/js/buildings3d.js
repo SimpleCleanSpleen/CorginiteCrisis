@@ -2,7 +2,7 @@
 // All sign text is redrawn with real fonts so it stays crisp and readable.
 // Each builder returns a Group: origin at bottom-center of the facade, front at z = 0.
 import * as THREE from 'three';
-import { toon, noOutline, G, S, B, Cy, Co, Rod, addOutlines, shade } from './toon.js';
+import { toon, noOutline, G, S, B, Cy, Co, Rod, Tor, Decal, addOutlines, shade } from './toon.js';
 import { buildTruck, buildCat, buildDog, buildVan, buildPlantPot, buildCafeSet } from './props3d.js';
 
 const OUT = '#8D4645';
@@ -466,12 +466,439 @@ export function buildMegs() {
     return addOutlines(g);
 }
 
+// ------------------------------------------------------------ shared storefront pieces
+const SALMON = 0xD9765F, SAGE = 0x86B096, AWN_TEAL = 0x5E9C96;
+// striped awning sloping out from the wall, with a scalloped valance along the front
+function scallopAwning(parent, w, depth, y, z, c1, c2, n, tilt) {
+    const g = G(parent, 0, y, z);
+    const a = tilt || 0.5;
+    const stripes = (c, W, H) => { for (let i = 0; i < n; i++) { c.fillStyle = i % 2 ? c2 : c1; c.fillRect(i * W / n, 0, W / n + 1, H); } };
+    const topTex = canvasTex(512, 64, stripes);
+    const side = toon(new THREE.Color(c1).getHex());
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 4, depth), [side, side, ttoon(topTex), side, side, side]);
+    top.rotation.x = a;
+    top.position.set(0, -Math.sin(a) * depth / 2, Math.cos(a) * depth / 2);
+    g.add(top);
+    const fy = -Math.sin(a) * depth, fz = Math.cos(a) * depth;
+    const vh = 26;
+    const val = canvasTex(1024, 96, (c, W, H) => {
+        const sw = W / n;
+        for (let i = 0; i < n; i++) {
+            c.fillStyle = i % 2 ? c2 : c1;
+            c.beginPath(); c.moveTo(i * sw, 0); c.lineTo((i + 1) * sw, 0); c.lineTo((i + 1) * sw, H * 0.45);
+            c.arc((i + 0.5) * sw, H * 0.45, sw / 2, 0, Math.PI); c.closePath(); c.fill();
+            c.strokeStyle = OUT; c.lineWidth = 5; c.stroke();
+        }
+    });
+    const vm = new THREE.Mesh(new THREE.PlaneGeometry(w, vh), noOutline(ttoon(val, { transparent: true, alphaTest: 0.5, side: THREE.DoubleSide })));
+    vm.position.set(0, fy - vh / 2 + 2, fz + 0.5);
+    g.add(vm);
+    return g;
+}
+// little wall lantern that lights up at night
+function wallLamp(parent, x, y, z) {
+    const g = G(parent, x, y, z);
+    B(g, 0x3A2E2E, 4, 4, 14, 0, 10, 7);
+    Cy(g, 0x3A2E2E, 3, 9, 8, 0, 8, 14);
+    const bulb = new THREE.MeshToonMaterial({ color: 0xF7D48A, emissive: 0x000000 });
+    glowMats.push({ mat: bulb, intensity: 1 });
+    S(g, noOutline(bulb), 6, 7, 6, 0, -1, 14);
+    return g;
+}
+// planter box with bushy greens and a few flowers
+function flowerBox(parent, w, x, y, z, flower) {
+    const g = G(parent, x, y, z);
+    B(g, 0xC9645A, w, 12, 14, 0, 0, 7);
+    for (let i = 0; i < Math.round(w / 12); i++) S(g, i % 2 ? 0x6E9A55 : 0x8DB06A, 9, 8, 7, -w / 2 + 6 + i * 12, 9, 7 + (i % 3) - 1);
+    for (let i = 0; i < Math.round(w / 22); i++) S(g, flower || 0xF2A08A, 3.5, 3.5, 3.5, -w / 2 + 12 + i * 22, 14, 12);
+    return g;
+}
+// a sign hanging from a curly bracket sticking out of the wall
+function hangSign(parent, x, y, dir, tex, w, h) {
+    const g = G(parent, x, y, 14);
+    Rod(g, 0x3A2E2E, 2, [0, 0, 0], [dir * (w + 14), 0, 0]);
+    Rod(g, 0x3A2E2E, 1.5, [0, -16, 0], [dir * (w * 0.6), 0, 0]);
+    S(g, 0x3A2E2E, 3, 3, 3, dir * (w + 14), 0, 0);
+    const px = dir * (w / 2 + 10);
+    Rod(g, 0x3A2E2E, 0.8, [px - w * 0.3, 0, 0], [px - w * 0.3, -8, 0]);
+    Rod(g, 0x3A2E2E, 0.8, [px + w * 0.3, 0, 0], [px + w * 0.3, -8, 0]);
+    if (tex) panel(g, w, h, 4, BROWN, tex, px, -8 - h / 2, 0);
+    g.userData.hangX = px;
+    return g;
+}
+// triangular gable / pediment, base at y, front at z, going back by d
+function gable(parent, color, w, h, d, x, y, z) {
+    const s = new THREE.Shape();
+    s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, h); s.closePath();
+    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }), toon(color));
+    m.position.set(x, y, z - d);
+    parent.add(m);
+    return m;
+}
+// a few protruding bricks for texture
+function brickBits(parent, color, spots) {
+    for (const [x, y] of spots) { B(parent, color, 22, 8, 3, x, y, 1.5); B(parent, color, 10, 8, 3, x + 18, y + 10, 1.5); }
+}
+// canvas drawings for shop windows
+function drawGuitar(c, x, y, s, kind, col) {
+    c.save(); c.translate(x, y); c.scale(s, s);
+    c.lineWidth = 3; c.strokeStyle = OUT;
+    c.fillStyle = '#7A4A3A'; c.fillRect(-3, -92, 6, 70); c.strokeRect(-3, -92, 6, 70);
+    c.fillStyle = '#5E3A30'; c.fillRect(-5, -108, 10, 18); c.strokeRect(-5, -108, 10, 18);
+    c.fillStyle = col;
+    c.beginPath();
+    if (kind === 'acoustic') { c.ellipse(0, -16, 19, 18, 0, 0, 7); c.moveTo(27, 12); c.ellipse(0, 12, 27, 25, 0, 0, 7); }
+    else { c.scale(1.3, 1.3); c.moveTo(-8, -26); c.quadraticCurveTo(-22, -24, -16, -6); c.quadraticCurveTo(-26, 14, -12, 26); c.quadraticCurveTo(0, 32, 14, 24); c.quadraticCurveTo(24, 8, 14, -4); c.quadraticCurveTo(22, -22, 14, -30); c.quadraticCurveTo(6, -22, 8, -26); c.closePath(); c.scale(1 / 1.3, 1 / 1.3); }
+    c.fill(); c.stroke();
+    if (kind === 'acoustic') { c.fillStyle = '#3A2222'; c.beginPath(); c.arc(0, -2, 6, 0, 7); c.fill(); c.fillRect(-7, 18, 14, 3); }
+    else { c.fillStyle = '#F6E3AA'; c.fillRect(-7, -4, 14, 12); c.fillStyle = '#3A2222'; c.fillRect(-8, 14, 16, 3); }
+    // stand
+    c.strokeStyle = '#3A2222'; c.lineWidth = 3; c.beginPath(); c.moveTo(-14, 40); c.lineTo(0, 28); c.lineTo(14, 40); c.stroke();
+    c.restore();
+}
+function shopWindow(cw, ch, draw) {
+    return canvasTex(cw, ch, (c, w, h) => {
+        const grd = c.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#FBE3A8'); grd.addColorStop(1, '#F2C680');
+        c.fillStyle = grd; c.fillRect(0, 0, w, h);
+        draw(c, w, h);
+        c.fillStyle = 'rgba(255,255,255,0.28)';
+        c.beginPath(); c.moveTo(w * 0.1, h); c.lineTo(w * 0.45, 0); c.lineTo(w * 0.55, 0); c.lineTo(w * 0.2, h); c.fill();
+        c.strokeStyle = OUT; c.lineWidth = 6; c.strokeRect(3, 3, w - 6, h - 6);
+    });
+}
+function openSign(c, x, y) {
+    c.strokeStyle = '#3A2222'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 14, y - 12); c.lineTo(x, y - 24); c.lineTo(x + 14, y - 12); c.stroke();
+    c.fillStyle = '#FFF8EA'; c.fillRect(x - 26, y - 12, 52, 24); c.strokeStyle = OUT; c.lineWidth = 3; c.strokeRect(x - 26, y - 12, 52, 24);
+    text(c, 'OPEN', x, y + 1, 44, 18, '{s}px VT323', '#3A2222');
+}
+function shopDoor(parent, w, h, x, z, frameCol, glassCol) {
+    const tex = canvasTex(128, 256, (c, W, H) => {
+        c.fillStyle = '#' + new THREE.Color(glassCol).getHexString(); c.fillRect(0, 0, W, H);
+        c.fillStyle = 'rgba(255,255,255,0.3)'; c.beginPath(); c.moveTo(20, 120); c.lineTo(70, 40); c.lineTo(84, 40); c.lineTo(34, 120); c.fill();
+        c.fillStyle = '#' + new THREE.Color(frameCol).getHexString(); c.fillRect(0, H * 0.62, W, 10);
+        c.strokeStyle = '#' + new THREE.Color(frameCol).getHexString(); c.lineWidth = 14; c.strokeRect(7, 7, W - 14, H - 14);
+        openSign(c, W / 2, 84);
+        c.fillStyle = '#D9A840'; c.fillRect(W - 26, H * 0.5, 6, 30);
+    });
+    B(parent, frameCol, w + 10, h + 8, 6, x, (h + 8) / 2, z);
+    return panel(parent, w, h, 2, frameCol, tex, x, h / 2, z + 3.5, 0.7);
+}
+
+// ------------------------------------------------------------ BIG JACK'S GUITARS
+function buildGuitar3D(parent, x, y, z, rot) {
+    const g = G(parent, x, y, z); g.rotation.z = rot || 0;
+    S(g, 0xE9B868, 15, 15, 5, 0, -14, 0);
+    S(g, 0xE9B868, 11, 11, 5, 0, 6, 0);
+    Cy(g, 0x3A2222, 4, 4, 2, 0, -4, 5).rotation.x = Math.PI / 2;
+    B(g, 0x8D5A48, 4, 34, 3, 0, 28, 2);
+    B(g, 0x6E4A3A, 7, 10, 3, 0, 49, 2);
+    return g;
+}
+export function buildBigJacks() {
+    const W = 360, H = 400, D = 200;
+    const g = new THREE.Group();
+    const BRICK = 0xCC7460, DBRICK = 0xB45F4E, TRIM = 0xEFD9B2, GREEN = 0x7FAE8E;
+    B(g, BRICK, W, H, D, 0, H / 2, -D / 2);
+    brickBits(g, DBRICK, [[-150, 330], [-160, 220], [140, 270], [150, 170], [-150, 120], [146, 90], [-60, 370], [60, 362]]);
+    // corner piers + cream plinths
+    for (const s of [-1, 1]) {
+        B(g, BRICK, 22, H, 8, s * (W / 2 - 11), H / 2, 4);
+        B(g, TRIM, 30, 34, 12, s * (W / 2 - 11), 17, 4);
+        B(g, TRIM, 30, 30, 12, s * (W / 2 - 11), 210, 4);
+    }
+    // cornice with brackets, then a parapet with an arched middle
+    B(g, TRIM, W + 26, 12, D + 20, 0, H + 6, -D / 2 + 10);
+    for (let i = -3; i <= 3; i++) if (Math.abs(i) > 1) B(g, TRIM, 12, 12, 8, i * 48, H - 8, 6);
+    B(g, BRICK, W - 20, 36, 30, 0, H + 30, -16);
+    B(g, TRIM, W - 10, 8, 36, 0, H + 50, -16);
+    const arch = Cy(g, BRICK, 70, 70, 30, 0, H + 48, -16, 24); arch.rotation.x = Math.PI / 2;
+    const archCap = Tor(g, TRIM, 72, 4, 0, H + 48, -1, Math.PI); archCap.position.z = -1;
+    for (const s of [-1, 1]) { B(g, TRIM, 24, 46, 34, s * (W / 2 - 12), H + 34, -16); B(g, TRIM, 30, 6, 40, s * (W / 2 - 12), H + 58, -16); }
+    // chimney and water tower
+    B(g, BRICK, 40, 44, 30, -120, H + 70, -60); B(g, TRIM, 48, 8, 36, -120, H + 94, -60);
+    Cy(g, 0x8D8A8A, 5, 5, 16, -128, H + 104, -60); Cy(g, 0x8D8A8A, 5, 5, 12, -112, H + 102, -60);
+    waterTower(g, 130, H + 12, -80, 0.8);
+    // upper windows with lintels, the right one with a flower box
+    for (const s of [-1, 1]) {
+        const wx = s * 130;
+        B(g, GREEN, 54, 96, 6, wx, 298, 2);
+        glass(g, 42, 40, wx, 318, 5, 0xF7D48A, 0.8);
+        glass(g, 42, 40, wx, 274, 5, 0xF7D48A, 0.8);
+        B(g, TRIM, 66, 10, 12, wx, 246, 5);
+        B(g, TRIM, 64, 12, 8, wx, 354, 4); B(g, TRIM, 16, 16, 10, wx, 362, 5);
+    }
+    flowerBox(g, 64, 130, 236, 6);
+    // the big sign
+    const sign = canvasTex(640, 560, (c, w, h) => {
+        frame(c, w, h, '#FBEBC8', '#7FAE8E', 28);
+        c.strokeStyle = OUT; c.lineWidth = 6; c.strokeRect(30, 30, w - 60, h - 60);
+        text(c, "BIG JACK'S", w / 2, 116, w - 110, 120, '{s}px "Lilita One"', '#D9765F', OUT, 10);
+        text(c, 'GUITARS', w / 2, 456, w - 110, 120, '{s}px "Lilita One"', '#D9765F', OUT, 10);
+        c.save(); c.translate(w / 2 - 64, 330); c.rotate(-0.7); drawGuitar(c, 0, 0, 1.75, 'acoustic', '#E9B868'); c.restore();
+        c.save(); c.translate(w / 2 + 64, 330); c.rotate(0.7); drawGuitar(c, 0, 0, 1.75, 'electric', '#D9765F'); c.restore();
+    });
+    panel(g, 170, 150, 12, GREEN, sign, 0, 300, 8);
+    // green fascia band over the shopfront
+    B(g, GREEN, W - 44, 26, 10, 0, 206, 4);
+    scallopAwning(g, W - 40, 56, 190, 6, '#5E9C96', '#F6E3AA', 15, 0.55);
+    // storefront: two display windows full of guitars and a glass door
+    B(g, GREEN, W - 60, 150, 6, 0, 75, 2);
+    const win = (flip) => shopWindow(256, 256, (c, w, h) => {
+        c.fillStyle = '#C99868'; c.fillRect(0, h - 40, w, 40);
+        const ks = flip ? ['acoustic', 'electric'] : ['acoustic', 'electric'];
+        drawGuitar(c, 72, 196, 1.3, ks[0], '#E9B868');
+        drawGuitar(c, 166, 196, 1.3, ks[1], flip ? '#E08A72' : '#D9765F');
+        if (!flip) { c.fillStyle = '#8D6A52'; c.fillRect(216, 150, 30, 70); }
+    });
+    panel(g, 108, 104, 4, GREEN, win(false), -100, 80, 5, 0.9);
+    panel(g, 108, 104, 4, GREEN, win(true), 100, 80, 5, 0.9);
+    for (const s of [-1, 1]) B(g, GREEN, 104, 20, 8, s * 100, 14, 6);
+    // recessed entrance with angled side windows
+    shopDoor(g, 50, 118, 0, 5, GREEN, 0xF7D48A);
+    wallLamp(g, -164, 118, 4); wallLamp(g, 164, 118, 4);
+    // hanging guitar sign on the left
+    const hs = hangSign(g, -W / 2, 178, -1, null, 34, 0);
+    buildGuitar3D(hs, hs.userData.hangX, -42, 0, 0.15);
+    g.userData.width = W + 60;
+    return addOutlines(g);
+}
+
+// ------------------------------------------------------------ LUNA'S BIRB SHOP
+function birdhouse(parent, x, y, z, s, col) {
+    const g = G(parent, x, y, z); g.scale.setScalar(s || 1);
+    B(g, col || 0xE9B868, 16, 16, 14, 0, 0, 0);
+    const r1 = B(g, 0xC9645A, 13, 3, 16, -5, 11, 0); r1.rotation.z = 0.7;
+    const r2 = B(g, 0xC9645A, 13, 3, 16, 5, 11, 0); r2.rotation.z = -0.7;
+    Cy(g, 0x3A2222, 3.5, 3.5, 2, 0, 1, 7).rotation.x = Math.PI / 2;
+    return g;
+}
+export function buildLunasBirbShop() {
+    const W = 300, H = 360, D = 190;
+    const g = new THREE.Group();
+    const CLAP = 0xA9C49A, CLAP_D = 0x93B086, TRIM = 0xF3E4C2, ROOF = 0x5E8F8A, WOOD = 0xC98E5E;
+    B(g, CLAP, W, H, D, 0, H / 2, -D / 2);
+    for (let y = 120; y < H; y += 22) B(g, CLAP_D, W - 30, 2.5, 2, 0, y, 1);
+    for (const s of [-1, 1]) B(g, TRIM, 14, H - 110, 6, s * (W / 2 - 7), H / 2 + 55, 3);
+    // gable wall, roof slabs, brackets and the cupola
+    const GH = 150;
+    gable(g, CLAP, W, GH, D, 0, H, 0);
+    for (let y = H + 18; y < H + GH - 20; y += 22) { const t = 1 - (y - H) / GH; B(g, CLAP_D, W * t - 20, 2.5, 2, 0, y, 1); }
+    const slope = Math.atan2(GH, W / 2), len = Math.hypot(GH, W / 2) + 30;
+    for (const s of [-1, 1]) {
+        const r = B(g, ROOF, len, 10, D + 30, s * (W / 4 + 4), H + GH / 2 + 6, -D / 2 + 6);
+        r.rotation.z = -s * slope;
+        const t = B(g, TRIM, len - 10, 8, 6, s * (W / 4), H + GH / 2 - 2, 5); t.rotation.z = -s * slope;
+        const tr = B(g, 0xC9645A, len - 14, 5, 6, s * (W / 4 - 2), H + GH / 2 - 9, 6); tr.rotation.z = -s * slope;
+        for (const k of [0.25, 0.65]) B(g, WOOD, 8, 22, 10, s * (W / 2) * (1 - k) * 0.95, H + GH * k - 8, 8);
+        B(g, WOOD, 12, 30, 12, s * (W / 2 - 6), H - 4, 6);
+    }
+    const cup = G(g, 0, H + GH - 6, -D / 2 + 10);
+    B(cup, CLAP, 46, 50, 46, 0, 25, 0);
+    B(cup, TRIM, 54, 6, 54, 0, 52, 0);
+    const pr = Co(cup, ROOF, 42, 34, 0, 72, 0, 4); pr.rotation.y = Math.PI / 4;
+    B(cup, TRIM, 4, 44, 48, -18, 25, 0); B(cup, TRIM, 4, 44, 48, 18, 25, 0);
+    // chimney
+    B(g, 0xC9645A, 34, 70, 34, 100, H + 110, -80); B(g, 0xE0A890, 40, 8, 40, 100, H + 148, -80);
+    // four windows with cream frames and flower boxes
+    for (const [wx, wy] of [[-74, 300], [74, 300], [-74, 196], [74, 196]]) {
+        B(g, TRIM, 56, 78, 6, wx, wy, 2);
+        glass(g, 20, 30, wx - 11, wy + 16, 5, 0x5E8C7C, 0);
+        glass(g, 20, 30, wx + 11, wy + 16, 5, 0x5E8C7C, 0);
+        glass(g, 42, 30, wx, wy - 18, 5, 0x5E8C7C, 0);
+        B(g, TRIM, 66, 10, 10, wx, wy + 44, 4);
+        if (wy > 200) flowerBox(g, 64, wx, wy - 46, 4, 0xF2A08A);
+    }
+    flowerBox(g, 50, -96, 152, 4, 0xF2A08A); flowerBox(g, 50, 96, 152, 4, 0xF2A08A);
+    // arched sign with the bird, over a cream name board
+    const top = canvasTex(256, 200, (c, w, h) => {
+        c.fillStyle = '#FBEBC8'; c.strokeStyle = '#B07A4E'; c.lineWidth = 14;
+        c.beginPath(); c.moveTo(20, h); c.lineTo(20, 110); c.arc(w / 2, 110, w / 2 - 20, Math.PI, 0); c.lineTo(w - 20, h); c.fill(); c.stroke();
+        // the bird
+        c.lineWidth = 5; c.strokeStyle = OUT;
+        c.fillStyle = '#7FA8B8'; c.beginPath(); c.ellipse(130, 120, 50, 40, -0.2, 0, 7); c.fill(); c.stroke();
+        c.beginPath(); c.arc(160, 76, 28, 0, 7); c.fill(); c.stroke();
+        c.fillStyle = '#5E8C9C'; c.beginPath(); c.ellipse(112, 118, 30, 18, 0.3, 0, 7); c.fill(); c.stroke();
+        c.fillStyle = '#F4A040'; c.beginPath(); c.moveTo(184, 70); c.lineTo(206, 64); c.lineTo(186, 84); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(166, 70, 9, 0, 7); c.fill(); c.stroke();
+        c.fillStyle = '#2A1E1E'; c.beginPath(); c.arc(168, 70, 4, 0, 7); c.fill();
+        c.strokeStyle = '#7A4A3A'; c.lineWidth = 4; c.beginPath(); c.moveTo(120, 158); c.lineTo(114, 180); c.moveTo(142, 158); c.lineTo(146, 180); c.stroke();
+    });
+    const tp = new THREE.Mesh(new THREE.PlaneGeometry(84, 66), noOutline(ttoon(top, { transparent: true, alphaTest: 0.5 })));
+    tp.position.set(0, 180, 12); g.add(tp);
+    B(g, 0xB07A4E, 70, 50, 6, 0, 172, 8);
+    const name = canvasTex(768, 128, (c, w, h) => { frame(c, w, h, '#FBEBC8', '#B07A4E', 14); text(c, "LUNA'S BIRB SHOP", w / 2, h / 2 + 4, w - 60, 84, '800 {s}px Rubik', '#4A2626'); });
+    panel(g, 220, 36, 10, 0xB07A4E, name, 0, 134, 12);
+    // porch: deck, posts with braces, striped tin roof
+    const PZ = 64;
+    B(g, WOOD, W + 50, 10, PZ + 20, 0, 5, PZ / 2 - 6);
+    B(g, 0xA8744E, 70, 6, 16, 0, -1, PZ + 10);
+    for (const px of [-W / 2 - 16, -70, 70, W / 2 + 16]) {
+        B(g, WOOD, 10, 86, 10, px, 52, PZ);
+        B(g, 0xA8744E, 14, 10, 14, px, 14, PZ);
+        for (const s of [-1, 1]) if (Math.abs(px + s * 20) < W / 2 + 20) { const br = B(g, WOOD, 4, 26, 4, px + s * 9, 84, PZ); br.rotation.z = s * 0.8; }
+    }
+    B(g, WOOD, W + 46, 8, 8, 0, 96, PZ);
+    const tin = canvasTex(512, 64, (c, w, h) => { for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#7FB0A8' : '#5E9C96'; c.fillRect(i * w / 16, 0, w / 16 + 1, h); } });
+    const side = toon(ROOF);
+    const pr2 = new THREE.Mesh(new THREE.BoxGeometry(W + 64, 5, PZ + 20), [side, side, ttoon(tin), side, side, side]);
+    pr2.rotation.x = 0.3; pr2.position.set(0, 110, PZ / 2); g.add(pr2);
+    // storefront behind the porch
+    const winL = shopWindow(256, 256, (c, w, h) => {
+        for (const [x, y] of [[60, 70], [70, 170]]) { c.fillStyle = '#E9B868'; c.strokeStyle = OUT; c.lineWidth = 4; c.fillRect(x - 22, y - 10, 44, 40); c.strokeRect(x - 22, y - 10, 44, 40); c.fillStyle = '#C9645A'; c.beginPath(); c.moveTo(x - 30, y - 6); c.lineTo(x, y - 34); c.lineTo(x + 30, y - 6); c.fill(); c.stroke(); c.fillStyle = '#3A2222'; c.beginPath(); c.arc(x, y + 8, 7, 0, 7); c.fill(); }
+        c.strokeStyle = '#7A4A3A'; c.lineWidth = 7; c.beginPath(); c.moveTo(170, 230); c.lineTo(170, 120); c.lineTo(140, 90); c.moveTo(170, 150); c.lineTo(204, 116); c.stroke();
+        c.fillStyle = '#E9B868'; c.fillRect(180, 200, 50, 8);
+    });
+    const winR = shopWindow(256, 256, (c, w, h) => {
+        c.strokeStyle = '#3A2222'; c.lineWidth = 3;
+        c.beginPath(); c.arc(170, 110, 44, Math.PI, 0); c.lineTo(214, 170); c.lineTo(126, 170); c.closePath(); c.stroke();
+        for (let i = 0; i < 6; i++) { c.beginPath(); c.moveTo(132 + i * 15, 76 + Math.abs(i - 2.5) * 6); c.lineTo(132 + i * 15, 170); c.stroke(); }
+        c.fillStyle = '#E9B868'; c.fillRect(120, 170, 100, 8);
+        for (const [x, col] of [[60, '#E9C878'], [130, '#E0B868']]) { c.fillStyle = col; c.strokeStyle = OUT; c.lineWidth = 4; c.fillRect(x - 28, 190, 56, 58); c.strokeRect(x - 28, 190, 56, 58); text(c, 'SEED', x, 210, 48, 22, '{s}px "Lilita One"', OUT); }
+        c.strokeStyle = '#7A4A3A'; c.lineWidth = 3; c.beginPath(); c.moveTo(40, 0); c.lineTo(40, 90); c.stroke();
+        ['#C9645A', '#F4D86A', '#7FA8B8', '#8DB06A'].forEach((cc, i) => { c.fillStyle = cc; c.fillRect(30, 20 + i * 18, 20, 12); });
+    });
+    B(g, 0xE8DCC0, W - 20, 104, 4, 0, 56, 1);
+    panel(g, 96, 84, 4, TRIM, winL, -88, 58, 4, 0.9);
+    panel(g, 96, 84, 4, TRIM, winR, 88, 58, 4, 0.9);
+    shopDoor(g, 44, 92, 0, 4, 0x5E9C96, 0x6E9A9A);
+    buildPlantPot(g, -130, 10, PZ - 10); buildPlantPot(g, 130, 10, PZ - 10);
+    // hanging birdhouses and the BIRBS & SEED sign
+    birdhouse(g, 136, 76, PZ, 0.9, 0xFFF8EA);
+    const hs1 = hangSign(g, W / 2, 252, 1, null, 26, 0); birdhouse(hs1, hs1.userData.hangX, -24, 0, 0.9);
+    const bs = canvasTex(160, 192, (c, w, h) => { frame(c, w, h, '#E9B868', OUT, 10); ['BIRBS', '&', 'SEED'].forEach((l, i) => text(c, l, w / 2, 42 + i * 56, w - 30, 48, '800 {s}px Rubik', '#4A2626')); });
+    hangSign(g, W / 2, 196, 1, bs, 40, 48);
+    g.userData.width = W + 120;
+    return addOutlines(g);
+}
+
+// ------------------------------------------------------------ CHARLOTTE'S SPORTS EMPORIUM
+function ballTex(kind) {
+    return canvasTex(256, 128, (c, w, h) => {
+        c.fillStyle = '#FBF0D8'; c.fillRect(0, 0, w, h);
+        c.strokeStyle = kind === 'base' ? '#C9645A' : OUT; c.lineWidth = kind === 'base' ? 4 : 5;
+        if (kind === 'base') {
+            for (const off of [0, w / 2]) {
+                c.beginPath(); for (let x = 0; x <= w / 2; x += 4) { const y = h / 2 + Math.sin(x / (w / 2) * Math.PI * 2) * h * 0.28; c.lineTo(off + x, y); } c.stroke();
+                for (let x = 6; x < w / 2; x += 10) { const y = h / 2 + Math.sin(x / (w / 2) * Math.PI * 2) * h * 0.28; c.beginPath(); c.moveTo(off + x - 4, y - 5); c.lineTo(off + x + 4, y + 5); c.stroke(); }
+            }
+        } else {
+            for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(0, h * (0.25 + i * 0.25)); c.bezierCurveTo(w * 0.3, h * (0.1 + i * 0.3), w * 0.7, h * (0.4 + i * 0.2), w, h * (0.25 + i * 0.25)); c.stroke(); }
+            for (const x of [w * 0.25, w * 0.75]) { c.beginPath(); c.moveTo(x, 0); c.quadraticCurveTo(x + 30, h / 2, x, h); c.stroke(); }
+        }
+    });
+}
+export function buildCharlottesSports() {
+    const W = 470, H = 300, D = 200;
+    const g = new THREE.Group();
+    const TEALW = 0x86B3AA, TEAL_D = 0x6E9C94, CREAMT = 0xF1DDB4, SAL = 0xD9765F;
+    B(g, TEALW, W, H, D, 0, H / 2, -D / 2);
+    // pilasters with panels
+    for (const s of [-1, 1]) {
+        B(g, CREAMT, 34, H, 10, s * (W / 2 - 17), H / 2, 4);
+        B(g, TEALW, 18, 70, 4, s * (W / 2 - 17), 236, 9);
+        B(g, TEALW, 18, 110, 4, s * (W / 2 - 17), 100, 9);
+        B(g, CREAMT, 42, 34, 14, s * (W / 2 - 17), 17, 5);
+    }
+    // cornices with brackets on each wing
+    const CW = 230;
+    for (const s of [-1, 1]) {
+        const ww = W / 2 - CW / 2 + 12, cx = s * (CW / 2 + ww / 2 - 6);
+        B(g, CREAMT, ww, 14, 34, cx, H + 4, -6);
+        B(g, SAL, ww - 4, 8, 30, cx, H - 7, -6);
+        B(g, CREAMT, ww + 4, 8, 40, cx, H + 15, -8);
+        for (let i = 0; i < 3; i++) B(g, CREAMT, 12, 22, 12, cx - 40 + i * 40, H - 20, 6);
+    }
+    // raised centre with a pediment
+    const CH = 120;
+    B(g, TEALW, CW, CH, 40, 0, H + CH / 2 - 20, -14);
+    B(g, CREAMT, CW + 16, 10, 46, 0, H + CH - 20, -12);
+    gable(g, CREAMT, CW + 30, 56, 40, 0, H + CH - 15, 8);
+    gable(g, SAL, CW + 6, 44, 6, 0, H + CH - 11, 12);
+    gable(g, TEALW, CW - 20, 32, 6, 0, H + CH - 7, 14);
+    // roof vents and a skylight
+    Cy(g, 0x8D8A8A, 7, 7, 26, -200, H + 30, -80); Co(g, 0x6E6A6A, 12, 10, -200, H + 48, -80);
+    Cy(g, 0x8D8A8A, 6, 6, 16, -172, H + 24, -80);
+    const sky = glass(g, 70, 30, 190, H + 26, -70, 0x8DB6C9); sky.rotation.x = -0.7;
+    // emblem: crossed bats behind a volleyball and a baseball, in an arch
+    const em = G(g, 0, H + 30, 14);
+    Tor(em, SAL, 58, 5, 0, 0, 0, Math.PI);
+    for (const s of [-1, 1]) {
+        const bat = G(em, 0, 0, 0); bat.rotation.z = s * 0.8;
+        Cy(bat, 0xE6B07A, 7, 3, 150, 0, 10, 0);
+        S(bat, 0x3A2222, 5, 3, 5, 0, -66, 0);
+    }
+    S(em, ttoon(ballTex('volley')), 26, 26, 14, -16, 0, 12);
+    S(em, ttoon(ballTex('base')), 20, 20, 12, 22, -4, 18);
+    for (const [x, y] of [[-50, 40], [50, 40], [-56, -10], [56, -10], [0, -50]]) {
+        const st = canvasTex(64, 64, (c, w, h) => { c.fillStyle = '#F6E3AA'; c.strokeStyle = OUT; c.lineWidth = 4; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 12 : 28; c.lineTo(32 + Math.cos(a) * r, 34 + Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke(); });
+        Decal(em, st, 12, 12, x, y, 2);
+    }
+    // name band across the front
+    B(g, SAL, W - 60, 6, 8, 0, 270, 4);
+    const name = canvasTex(1536, 160, (c, w, h) => {
+        c.fillStyle = '#86B3AA'; c.fillRect(0, 0, w, h);
+        text(c, "CHARLOTTE'S SPORTS EMPORIUM", w / 2 + 6, h / 2 + 10, w - 80, 120, '800 {s}px Rubik', '#D9765F');
+        text(c, "CHARLOTTE'S SPORTS EMPORIUM", w / 2, h / 2 + 4, w - 80, 120, '800 {s}px Rubik', '#FBEBC8', OUT, 8);
+    });
+    panel(g, W - 80, 44, 6, TEALW, name, 0, 232, 4);
+    B(g, SAL, W - 60, 6, 8, 0, 204, 4);
+    scallopAwning(g, W - 50, 52, 196, 6, '#5E9C96', '#F6E3AA', 21, 0.5);
+    // storefront: two display windows each side of a double glass door
+    B(g, CREAMT, W - 80, 150, 6, 0, 75, 2);
+    const winL = shopWindow(384, 256, (c, w, h) => {
+        c.fillStyle = '#B07A4E'; c.fillRect(20, 90, 140, 8); c.fillRect(20, 160, 140, 8);
+        for (const [x, y, col] of [[44, 70, '#FBF0D8'], [96, 70, '#FBF0D8'], [44, 140, '#FBF0D8'], [96, 140, '#E08A5A']]) { c.fillStyle = col; c.strokeStyle = OUT; c.lineWidth = 4; c.beginPath(); c.arc(x, y, 20, 0, 7); c.fill(); c.stroke(); }
+        for (const x of [190, 214]) { c.fillStyle = '#E6B07A'; c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(x - 3, 210); c.lineTo(x - 8, 50); c.lineTo(x + 8, 50); c.lineTo(x + 3, 210); c.closePath(); c.fill(); c.stroke(); }
+        for (const x of [276, 336]) { c.fillStyle = '#B0703E'; c.strokeStyle = OUT; c.lineWidth = 4; c.beginPath(); c.ellipse(x, 60, 26, 30, 0, 0, 7); c.fill(); c.stroke(); }
+        c.fillStyle = '#C9645A'; c.fillRect(250, 180, 80, 44); c.strokeRect(250, 180, 80, 44);
+        c.fillStyle = '#5E7A9A'; c.fillRect(260, 216, 90, 30); c.strokeRect(260, 216, 90, 30);
+        c.fillStyle = '#C9645A'; c.fillRect(30, 190, 60, 16); c.fillStyle = '#5E7A9A'; c.fillRect(30, 206, 60, 16);
+    });
+    const winR = shopWindow(384, 256, (c, w, h) => {
+        c.strokeStyle = '#7A4A3A'; c.lineWidth = 4; c.beginPath(); c.moveTo(20, 40); c.lineTo(170, 40); c.stroke();
+        for (const [x, col] of [[60, '#FBF0D8'], [120, '#E08A72']]) { c.fillStyle = col; c.strokeStyle = OUT; c.lineWidth = 4; c.beginPath(); c.moveTo(x - 20, 46); c.lineTo(x - 34, 70); c.lineTo(x - 24, 76); c.lineTo(x - 22, 120); c.lineTo(x + 22, 120); c.lineTo(x + 24, 76); c.lineTo(x + 34, 70); c.lineTo(x + 20, 46); c.closePath(); c.fill(); c.stroke(); }
+        c.strokeStyle = '#3A2222'; c.lineWidth = 2;
+        for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(220 + i * 16, 30); c.lineTo(224 + i * 15, 100); c.stroke(); }
+        for (let j = 0; j <= 4; j++) { c.beginPath(); c.moveTo(220, 30 + j * 17); c.lineTo(350, 30 + j * 17); c.stroke(); }
+        c.fillStyle = '#B07A4E'; c.fillRect(30, 200, 140, 8); c.fillRect(30, 160, 140, 6);
+        for (let i = 0; i < 4; i++) { c.fillStyle = '#E4D86A'; c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.arc(48 + i * 34, 146, 13, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#E08A5A'; c.beginPath(); c.arc(48 + i * 34, 186, 13, 0, 7); c.fill(); c.stroke(); }
+        c.fillStyle = '#C9645A'; c.strokeStyle = OUT; c.lineWidth = 4; c.beginPath(); c.ellipse(250, 160, 22, 28, 0, 0, 7); c.fill(); c.stroke(); c.beginPath(); c.moveTo(250, 188); c.lineTo(250, 240); c.stroke();
+        c.fillStyle = '#E9B868'; c.fillRect(300, 150, 56, 80); c.strokeRect(300, 150, 56, 80);
+        ['#C9645A', '#5E9C96', '#F4D86A'].forEach((cc, i) => { for (let k = 0; k < 2; k++) { c.fillStyle = cc; c.beginPath(); c.arc(316 + k * 24, 170 + i * 22, 7, 0, 7); c.fill(); } });
+    });
+    panel(g, 150, 108, 4, CREAMT, winL, -132, 84, 5, 0.9);
+    panel(g, 150, 108, 4, CREAMT, winR, 132, 84, 5, 0.9);
+    for (const s of [-1, 1]) B(g, TEALW, 146, 22, 8, s * 132, 15, 6);
+    shopDoor(g, 38, 118, -21, 5, CREAMT, 0x7FA8A0);
+    shopDoor(g, 38, 118, 21, 5, CREAMT, 0x7FA8A0);
+    B(g, CREAMT, 92, 14, 10, 0, 132, 6);
+    wallLamp(g, -210, 140, 4); wallLamp(g, 210, 140, 4);
+    // potted plant, a bin of bats, and the SPORTS pennant
+    buildPlantPot(g, -76, 0, 30);
+    const bin = G(g, 74, 0, 30);
+    B(bin, 0xB07A4E, 22, 26, 16, 0, 13, 0);
+    for (let i = 0; i < 4; i++) { const bt = Cy(bin, 0xE6B07A, 2.5, 1.5, 44, -6 + i * 4, 34, (i % 2) * 4 - 2); bt.rotation.z = -0.15 + i * 0.1; }
+    const pen = canvasTex(160, 200, (c, w, h) => {
+        c.fillStyle = '#D9765F'; c.strokeStyle = OUT; c.lineWidth = 8;
+        c.beginPath(); c.moveTo(8, 8); c.lineTo(w - 8, 8); c.lineTo(w - 8, h - 50); c.lineTo(w / 2, h - 8); c.lineTo(8, h - 50); c.closePath(); c.fill(); c.stroke();
+        c.save(); c.translate(w / 2, 90); c.rotate(-0.2); c.fillStyle = '#FBEBC8'; c.fillRect(-64, -22, 128, 44); text(c, 'SPORTS', 0, 2, 116, 38, '800 {s}px Rubik', '#4A2626'); c.restore();
+    });
+    const pm = new THREE.Mesh(new THREE.PlaneGeometry(46, 58), noOutline(ttoon(pen, { transparent: true, alphaTest: 0.5, side: THREE.DoubleSide })));
+    const hs = hangSign(g, -W / 2, 236, -1, null, 46, 0);
+    pm.position.set(hs.userData.hangX, -38, 0); hs.add(pm);
+    g.userData.width = W + 80;
+    return addOutlines(g);
+}
+
 export const LANDMARKS = [
     { id: 'gym', build: buildGym },
     { id: 'uthoff', build: buildUthoff },
     { id: 'koppies_diner', build: buildKoppiesBlock },
     { id: 'church', build: buildChurch },
     { id: 'megs', build: buildMegs },
+    { id: 'bigjacks', build: buildBigJacks },
+    { id: 'lunasbirb', build: buildLunasBirbShop },
+    { id: 'charlottes', build: buildCharlottesSports },
 ];
 export const FONTS = ['100px "Lilita One"', '800 100px Rubik', '100px Bungee', 'bold 100px "Patrick Hand"', '100px VT323'];
 
