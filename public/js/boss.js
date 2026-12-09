@@ -3,7 +3,9 @@
 // The saucer hovers too high to reach from the street. Small drones keep
 // floating past: hop onto one, then jump off it and STOMP the saucer's roof
 // (1 damage). When it slams down into the street (phase 2+) it's stunned for a
-// moment, so you can jump straight onto it. Touching its sides hurts.
+// moment, so you can jump straight onto it. Touching the saucer never hurts:
+// get on top without stomping and the pilot pops the dome, grabs you and
+// throws you back down; bump it from below and you just bonk off.
 // The pilot, a lizard in a Postmaster's uniform, turns his shoulders, head and
 // eyes to follow you. Attacks: packages (Bella's shouts knock them down):
 //   box     - plain cardboard box, thrown straight at you
@@ -171,7 +173,10 @@ export class Boss {
         this.roared = false; this.dead = false;
         this.shotCount = 0;
         this.pendingHeavy = 0;
+        this.grab = null; this.grabCool = 0; this.grabHints = 0;
     }
+    // is the hero up above the saucer's disc? (no throwing packages up at her)
+    heroAbove() { const c = G.corg; return c && c.y + c.h * 0.6 < this.y + 150; }
     cx() { return this.x + W / 2; }
     homeY() { return 118 + Math.sin(this.t * 1.3) * 16; }
     // the roof you can land on at a given x (dome in the middle, deck around it)
@@ -237,7 +242,10 @@ export class Boss {
     }
     aimAngle() {
         const c = G.corg;
-        return Math.atan2((c.y + c.h / 2) - (this.y + 190), (c.x + c.w / 2) - this.cx());
+        let a = Math.atan2((c.y + c.h / 2) - (this.y + 190), (c.x + c.w / 2) - this.cx());
+        // packages only ever fly out and down, never up through the saucer
+        if (a < 0) a = a > -Math.PI / 2 ? 0.25 : Math.PI - 0.25;
+        return Math.max(0.25, Math.min(Math.PI - 0.25, a));
     }
     attack() {
         const ang = this.aimAngle();
@@ -283,6 +291,7 @@ export class Boss {
         const SW = G.SCREEN_WIDTH, homeY = this.homeY();
         const speedK = this.phase === 3 ? 1.45 : this.phase === 2 ? 1.2 : 1;
         const fighting = G.gameState === 'PLAY' && this.state !== 'dying' && !this.dead;
+        if (this.grabCool > 0) this.grabCool -= frameTime;
         if (this.pendingHeavy > 0) { this.pendingHeavy -= frameTime; if (this.pendingHeavy <= 0 && fighting) this.throwPackage('heavy'); }
         if (this.state === 'intro') {
             this.y += (homeY - this.y) * Math.min(1, ds * 1.6);
@@ -297,7 +306,10 @@ export class Boss {
             this.x += (tx - this.x) * Math.min(1, ds * 2.5);
             this.y += (homeY - this.y) * Math.min(1, ds * 3);
             this.shotT -= frameTime * speedK;
-            if (this.shotT <= 0) { this.shotT = this.phase === 1 ? 2500 : this.phase === 2 ? 2200 : 1800; this.attack(); }
+            if (this.shotT <= 0) {
+                if (this.heroAbove()) this.shotT = 400;   // wait until she's below again
+                else { this.shotT = this.phase === 1 ? 2500 : this.phase === 2 ? 2200 : 1800; this.attack(); }
+            }
             if (this.phase >= 2) {
                 this.slamT -= frameTime;
                 if (this.slamT <= 0) { this.slamT = this.phase === 2 ? 9500 : 7000; this.state = 'windup'; this.stateT = 0; sfx.bossWarn(); this.slamX = G.corg.x + G.corg.w / 2; }
@@ -306,6 +318,22 @@ export class Boss {
                 this.lizardT -= frameTime;
                 if (this.lizardT <= 0) { this.lizardT = 8000; this.dropLizards(); }
             }
+        } else if (this.state === 'grab') {
+            // hover in place while the pilot deals with her (positions are set in draw)
+            this.y += (homeY - this.y) * Math.min(1, ds * 3);
+            const g = this.grab, c = G.corg;
+            g.t += frameTime;
+            G.invulnTimer = Math.max(G.invulnTimer, 300);
+            if (g.t >= 1050 && !g.thrown) {
+                g.thrown = true;
+                c.held = false;
+                c.knockVx = g.side * 13;
+                c.velocity = 5;
+                c.airJumps = 0;
+                G.invulnTimer = 1100;
+                sfx.lunge(); this.hissT = 0.6;
+            }
+            if (g.t >= 1500) { this.state = 'patrol'; this.stateT = 0; this.grab = null; this.grabCool = 1200; }
         } else if (this.state === 'windup') {
             // line up over the hero, rattle, then drop like a rubber stamp
             this.x += ((this.slamX - W / 2) - this.x) * Math.min(1, ds * 4);
@@ -360,6 +388,7 @@ export class Boss {
         this.updateShots(dt);
     }
     collideHero() {
+        if (this.state === 'grab') return;
         const c = G.corg;
         const cr = c.getRect();
         const cx = c.x + c.w / 2;
@@ -377,11 +406,29 @@ export class Boss {
             c.airJumps = 1;   // and she can double jump again
             return;
         }
-        // its sides hurt (not while it's lying stunned in the street)
-        if (this.state === 'stunned' || G.invulnTimer > 0 || c.isDashing) return;
-        for (const r of this.bodyRects()) {
-            if (colliderect(cr, r)) { this.hooks.hurt(cr.y + cr.h / 2 < r.y + r.h / 2 ? -9 : 7); return; }
-        }
+        // touching the saucer never hurts
+        if (this.state === 'stunned' || this.state === 'slam') return;
+        if (!this.bodyRects().some(r => colliderect(cr, r))) return;
+        const side = Math.sign(cx - this.cx()) || 1;
+        const upper = cr.y + cr.h / 2 < this.y + 129;   // above the middle of the disc
+        if (upper && this.grabCool <= 0 && (this.state === 'patrol' || this.state === 'rise' || this.state === 'windup')) {
+            this.startGrab(side);
+        } else if (!upper) {
+            // bonked the underside: knocked back down
+            if (c.velocity < 2) c.velocity = 4;
+            c.knockVx = side * 4;
+        } else c.knockVx = side * 6;
+    }
+    // the pilot pops the dome, grabs her and throws her back down to the street
+    startGrab(side) {
+        const c = G.corg;
+        c.held = true; c.ridingDrone = null;
+        this.grab = { t: 0, side, fromX: c.x, fromY: c.y, thrown: false };
+        if (this.state === 'windup') this.slamT = 1500;
+        this.state = 'grab'; this.stateT = 0;
+        this.hissT = 1.2;
+        sfx.hiss();
+        if (this.grabHints < 2) { this.grabHints++; this.hooks.banner('LAND ON TOP OF IT TO STOMP IT!'); }
     }
     updateShots(dt) {
         const c = G.corg;
@@ -476,11 +523,48 @@ export class Boss {
                 pu.position.set(13.5 + Math.abs(L.turn) * 1.2, 12 + L.pitch * 2.5, side * 14.5 - L.turn * 1.5);
             }
             if (this.state === 'stunned') parts.head.rotation.x = Math.sin(this.t * 9) * 0.25; // dizzy
+            this.drawGrab(m, u, parts);
         }
         placeShadow(this.shadow, this.cx(), this.y + 205, W * 0.8);
         m.visible = !this.dead;
     }
+    drawGrab(m, u, parts) {
+        const g = this.grab;
+        const t = g ? g.t : 0;
+        // the dome slides down into its ring while he's out of his seat
+        const open = !g ? 0 : t < 250 ? t / 250 : t < 1150 ? 1 : Math.max(0, 1 - (t - 1150) / 300);
+        if (u.dome) u.dome.scale.y = 120 - 112 * open;
+        u.pilot.position.y = -44 + 46 * open;
+        if (!g) return;
+        const ease = (k) => k * k * (3 - 2 * k);
+        const reach = ease(Math.min(1, Math.max(0, (t - 200) / 250)));
+        parts.torso.rotation.y = g.side * 1.15 * open;
+        parts.torso.rotation.z = -0.5 * reach;
+        parts.head.rotation.y = g.side * 0.25;
+        // arms: reach out, hold, wind up over his head, then fling
+        let arm = 0.2 + 1.7 * reach;
+        if (t > 880 && t < 1050) arm = 1.9 + 1.0 * ((t - 880) / 170);
+        else if (t >= 1050) arm = Math.max(0.6, 2.9 - (t - 1050) / 60);
+        for (const a of parts.arms) { a.sh.rotation.z = arm; a.sh.rotation.x = a.s * 0.15; a.el.rotation.z = 0.25; }
+        if (g.thrown) return;
+        // hold her by the scruff, in his hand
+        m.updateMatrixWorld(true);
+        let hand = null, best = -Infinity;
+        for (const a of parts.arms) {
+            const v = a.el.localToWorld(new THREE.Vector3(0, -28, 0));
+            if (v.x * g.side > best) { best = v.x * g.side; hand = v; }
+        }
+        const c = G.corg;
+        const hx = hand.x + G.SCREEN_WIDTH / 2, hy = 450 - hand.y;
+        const pull = ease(Math.min(1, Math.max(0, (t - 200) / 300)));
+        const wiggle = t > 500 ? Math.sin(t * 0.045) * 6 : 0;
+        const tx = hx - c.w / 2 + g.side * c.w * 0.25 + wiggle, ty = hy - c.h * 0.25;
+        c.x = g.fromX + (tx - g.fromX) * pull;
+        c.y = g.fromY + (ty - g.fromY) * pull;
+        c.facing = -g.side;
+    }
     remove() {
+        if (G.corg && G.corg.held) G.corg.held = false;
         for (const s of this.shots) { G.actors.remove(s.m); disposeModel(s.m); }
         this.shots = [];
         G.actors.remove(this.model);

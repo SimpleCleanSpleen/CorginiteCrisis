@@ -99,6 +99,8 @@ export class Hero {
     update(frameTime) {
         const keys = G.keys, dt = G.dt, playing = G.gameState === 'PLAY';
         if (G.invulnTimer > 0) G.invulnTimer -= frameTime;
+        // grabbed by the boss's pilot: he moves us (see boss.js)
+        if (this.held) { this.velocity = 0; this.ridingDrone = null; this.isDashing = false; this.knockVx = 0; this.pose = 'fall'; return; }
         // face whichever way the player last pushed
         if (playing && !this.isDashing) {
             if (keys.left && !keys.right) this.facing = -1;
@@ -188,6 +190,12 @@ export class Hero {
         }
         this.afterImages.forEach(ai => ai.life -= 0.05 * dt);
         this.afterImages = this.afterImages.filter(ai => { if (ai.life > 0) return true; if (ai.ghost) ai.ghost.visible = false; return false; });
+        // being flung sideways (thrown by the boss): slides out and slows down
+        if (this.knockVx) {
+            this.x += this.knockVx * dt;
+            this.knockVx *= Math.pow(0.94, dt);
+            if (Math.abs(this.knockVx) < 0.4 || this.ridingDrone) this.knockVx = 0;
+        }
         const bottomLimit = SCREEN_HEIGHT - this.h - 30;
         this.y = Math.max(0, Math.min(bottomLimit, this.y));
         // truck roofs and ramps are solid ground, like the tops of drones
@@ -231,7 +239,7 @@ export class Hero {
     }
     draw(dtSec) {
         const m = this.model;
-        m.visible = !(G.invulnTimer > 0 && Math.floor(performance.now() / 90) % 2 === 0);
+        m.visible = this.held || !(G.invulnTimer > 0 && Math.floor(performance.now() / 90) % 2 === 0);
         m.position.set(wx(this.x + this.w / 2), wy(this.y + this.h), 30);
         if (this.flipT > 0) this.flipT = Math.max(0, this.flipT - dtSec);
         if (this.shoutT > 0) this.shoutT = Math.max(0, this.shoutT - dtSec);
