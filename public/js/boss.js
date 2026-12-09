@@ -394,16 +394,12 @@ export class Boss {
         const cx = c.x + c.w / 2;
         const feet = c.y + c.h;
         const roof = this.roofY(cx);
+        // every trip up from the street or a drone earns at least one stomp
+        // before the pilot is allowed to grab her
+        if (c.isGrounded() || c.ridingDrone) this.stomped = false;
         // landing on the roof (falling, and the feet just crossed it): STOMP
         if (roof != null && c.velocity > 0 && feet >= roof && feet - c.velocity * G.dt - 4 <= roof) {
-            c.y = roof - c.h;
-            c.ridingDrone = null;
-            if (this.damage(1, cx, roof)) {
-                sfx.sploot();
-                c.velocity = -15;
-                G.invulnTimer = Math.max(G.invulnTimer, 600);
-            } else { c.velocity = -11; sfx.jump(); }
-            c.airJumps = 1;   // and she can double jump again
+            this.stomp(c, cx, roof);
             return;
         }
         // touching the saucer never hurts
@@ -411,13 +407,28 @@ export class Boss {
         if (!this.bodyRects().some(r => colliderect(cr, r))) return;
         const side = Math.sign(cx - this.cx()) || 1;
         const upper = cr.y + cr.h / 2 < this.y + 129;   // above the middle of the disc
-        if (upper && this.grabCool <= 0 && (this.state === 'patrol' || this.state === 'rise' || this.state === 'windup')) {
+        if (upper && !this.stomped && this.state !== 'grab') {
+            // touched the top without a clean landing: it still counts as her stomp
+            this.stomp(c, cx, roof != null ? roof : this.y + 96, true);
+        } else if (upper && this.grabCool <= 0 && (this.state === 'patrol' || this.state === 'rise' || this.state === 'windup')) {
             this.startGrab(side);
         } else if (!upper) {
             // bonked the underside: knocked back down
             if (c.velocity < 2) c.velocity = 4;
             c.knockVx = side * 4;
         } else c.knockVx = side * 6;
+    }
+    stomp(c, cx, roof, force) {
+        c.y = roof - c.h;
+        c.ridingDrone = null;
+        if (force) this.invuln = 0;   // her guaranteed stomp always lands
+        if (this.damage(1, cx, roof)) {
+            this.stomped = true;
+            sfx.sploot();
+            c.velocity = -15;
+            G.invulnTimer = Math.max(G.invulnTimer, 600);
+        } else { c.velocity = -11; sfx.jump(); }
+        c.airJumps = 1;   // and she can double jump again
     }
     // the pilot pops the dome, grabs her and throws her back down to the street
     startGrab(side) {
