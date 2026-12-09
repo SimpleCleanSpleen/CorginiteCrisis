@@ -472,9 +472,10 @@ const SALMON = 0xD9765F, SAGE = 0x86B096, AWN_TEAL = 0x5E9C96;
 function scallopAwning(parent, w, depth, y, z, c1, c2, n, tilt) {
     const g = G(parent, 0, y, z);
     const a = tilt || 0.5;
-    const stripes = (c, W, H) => { for (let i = 0; i < n; i++) { c.fillStyle = i % 2 ? c2 : c1; c.fillRect(i * W / n, 0, W / n + 1, H); } };
+    const cols = Array.isArray(c1) ? c1 : [c1, c2];
+    const stripes = (c, W, H) => { for (let i = 0; i < n; i++) { c.fillStyle = cols[i % cols.length]; c.fillRect(i * W / n, 0, W / n + 1, H); } };
     const topTex = canvasTex(512, 64, stripes);
-    const side = toon(new THREE.Color(c1).getHex());
+    const side = toon(new THREE.Color(cols[0]).getHex());
     const top = new THREE.Mesh(new THREE.BoxGeometry(w, 4, depth), [side, side, ttoon(topTex), side, side, side]);
     top.rotation.x = a;
     top.position.set(0, -Math.sin(a) * depth / 2, Math.cos(a) * depth / 2);
@@ -484,7 +485,7 @@ function scallopAwning(parent, w, depth, y, z, c1, c2, n, tilt) {
     const val = canvasTex(1024, 96, (c, W, H) => {
         const sw = W / n;
         for (let i = 0; i < n; i++) {
-            c.fillStyle = i % 2 ? c2 : c1;
+            c.fillStyle = cols[i % cols.length];
             c.beginPath(); c.moveTo(i * sw, 0); c.lineTo((i + 1) * sw, 0); c.lineTo((i + 1) * sw, H * 0.45);
             c.arc((i + 0.5) * sw, H * 0.45, sw / 2, 0, Math.PI); c.closePath(); c.fill();
             c.strokeStyle = OUT; c.lineWidth = 5; c.stroke();
@@ -890,6 +891,184 @@ export function buildCharlottesSports() {
     return addOutlines(g);
 }
 
+// ------------------------------------------------------------ SUGAR & SASH (corner bakery cafe)
+// arched window: glass with mullions, a brick arch over it and a cream sill
+function archWindow(parent, x, y, z, w, h) {
+    const tex = canvasTex(128, 224, (c, W, H) => {
+        const r = W / 2 - 8;
+        c.beginPath(); c.moveTo(8, H - 6); c.lineTo(8, r + 8); c.arc(W / 2, r + 8, r, Math.PI, 0); c.lineTo(W - 8, H - 6); c.closePath();
+        c.fillStyle = '#6E9A9A'; c.fill();
+        c.save(); c.clip();
+        c.fillStyle = 'rgba(255,255,255,0.25)'; c.beginPath(); c.moveTo(20, H); c.lineTo(80, 30); c.lineTo(96, 30); c.lineTo(36, H); c.fill();
+        c.restore();
+        c.beginPath(); c.moveTo(8, H - 6); c.lineTo(8, r + 8); c.arc(W / 2, r + 8, r, Math.PI, 0); c.lineTo(W - 8, H - 6); c.closePath();
+        c.strokeStyle = '#8D4645'; c.lineWidth = 8; c.stroke();
+        c.lineWidth = 6; c.beginPath(); c.moveTo(W / 2, 12); c.lineTo(W / 2, H - 6); c.moveTo(8, H * 0.55); c.lineTo(W - 8, H * 0.55); c.stroke();
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), noOutline(ttoon(tex, { transparent: true, alphaTest: 0.5 })));
+    m.position.set(x, y, z + 1); parent.add(m);
+    const arch = Tor(parent, 0xCC7A64, w / 2 + 3, 5, x, y + h / 2 - w / 2, z + 2, Math.PI);
+    B(parent, 0xCC7A64, 10, 12, 6, x, y + h / 2 + 6, z + 3);
+    B(parent, 0xF1DDB4, w + 12, 6, 10, x, y - h / 2 - 2, z + 3);
+    return m;
+}
+function pastryWindow(side) {
+    return shopWindow(320, 256, (c, w, h) => {
+        // pendant lamps
+        for (const lx of side ? [110, 230] : [180]) {
+            c.strokeStyle = '#3A2222'; c.lineWidth = 2; c.beginPath(); c.moveTo(lx, 0); c.lineTo(lx, 34); c.stroke();
+            c.fillStyle = '#5E5050'; c.beginPath(); c.moveTo(lx - 20, 50); c.quadraticCurveTo(lx, 24, lx + 20, 50); c.fill();
+            c.fillStyle = '#FFF2B0'; c.beginPath(); c.arc(lx, 52, 6, 0, 7); c.fill();
+        }
+        c.lineWidth = 3; c.strokeStyle = OUT;
+        if (!side) {
+            // cake stand with cupcakes, and two cookie jars
+            c.strokeStyle = '#8D6A52'; c.beginPath(); c.moveTo(70, 70); c.lineTo(70, 220); c.stroke();
+            for (const [y, r] of [[110, 34], [160, 42], [210, 50]]) {
+                c.fillStyle = '#F6E3AA'; c.fillRect(70 - r, y, r * 2, 6);
+                for (let k = -r + 12; k < r - 6; k += 18) { c.fillStyle = '#C98A5E'; c.fillRect(70 + k - 7, y - 12, 14, 12); c.fillStyle = '#FBE4E0'; c.beginPath(); c.arc(70 + k, y - 13, 8, Math.PI, 0); c.fill(); c.fillStyle = '#D9465F'; c.beginPath(); c.arc(70 + k, y - 20, 2.5, 0, 7); c.fill(); }
+            }
+            for (const jx of [190, 266]) {
+                c.fillStyle = 'rgba(220,235,235,0.75)'; c.strokeStyle = OUT; c.fillRect(jx - 32, 130, 64, 96); c.strokeRect(jx - 32, 130, 64, 96);
+                c.fillStyle = '#B0B8B8'; c.fillRect(jx - 26, 116, 52, 14); c.strokeRect(jx - 26, 116, 52, 14);
+                for (let i = 0; i < 9; i++) { c.fillStyle = '#C98A5E'; c.beginPath(); c.arc(jx - 18 + (i % 3) * 18, 150 + Math.floor(i / 3) * 26, 9, 0, 7); c.fill(); c.fillStyle = '#4A2626'; c.fillRect(jx - 20 + (i % 3) * 18, 148 + Math.floor(i / 3) * 26, 3, 3); }
+            }
+        } else {
+            // shelves of bread, a cake dome and coffee cups
+            c.fillStyle = '#B07A4E'; c.fillRect(20, 150, w - 40, 8); c.fillRect(20, 226, w - 40, 8);
+            for (let i = 0; i < 5; i++) { c.fillStyle = '#D9A060'; c.strokeStyle = OUT; c.beginPath(); c.ellipse(46 + i * 56, 136, 24, 13, 0, 0, 7); c.fill(); c.stroke(); c.beginPath(); c.moveTo(36 + i * 56, 130); c.lineTo(44 + i * 56, 140); c.moveTo(48 + i * 56, 128); c.lineTo(56 + i * 56, 138); c.stroke(); }
+            for (let i = 0; i < 4; i++) { c.fillStyle = i === 3 ? '#F4D0C0' : '#C98A5E'; c.beginPath(); c.ellipse(60 + i * 64, 212, 26, 14, 0, 0, 7); c.fill(); c.stroke(); }
+            c.fillStyle = 'rgba(220,235,235,0.7)'; c.beginPath(); c.arc(120, 96, 26, Math.PI, 0); c.fill(); c.stroke();
+            for (const cx of [210, 252]) { c.fillStyle = '#FFF8EA'; c.fillRect(cx - 12, 86, 24, 22); c.strokeRect(cx - 12, 86, 24, 22); }
+        }
+    });
+}
+export function buildSugarAndSash() {
+    const CW = 150, SW = 128, ANG = 0.55, D = 170;
+    const CREAMW = 0xF3E2C0, BRK = 0xD98A72, SAGE_T = 0x8DB29A, SAL = 0xD9765F, TRIM = 0xF1DDB4, WOOD = 0xB8705A, TILE = 0xC9705E;
+    const GF = 150, UF = 160, TOP = GF + 20 + UF;   // ground floor, upper floor, cornice line
+    const g = new THREE.Group();
+    const tileTex = canvasTex(256, 128, (c, w, h) => {
+        c.fillStyle = '#C9705E'; c.fillRect(0, 0, w, h);
+        c.strokeStyle = '#8D4645'; c.lineWidth = 3;
+        for (let r = 0; r < 5; r++) for (let k = -1; k < 9; k++) { c.beginPath(); c.arc(k * 32 + (r % 2) * 16 + 16, r * 26 + 14, 16, 0, Math.PI); c.stroke(); }
+    });
+    // three faces: the centre, and two wings angled back
+    const faces = [
+        { grp: G(g, 0, 0, 0), w: CW, kind: 'centre' },
+        { grp: G(g, -CW / 2, 0, 0), w: SW, kind: 'left', ry: -ANG },
+        { grp: G(g, CW / 2, 0, 0), w: SW, kind: 'right', ry: ANG },
+    ];
+    for (const f of faces) {
+        const p = f.grp;
+        if (f.ry) p.rotation.y = f.ry;
+        const cx = f.kind === 'left' ? -f.w / 2 : f.kind === 'right' ? f.w / 2 : 0;
+        const w = f.w;
+        // body
+        B(p, CREAMW, w + 2, TOP, D, cx, TOP / 2, -D / 2);
+        // ground floor: wooden shopfront with sage pilasters
+        B(p, WOOD, w - 4, GF, 6, cx, GF / 2, 2);
+        B(p, SAGE_T, w + 4, 22, 10, cx, GF + 11, 4);
+        B(p, TRIM, w + 6, 6, 12, cx, GF + 24, 4);
+        // cornice: brick frieze, brackets, sage and cream trims
+        B(p, BRK, w + 4, 26, 8, cx, TOP - 18, 3);
+        B(p, TRIM, w + 14, 8, 20, cx, TOP - 2, 4);
+        B(p, SAGE_T, w + 18, 6, 22, cx, TOP + 4, 4);
+        for (const bx of [-w / 2 + 10, w / 2 - 10, ...(w > 140 ? [-24, 24] : [0])]) B(p, TRIM, 10, 22, 12, cx + bx, TOP - 16, 8);
+        // mansard roof sloping back
+        const side = toon(TILE);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 20, 8, 96), [side, side, ttoon(tileTex), side, side, side]);
+        roof.rotation.x = 0.62; roof.position.set(cx, TOP + 30, -30); p.add(roof);
+        // brick quoins at the corners
+        brickBits(p, BRK, [[cx - w / 2 + 6, GF + 60], [cx + w / 2 - 26, GF + 110]]);
+        if (f.kind === 'centre') {
+            shopDoor(p, 52, 118, 0, 5, WOOD, 0x6E9A9A);
+            glass(p, 70, 18, 0, 134, 6, 0x6E9A9A, 0.6);
+            B(p, 0xC9A47A, 58, 2, 18, 0, 1, 22);   // doormat
+            // oval sign with the coffee cup, cookie and ribbon
+            const sign = canvasTex(400, 320, (c, W, H) => {
+                c.fillStyle = '#F4C8B8'; c.strokeStyle = '#7FAE8E'; c.lineWidth = 16;
+                c.beginPath(); c.ellipse(W / 2, 140, 170, 120, 0, 0, 7); c.fill(); c.stroke();
+                c.strokeStyle = OUT; c.lineWidth = 4; c.beginPath(); c.ellipse(W / 2, 140, 180, 130, 0, 0, 7); c.stroke();
+                // steam
+                c.strokeStyle = '#FFF8EA'; c.lineWidth = 6; for (const sx of [180, 210]) { c.beginPath(); c.moveTo(sx, 90); c.bezierCurveTo(sx - 16, 70, sx + 16, 56, sx, 30); c.stroke(); }
+                // saucer, cup, coffee, handle
+                c.fillStyle = '#FFF8EA'; c.strokeStyle = OUT; c.lineWidth = 5;
+                c.beginPath(); c.ellipse(195, 186, 80, 18, 0, 0, 7); c.fill(); c.stroke();
+                c.beginPath(); c.moveTo(135, 110); c.lineTo(255, 110); c.quadraticCurveTo(250, 180, 195, 182); c.quadraticCurveTo(140, 180, 135, 110); c.fill(); c.stroke();
+                c.beginPath(); c.arc(262, 136, 18, -1.4, 1.4); c.stroke();
+                c.fillStyle = '#5E3A30'; c.beginPath(); c.ellipse(195, 112, 58, 10, 0, 0, 7); c.fill();
+                // cookie
+                c.fillStyle = '#D9604F'; c.beginPath(); c.arc(278, 186, 36, 0, 7); c.fill(); c.stroke();
+                c.fillStyle = '#FBE4E0'; for (const [a, b] of [[266, 172], [290, 180], [272, 200], [294, 200], [282, 160]]) { c.beginPath(); c.arc(a, b, 5, 0, 7); c.fill(); }
+                // ribbon banner
+                c.fillStyle = '#FBEBC8'; c.strokeStyle = OUT; c.lineWidth = 5;
+                c.beginPath(); c.moveTo(16, 214); c.lineTo(60, 230); c.lineTo(24, 262); c.lineTo(76, 262); c.closePath(); c.fill(); c.stroke();
+                c.beginPath(); c.moveTo(W - 16, 214); c.lineTo(W - 60, 230); c.lineTo(W - 24, 262); c.lineTo(W - 76, 262); c.closePath(); c.fill(); c.stroke();
+                c.beginPath(); c.moveTo(50, 210); c.quadraticCurveTo(W / 2, 280, W - 50, 210); c.lineTo(W - 56, 262); c.quadraticCurveTo(W / 2, 330, 56, 262); c.closePath(); c.fill(); c.stroke();
+                c.save(); c.translate(W / 2, 262); text(c, 'SUGAR & SASH', 0, 0, 260, 46, '800 {s}px Rubik', '#4A2626'); c.restore();
+            });
+            const sm = new THREE.Mesh(new THREE.PlaneGeometry(132, 106), noOutline(ttoon(sign, { transparent: true, alphaTest: 0.5 })));
+            sm.position.set(0, GF + 26 + UF / 2, 4); p.add(sm);
+            // dormer with the arched window, scrolls and a finial
+            const dm = G(p, 0, TOP, -6);
+            B(dm, CREAMW, 110, 80, 50, 0, 40, -20);
+            const top = Cy(dm, CREAMW, 55, 55, 50, 0, 80, -20, 24); top.rotation.x = Math.PI / 2;
+            Tor(dm, SAL, 58, 6, 0, 80, 6, Math.PI);
+            Tor(dm, TRIM, 64, 4, 0, 80, 4, Math.PI);
+            for (const s of [-1, 1]) { const sc = Tor(dm, TRIM, 10, 3, s * 62, 14, 8, Math.PI * 1.5); sc.rotation.z = s > 0 ? Math.PI : -Math.PI / 2; B(dm, TRIM, 12, 70, 10, s * 58, 44, 6); }
+            archWindow(dm, 0, 60, 6, 40, 66);
+            Cy(dm, TRIM, 6, 8, 14, 0, 142, -20); S(dm, SAL, 9, 9, 9, 0, 154, -20); Co(dm, SAL, 5, 16, 0, 168, -20);
+        } else {
+            // display window with pastries, glowing at night
+            panel(p, w - 20, 104, 4, WOOD, pastryWindow(f.kind === 'right'), cx, 84, 6, 0.9);
+            B(p, WOOD, w - 10, 24, 10, cx, 16, 6);
+            for (const k of [-0.25, 0.25]) B(p, WOOD, w * 0.3, 14, 4, cx + k * w, 16, 11.5);
+            // upper floor: two arched windows with flower boxes
+            for (const k of [-0.25, 0.25]) {
+                archWindow(p, cx + k * w, GF + 106, 3, 36, 76);
+                flowerBox(p, 46, cx + k * w, GF + 58, 5, 0xF2A08A);
+            }
+            // awning brace
+            Rod(p, 0x3A2E2E, 1.5, [cx + (f.kind === 'left' ? -w / 2 + 8 : w / 2 - 8), GF - 30, 4], [cx + (f.kind === 'left' ? -w / 2 + 8 : w / 2 - 8), GF - 6, 30]);
+        }
+        scallopAwning(p, w + 4, 50, GF + 2, 8, ['#D9765F', '#FBEBC8', '#8DB29A', '#FBEBC8'], null, f.kind === 'centre' ? 12 : 10, 0.5).position.x = cx;
+        f.cx = cx;
+    }
+    // chimney on the left roof
+    B(g, BRK, 40, 76, 36, -150, TOP + 50, -90); B(g, TRIM, 48, 10, 44, -150, TOP + 90, -90);
+    Cy(g, 0x8D8A8A, 6, 6, 18, -160, TOP + 102, -90); Cy(g, 0x8D8A8A, 6, 6, 14, -140, TOP + 100, -90);
+    // hanging oval sign off the right wing
+    const right = faces[2].grp;
+    const hs = canvasTex(160, 224, (c, w, h) => {
+        c.fillStyle = '#FBEBC8'; c.strokeStyle = '#B07A4E'; c.lineWidth = 12;
+        c.beginPath(); c.moveTo(20, 40); c.quadraticCurveTo(w / 2, -6, w - 20, 40); c.lineTo(w - 20, h - 40); c.quadraticCurveTo(w / 2, h + 6, 20, h - 40); c.closePath(); c.fill(); c.stroke();
+        ['SUGAR', '&', 'SASH'].forEach((l, i) => text(c, l, w / 2, 62 + i * 42, w - 50, 38, '800 {s}px Rubik', '#4A2626'));
+        c.fillStyle = '#FFF8EA'; c.strokeStyle = OUT; c.lineWidth = 3; c.fillRect(64, 176, 28, 18); c.strokeRect(64, 176, 28, 18); c.beginPath(); c.arc(94, 184, 6, -1.4, 1.4); c.stroke();
+    });
+    const hsg = hangSign(right, SW, GF + 120, 1, null, 40, 0);
+    const hm = new THREE.Mesh(new THREE.PlaneGeometry(40, 56), noOutline(ttoon(hs, { transparent: true, alphaTest: 0.5, side: THREE.DoubleSide })));
+    hm.position.set(hsg.userData.hangX, -36, 0); hsg.add(hm);
+    // sidewalk: cafe table, chalkboard A-frame, flower pot
+    buildCafeSet(g, -190, 0, 50);
+    const ab = G(g, -100, 0, 50); ab.rotation.y = 0.3;
+    const chalk = canvasTex(128, 160, (c, w, h) => {
+        c.fillStyle = '#2E3A36'; c.fillRect(0, 0, w, h); c.strokeStyle = '#B07A4E'; c.lineWidth = 12; c.strokeRect(6, 6, w - 12, h - 12);
+        text(c, 'BAKERY', w / 2, 42, w - 30, 26, 'bold {s}px "Patrick Hand"', '#F6F0E0');
+        text(c, '•', w / 2, 66, 40, 20, '{s}px "Patrick Hand"', '#F6F0E0');
+        text(c, 'CAFE', w / 2, 90, w - 30, 26, 'bold {s}px "Patrick Hand"', '#F6F0E0');
+        c.strokeStyle = '#F6F0E0'; c.lineWidth = 2; c.beginPath(); c.moveTo(30, 118); c.lineTo(70, 118); c.moveTo(30, 130); c.lineTo(60, 130); c.stroke();
+    });
+    const board = panel(ab, 30, 40, 3, 0xB07A4E, chalk, 0, 24, 4); board.rotation.x = -0.18;
+    const back = B(ab, 0xB07A4E, 30, 40, 3, 0, 24, -6); back.rotation.x = 0.18;
+    const fp = G(g, 150, 0, 40);
+    Cy(fp, 0xC9645A, 12, 9, 18, 0, 9, 0);
+    S(fp, 0x6E9A55, 16, 13, 14, 0, 26, 0);
+    for (let i = 0; i < 5; i++) S(fp, 0xF2A08A, 3.5, 3.5, 3.5, Math.cos(i * 1.3) * 10, 30 + (i % 2) * 4, Math.sin(i * 1.3) * 8 + 6);
+    g.userData.width = 420;
+    return addOutlines(g);
+}
+
 export const LANDMARKS = [
     { id: 'gym', build: buildGym },
     { id: 'uthoff', build: buildUthoff },
@@ -899,6 +1078,7 @@ export const LANDMARKS = [
     { id: 'bigjacks', build: buildBigJacks },
     { id: 'lunasbirb', build: buildLunasBirbShop },
     { id: 'charlottes', build: buildCharlottesSports },
+    { id: 'sugarsash', build: buildSugarAndSash },
 ];
 export const FONTS = ['100px "Lilita One"', '800 100px Rubik', '100px Bungee', 'bold 100px "Patrick Hand"', '100px VT323'];
 
@@ -932,30 +1112,6 @@ function vertSign(parent, word, x, y, z, w, h, opts) {
 }
 
 // ---- front row extras (small shops)
-export function buildCharlotte() {
-    const W = 220, H = 330, g = new THREE.Group();
-    B(g, 0xD0624F, W, H, 180, 0, H / 2, -90);
-    roofCornice(g, W, 180, H, 0x8D4645);
-    windowGrid(g, 2, 3, -70, 120, 56, 70, 34, 48, 0x5E8C7C, 3);
-    B(g, 0xE8D8C0, 60, 90, 4, -60, 45, 1); glass(g, 50, 80, -60, 45, 3, 0xD9B48E);
-    vertSign(g, 'CHARLOTTE', 70, 175, 30, 40, 260, { icon: (c, x, y) => { c.fillStyle = '#F4D86A'; c.beginPath(); c.arc(x, y, 34, 0, 7); c.fill(); c.fillStyle = OUT; c.fillRect(x - 13, y - 10, 6, 10); c.fillRect(x + 7, y - 10, 6, 10); c.lineWidth = 5; c.strokeStyle = OUT; c.beginPath(); c.arc(x, y + 2, 18, 0.3, Math.PI - 0.3); c.stroke(); }, color: '#C9645A' });
-    g.userData.width = W;
-    return addOutlines(g);
-}
-export function buildSugarSash() {
-    const W = 220, H = 230, g = new THREE.Group();
-    B(g, 0xF2BB7E, W, H, 170, 0, H / 2, -85);
-    roofCornice(g, W, 170, H, 0xC98A5E);
-    const sign = canvasTex(512, 112, (c, w, h) => { frame(c, w, h, '#F6E3AA', OUT, 10); text(c, 'SUGAR + SASH', w / 2, h / 2 + 4, w - 40, 70, '{s}px "Lilita One"', OUT); });
-    panel(g, 170, 36, 8, BROWN, sign, 0, H - 60, 6);
-    // striped awning
-    const aw = canvasTex(256, 64, (c, w, h) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#F6E3AA' : '#8D4645'; c.fillRect(i * 32, 0, 32, h); } });
-    const a = panel(g, 140, 10, 46, BROWN, aw, 0, 120, 24); a.rotation.x = 0.4;
-    glass(g, 70, 80, -32, 62, 2, 0xD9B48E, 0.6);
-    B(g, 0x8D4645, 40, 96, 4, 48, 48, 2);
-    g.userData.width = W;
-    return addOutlines(g);
-}
 export function buildCorgBlock() {
     const W = 260, H = 360, g = new THREE.Group();
     B(g, 0xB9C3A0, W, H, 180, 0, H / 2, -90);
@@ -977,34 +1133,6 @@ export function buildCorgBlock() {
     g.userData.width = W;
     return addOutlines(g);
 }
-export function buildLunaBirb() {
-    const W = 280, g = new THREE.Group();
-    // yellow building behind with the BIRB sign
-    B(g, 0xF0D088, W, 420, 160, 10, 210, -140);
-    roofCornice(g, W, 160, 420, 0xA86259);
-    const birb = canvasTex(320, 160, (c, w, h) => { frame(c, w, h, '#E99467', OUT, 10); text(c, 'BiRB', w / 2, h / 2 + 6, w - 40, 110, 'bold {s}px "Patrick Hand"', OUT); });
-    panel(g, 110, 54, 6, BROWN, birb, 10, 350, -58);
-    // red brick front with the LUNA graffiti
-    const H = 300;
-    B(g, 0xD96E5A, W - 30, H, 120, 0, H / 2, -60);
-    roofCornice(g, W - 30, 120, H, 0x8D4645);
-    for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) { glass(g, 26, 56, -96 + c * 40, 200 - r * 76, 2, 0x5E8C7C, (r + c) % 3 === 0 ? 0.5 : 0); B(g, 0xE8D8C0, 34, 4, 6, -96 + c * 40, 230 - r * 76, 3); }
-    const luna = canvasTex(256, 300, (c, w, h) => {
-        c.fillStyle = 'rgba(0,0,0,0)'; c.clearRect(0, 0, w, h);
-        c.save(); c.translate(130, 70); c.rotate(-0.45);
-        text(c, 'LUNA', 0, 0, 220, 86, 'bold {s}px "Patrick Hand"', '#3F7D69', '#2F5D4F', 3); c.restore();
-        c.strokeStyle = '#3F7D69'; c.lineWidth = 6; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(170 + i * 12, 110); c.lineTo(200 + i * 12, 96); c.stroke(); }
-        c.fillStyle = '#F4D86A'; c.strokeStyle = OUT; c.lineWidth = 5; c.beginPath(); c.ellipse(90, 210, 34, 40, 0, 0, 7); c.fill(); c.stroke();
-        c.fillStyle = OUT; c.beginPath(); c.arc(80, 200, 5, 0, 7); c.fill();
-        c.fillStyle = '#E99467'; c.beginPath(); c.moveTo(120, 206); c.lineTo(146, 196); c.lineTo(124, 222); c.fill();
-    });
-    const lp = new THREE.Mesh(new THREE.PlaneGeometry(110, 130), noOutline(ttoon(luna, { transparent: true, alphaTest: 0.3 })));
-    lp.position.set(72, 120, 1); g.add(lp);
-    B(g, 0xE8C8A0, 90, 70, 4, -60, 35, 1);
-    g.userData.width = W;
-    return addOutlines(g);
-}
-
 // ---- middle row
 export function buildGotMilk() {
     const W = 260, H = 560, g = new THREE.Group();
@@ -1015,27 +1143,6 @@ export function buildGotMilk() {
     B(g, 0x6E9A8C, 50, 22, 40, 40, H + 22, -60);
     waterTower(g, 30, H + 14, -110, 1.2);
     windowGrid(g, 3, 4, -80, 60, 80, 80, 40, 44, 0xC98A5E, 3);
-    g.userData.width = W;
-    return addOutlines(g);
-}
-export function buildJack() {
-    const W = 300, H = 500, g = new THREE.Group();
-    B(g, 0xC98E70, W, H, 220, 0, H / 2, -110);
-    roofCornice(g, W, 220, H, 0x8D4645);
-    windowGrid(g, 3, 6, -110, 70, 46, 70, 24, 40, 0x5E8C7C, 4);
-    const mural = canvasTex(256, 256, (c, w, h) => {
-        c.clearRect(0, 0, w, h);
-        c.strokeStyle = '#F4D86A'; c.lineWidth = 8; c.beginPath(); c.ellipse(118, 40, 46, 14, -0.1, 0, 7); c.stroke();
-        c.fillStyle = '#F4D86A'; c.strokeStyle = OUT; c.lineWidth = 5; c.beginPath(); c.ellipse(120, 96, 40, 44, 0, 0, 7); c.fill(); c.stroke();
-        c.fillStyle = OUT; c.beginPath(); c.arc(106, 88, 5, 0, 7); c.arc(134, 88, 5, 0, 7); c.fill();
-        c.lineWidth = 5; c.beginPath(); c.arc(120, 102, 16, 0.3, Math.PI - 0.3); c.stroke();
-        c.save(); c.translate(130, 180); c.rotate(-0.15);
-        c.fillStyle = '#F6E3AA'; c.fillRect(-100, -40, 200, 80);
-        text(c, 'JACK', 0, 4, 190, 86, 'bold {s}px "Patrick Hand"', OUT); c.restore();
-    });
-    const mp = new THREE.Mesh(new THREE.PlaneGeometry(130, 130), noOutline(ttoon(mural, { transparent: true, alphaTest: 0.3 })));
-    mp.position.set(70, H - 210, 1); g.add(mp);
-    B(g, 0x6E9A8C, 60, 24, 40, -90, H + 18, -60);
     g.userData.width = W;
     return addOutlines(g);
 }
@@ -1102,11 +1209,10 @@ export function buildUncaGTower() {
 }
 
 export const BACKDROP_FRONT = [
-    { id: 'charlotte', build: buildCharlotte }, { id: 'sugarsash', build: buildSugarSash },
-    { id: 'corg', build: buildCorgBlock }, { id: 'lunabirb', build: buildLunaBirb },
+    { id: 'corg', build: buildCorgBlock },
 ];
 export const BACKDROP_MID = [
-    { id: 'gotmilk', build: buildGotMilk }, { id: 'jack', build: buildJack },
+    { id: 'gotmilk', build: buildGotMilk },
     { id: 'dogsignal', build: buildDogSignal }, { id: 'redstriped', build: buildRedStriped },
 ];
 export const BACKDROP_FAR = [{ id: 'uncag', build: buildUncaGTower }];
