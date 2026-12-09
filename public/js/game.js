@@ -741,17 +741,23 @@ addBtnListener('level-back-btn', () => { levelMenu.style.display = 'none'; start
 addBtnListener('login-btn', toggleLogin);
 addBtnListener('dev-start-btn', () => { if (!account.isDev && !params.has('dev')) return; startMenu.style.display = 'none'; devMenu.style.display = 'flex'; previousMenuState = 'MENU'; });
 addBtnListener('dev-back-btn', () => { devMenu.style.display = 'none'; if (previousMenuState === 'PAUSE') pauseMenu.style.display = 'flex'; else startMenu.style.display = 'flex'; });
-addBtnListener('test-cutscene-btn', () => {
+// dev page: play any story scene (or the credits), then come back here
+const backToDev = () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; };
+const DEV_CUTS = { pre2: preLevel2Cutscene, post2: postLevel2Cutscene, post3: postLevel3Cutscene, post4: postLevel4Cutscene,
+    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene };
+document.querySelectorAll('.dev-cut-btn').forEach(btn => addBtnListener(null, null, btn, () => {
     devMenu.style.display = 'none';
-    startCodecSequence([...postLevel5Cutscene, ...postLevel6Cutscene, ...postLevel7Cutscene], () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; });
-});
+    const which = btn.dataset.cut;
+    if (which === 'credits') startCredits(backToDev);
+    else startCodecSequence(DEV_CUTS[which], backToDev);
+}, btn));
 addBtnListener('viewer-btn', openViewer);
 addBtnListener('dev-hero-btn', () => {
     const order = [null, 'bella', 'hercules'];
     heroOverride = order[(order.indexOf(heroOverride) + 1) % order.length];
     $('dev-hero-btn').innerText = 'HERO: ' + (heroOverride || 'corgi').toUpperCase();
 });
-addBtnListener('viewer-back-btn', () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; });
+addBtnListener('viewer-back-btn', backToDev);
 document.querySelectorAll('.dev-enemy-btn').forEach(btn => {
     const fn = () => startGame('DEV', btn.getAttribute('data-enemy'));
     btn.addEventListener('click', fn);
@@ -1361,7 +1367,7 @@ function onLevelComplete() {
 }
 // ------------------------------------------------------------------ end credits
 let credits = null;
-function startCredits() {
+function startCredits(onDone) {
     clearEntities();
     stopAction();
     hideMenus();
@@ -1373,7 +1379,7 @@ function startCredits() {
     music.play('credits');
     resetCamera();
     credits = new Credits(actionApi);
-    credits.start(() => { credits = null; initMenu(); });
+    credits.start(() => { credits = null; (onDone || initMenu)(); });
 }
 function endCredits() { if (credits) credits.finish(); }
 addBtnListener('credits-btn', () => startCredits());
@@ -1385,7 +1391,7 @@ function afterResults() {
     const level = currentLevel;
     const go = () => startGame('NORMAL', null, [], level + 1);
     const scripts = { 1: [preLevel2Cutscene, go], 2: [postLevel2Cutscene, go], 3: [postLevel3Cutscene, startBellaTraining],
-        4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, startCredits] };
+        4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, () => startCredits()] };
     const [script, next] = scripts[level] || [[], initMenu];
     clearEntities();
     corg.hide();

@@ -608,3 +608,9 @@ canvas {
 #credits.ended #credits-menu-btn { display: block; animation: pop-in 0.4s ease; }
 #credits.ended #credits-skip-btn { display: none; }
 @keyframes pop-in { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* dev page: cutscene launcher */
+.dev-sub { font-family: 'Lilita One', sans-serif; font-size: 22px; color: #8D4645; letter-spacing: 2px; margin: 14px 0 6px; }
+.dev-grid-cuts { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.dev-grid-cuts .menu-btn { font-size: 20px; padding: 6px 8px; line-height: 1.1; }
+.dev-grid-cuts .menu-btn span { display: block; font-family: 'Fredoka', sans-serif; font-size: 14px; opacity: 0.8; }
