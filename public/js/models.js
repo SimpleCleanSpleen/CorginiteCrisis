@@ -415,6 +415,7 @@ export function buildHuman(o, opts) {
     Cy(torso, skin, 7, 8, 12, 2, 70, 0);
     const head = G(torso, 2, 88, 0);
     let jaw = null;
+    const pupils = [];
     if (lz) {
         S(head, skin, 17, 16, 16, 0, 2, 0);
         S(head, skin, 24, 11, 13, 16, 0, 0);
@@ -426,7 +427,7 @@ export function buildHuman(o, opts) {
         for (const s of [-1, 1]) {
             S(head, skin, 7, 6, 6, 8, 11, s * 10);
             S(head, eyeMat, 5, 5, 4, 10, 12, s * 12);
-            B(head, PAL.dark, 1.6, 7, 2, 13.5, 12, s * 14.5);
+            pupils.push(B(head, PAL.dark, 1.6, 7, 2, 13.5, 12, s * 14.5));
         }
         for (let i = 0; i < 5; i++) { const sp = Co(head, lz.spike, 4, 11, -4 - i * 6, 17 - i * 4, 0, 6); sp.rotation.z = 0.5 + i * 0.15; }
         // forked tongue that flicks out
@@ -496,7 +497,7 @@ export function buildHuman(o, opts) {
         tail.rotation.z = -0.6;
     }
 
-    root.userData.parts = { hips, torso, head, legs, arms, jaw, tail, propObj };
+    root.userData.parts = { hips, torso, head, legs, arms, jaw, tail, propObj, pupils };
     const st = { t: Math.random() * 10, phase: Math.random() * 6 };
     const pose = opts.pose || 'walk';
     root.userData.update = function (dt, state) {

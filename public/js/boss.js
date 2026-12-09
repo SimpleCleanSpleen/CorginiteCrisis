@@ -1,234 +1,338 @@
-// LEVEL 6 BOSS: the Postmaster General's mail mothership.
+// LEVEL 6 BOSS: the Postmaster General's flying saucer. Played as Barky Bella.
 //
-// A huge sorting-ship drone with the lizard boss in a glass dome on top.
-// How to hurt it (Super Corg):
-//   - SPLOOT onto the dome: land on top while holding DOWN        (1 damage)
-//   - knock a drone down so it falls into the ship                (1 damage)
-//   - ride a drone and STEER it into the ship (hold DOWN)         (2 damage)
-// Landing on top without DOWN just bounces you off. Touching its hull hurts.
-// Attacks, getting nastier as its health drops:
-//   phase 1: envelope volleys aimed at you + it launches drones (sploot ammo)
-//   phase 2: bigger volleys + STAMP SLAM: it dives into the street (blast!)
-//            and sits there stunned for a moment - a great time to sploot it
-//   phase 3: enraged - faster, and it drops lizards out of the hatch
+// The saucer hovers too high to reach from the street. Small drones keep
+// floating past: hop onto one, then jump off it and STOMP the saucer's roof
+// (1 damage). When it slams down into the street (phase 2+) it's stunned for a
+// moment, so you can jump straight onto it. Touching its sides hurts.
+// The pilot, a lizard in a Postmaster's uniform, turns his shoulders, head and
+// eyes to follow you. Attacks: packages (Bella's shouts knock them down):
+//   box     - plain cardboard box, thrown straight at you
+//   tube    - a long mailing tube, fast and spinning
+//   heavy   - a wooden crate lobbed in an arc that smashes on the street
+//   fragile - a FRAGILE box that shatters into shards when it lands
+// Phase 1: boxes and tubes. Phase 2: + crates, fragile boxes, stamp slam.
+// Phase 3: everything faster, and it drops lizards out of the hatch.
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, colliderect } from './config.js';
-import { toon, noOutline, disposeModel, G as Grp, S, B, Cy, Co, Tor, Decal, addOutlines, PAL } from './toon.js';
-import { buildMail } from './models.js';
+import { toon, noOutline, disposeModel, G as Grp, S, B, Cy, Tor, Decal, addOutlines, PAL } from './toon.js';
+import { buildHuman } from './models.js';
 import { lizardLogoTex } from './textures.js';
 import { sfx } from './sfx.js';
-import { spawnParticles, spawnParticlesWorld, makeShadow, placeShadow, groundBlast } from './fx.js';
-import { Obstacle, Lizard } from './entities.js';
+import { spawnParticles, makeShadow, placeShadow, groundBlast } from './fx.js';
+import { Obstacle, Lizard, popBubbleAt } from './entities.js';
 
 export const BOSS_NAME = 'THE POSTMASTER GENERAL';
-const MAX_HP = 12;
+const MAX_HP = 10;
+const STREET_Y = SCREEN_HEIGHT - 30;   // where things land
 
-export function buildMothership() {
+// ------------------------------------------------------------------ textures
+const texCache = {};
+function canvasTex(key, w, h, draw) {
+    if (texCache[key]) return texCache[key];
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    return (texCache[key] = t);
+}
+const labelTex = () => canvasTex('label', 128, 96, (g, w, h) => {
+    g.fillStyle = '#FFF8EA'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#8D4645'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+    g.fillStyle = '#3A2222';
+    for (let i = 0; i < 4; i++) g.fillRect(14, 16 + i * 16, i === 0 ? 70 : 96 - i * 12, 7);
+    for (let i = 0; i < 12; i++) g.fillRect(14 + i * 8, 80, i % 3 ? 3 : 5, 10); // barcode
+});
+const stampTex = (word, col) => canvasTex('stamp' + word, 256, 96, (g, w, h) => {
+    g.strokeStyle = col; g.lineWidth = 9; g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = col; g.font = 'bold 62px "Lilita One", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(word, w / 2, h / 2 + 4);
+});
+const glassTex = () => canvasTex('glass', 96, 96, (g) => {
+    g.strokeStyle = '#C9445A'; g.lineWidth = 8; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(28, 14); g.lineTo(68, 14); g.quadraticCurveTo(68, 52, 48, 54); g.quadraticCurveTo(28, 52, 28, 14); g.stroke();
+    g.beginPath(); g.moveTo(48, 54); g.lineTo(48, 80); g.moveTo(32, 82); g.lineTo(64, 82); g.stroke();
+});
+
+// ------------------------------------------------------------------ packages
+const PKG = {
+    box: { w: 58, h: 48, speed: 7.2 },
+    tube: { w: 86, h: 26, speed: 10.5 },
+    heavy: { w: 70, h: 62, speed: 0 },
+    fragile: { w: 54, h: 54, speed: 6.2 },
+    shard: { w: 22, h: 22, speed: 0 },
+};
+export function buildPackage(kind) {
     const root = new THREE.Group();
-    const flashMats = [];
-    const U = (c, o) => { const m = toon(c, Object.assign({ unique: true, emissive: 0xffffff, emissiveIntensity: 0 }, o || {})); flashMats.push(m); return m; };
-    const hullM = U(PAL.droneCream), redM = U(PAL.droneRed), tealM = U(PAL.postTeal), darkM = U(0x3A2A2A);
-    S(root, hullM, 250, 78, 118, 0, 0, 0);
-    S(root, redM, 253, 16, 121, 0, -8, 0);
-    S(root, tealM, 205, 48, 98, 0, -40, 0);
-    // the mail hatch underneath
-    B(root, darkM, 130, 14, 62, 0, -84, 0);
-    B(root, redM, 146, 6, 70, 0, -77, 0);
-    // logos on both sides
-    for (const z of [1, -1]) {
-        const d = Decal(root, lizardLogoTex(), 120, 86, -95, 4, z * 112);
-        if (z < 0) d.rotation.y = Math.PI;
-        const d2 = Decal(root, lizardLogoTex(), 120, 86, 95, 4, z * 112);
-        if (z < 0) d2.rotation.y = Math.PI;
+    const g = Grp(root);
+    const tape = 0xE8D8A8;
+    if (kind === 'box') {
+        B(g, 0xC9A06A, 58, 46, 46, 0, 0, 0);
+        B(g, tape, 59, 46.5, 10, 0, 0, 0);
+        B(g, tape, 10, 46.5, 47, 0, 0, 0);
+        Decal(g, labelTex(), 22, 17, 15, -8, 23.6);
+    } else if (kind === 'tube') {
+        const c = Cy(g, 0xE0C090, 12, 12, 84, 0, 0, 0, 16); c.rotation.z = Math.PI / 2;
+        for (const x of [-42, 42]) { const e = Cy(g, PAL.droneRed, 13.5, 13.5, 8, x, 0, 0, 16); e.rotation.z = Math.PI / 2; }
+        const b = Cy(g, 0xFFF8EA, 12.4, 12.4, 22, 0, 0, 0, 16); b.rotation.z = Math.PI / 2;
+    } else if (kind === 'heavy') {
+        B(g, 0xA8744A, 68, 60, 56, 0, 0, 0);
+        for (const y of [-26, 26]) B(g, 0x7E5233, 70, 8, 58, 0, y, 0);
+        for (const x of [-30, 30]) B(g, 0x7E5233, 8, 60, 58, x, 0, 0);
+        const d = B(g, 0x7E5233, 80, 7, 57, 0, 0, 0); d.rotation.z = 0.72;
+        Decal(g, stampTex('HEAVY', '#5E2C2C'), 52, 20, 0, 12, 28.6);
+    } else if (kind === 'fragile') {
+        B(g, 0xD9B27C, 52, 52, 52, 0, 0, 0);
+        B(g, 0xC9445A, 53, 52.5, 9, 0, 0, 0);
+        Decal(g, stampTex('FRAGILE', '#C9445A'), 46, 17, 0, 14, 26.6);
+        Decal(g, glassTex(), 22, 22, 0, -11, 26.6);
+    } else { // shard of a broken fragile box
+        B(g, 0xD9B27C, 22, 18, 6, 0, 0, 0);
     }
-    // rotor arms
-    const rotors = [];
-    for (const [x, z] of [[-215, 80], [215, 80], [-215, -80], [215, -80]]) {
-        const arm = B(root, darkM, 70, 10, 12, x * 0.86, 40, z * 0.9);
-        arm.rotation.y = Math.atan2(z, x) * 0.2;
-        Cy(root, darkM, 7, 7, 26, x, 52, z);
-        const rg = Grp(root, x, 66, z);
-        const disc = Cy(rg, noOutline(new THREE.MeshBasicMaterial({ color: 0xF7E3A9, transparent: true, opacity: 0.35, depthWrite: false })), 62, 62, 2, 0, 0, 0, 24);
-        disc.userData.noHull = true;
-        for (let i = 0; i < 2; i++) { const bl = B(rg, darkM, 120, 3, 12, 0, 1, 0); bl.rotation.y = i * Math.PI / 2; }
-        rotors.push(rg);
-    }
-    // the Postmaster General himself, in a glass dome
-    const boss = Grp(root, 0, 76, 0);
-    const SK = 0x6E9F5A;
-    S(boss, SK, 44, 38, 38, 0, 14, 0);
-    S(boss, 0x9ACB6A, 30, 18, 32, 22, 2, 0);       // snout
-    for (const s of [-1, 1]) {
-        S(boss, 0xF4D86A, 9, 10, 6, 18, 28, s * 22);
-        S(boss, 0x1A1A1A, 2.2, 8, 2, 22, 28, s * 25.5);   // slit pupils
-        const brow = B(boss, 0x4E7F44, 18, 5, 8, 14, 40, s * 22); brow.rotation.z = -0.4;
-    }
-    B(boss, 0x3A2222, 24, 2.5, 26, 36, -6, 0);         // mean grin
-    // postmaster cap with a gold badge
-    Cy(boss, 0x2E3E5C, 36, 38, 20, -4, 54, 0, 20);
-    const brim = Cy(boss, 0x1F2B42, 40, 40, 4, 12, 44, 0, 20); brim.scale.set(1.15, 1, 1);
-    S(boss, 0xEBD188, 7, 7, 3, 26, 56, 0).rotation.y = Math.PI / 2;
-    S(boss, 0x2E3E5C, 52, 30, 46, 0, -26, 0);          // shoulders in a uniform
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-        noOutline(new THREE.MeshToonMaterial({ color: 0xBFE8F0, transparent: true, opacity: 0.32, depthWrite: false })));
-    dome.scale.set(96, 104, 90);
-    dome.position.y = 58;
-    root.add(dome);
-    const ring = Tor(root, darkM, 92, 6, 0, 60, 0); ring.rotation.x = Math.PI / 2; ring.scale.set(1, 0.94, 1);
-    // weak-point glow ring around the dome
-    const glow = new THREE.Mesh(new THREE.TorusGeometry(100, 5, 8, 48), noOutline(new THREE.MeshBasicMaterial({ color: 0xF4FFB0, transparent: true, opacity: 0.0, depthWrite: false })));
-    glow.rotation.x = Math.PI / 2; glow.position.y = 62;
-    root.add(glow);
     addOutlines(root);
-    root.userData = { rotors, boss, flashMats, glow };
+    root.userData.spinner = g;
     return root;
 }
+
+// ------------------------------------------------------------------ the saucer
+// Model units: the disc is ~480 wide; origin at the disc's middle.
+// opts.wreck: no glass dome and no pilot (for the cutscene after the fight).
+export function buildMothership(opts) {
+    opts = opts || {};
+    const root = new THREE.Group();
+    const flashMats = [];
+    const U = (c) => { const m = toon(c, { unique: true, emissive: 0xffffff, emissiveIntensity: 0 }); flashMats.push(m); return m; };
+    const hullM = U(PAL.droneCream), redM = U(PAL.droneRed), tealM = U(PAL.postTeal), darkM = U(0x3A2A2A), deckM = U(0xE9D49A);
+    // main disc, red rim band, upper deck, teal belly, emitter underneath
+    S(root, hullM, 240, 44, 240, 0, 0, 0);
+    const rim = Tor(root, redM, 230, 11, 0, 0, 0); rim.rotation.x = Math.PI / 2;
+    S(root, deckM, 150, 34, 150, 0, 22, 0);
+    S(root, tealM, 168, 46, 168, 0, -24, 0);
+    Cy(root, darkM, 56, 40, 16, 0, -66, 0, 24);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(36, 36, 6, 24),
+        noOutline(new THREE.MeshBasicMaterial({ color: 0xF4FFB0, transparent: true, opacity: 0.85 })));
+    beam.position.y = -75; beam.userData.noHull = true; root.add(beam);
+    // the one Postal Lizard logo, on the front of the belly
+    // (a patch of the belly's own ellipsoid, so the logo hugs the curve)
+    const logoGeo = new THREE.SphereGeometry(1, 16, 10, Math.PI / 2 - 0.32, 0.64, 1.22, 0.92);
+    const logo = new THREE.Mesh(logoGeo, noOutline(new THREE.MeshToonMaterial({ map: lizardLogoTex(), transparent: true, alphaTest: 0.05, polygonOffset: true, polygonOffsetFactor: -2 })));
+    logo.scale.set(169.5, 47, 169.5); logo.position.y = -24; logo.userData.noHull = true;
+    root.add(logo);
+    // running lights around the rim
+    const lights = [];
+    for (let i = 0; i < 14; i++) {
+        const a = i / 14 * Math.PI * 2;
+        const l = new THREE.Mesh(new THREE.SphereGeometry(7, 10, 8), noOutline(new THREE.MeshBasicMaterial({ color: 0xFFE9A0 })));
+        l.position.set(Math.cos(a) * 236, 2, Math.sin(a) * 236);
+        l.userData.noHull = true;
+        root.add(l); lights.push(l);
+    }
+    // cockpit
+    const ring = Tor(root, darkM, 96, 7, 0, 42, 0); ring.rotation.x = Math.PI / 2;
+    let pilot = null, dome = null;
+    if (!opts.wreck) {
+        pilot = buildHuman({
+            skin: 0x6E9F5A, shirt: 0x2E3E5C, sleeve: 'long', tie: 0xEBD188, collar: 0xFFFFFF,
+            pants: 0x2E3E5C, shoes: PAL.dark, hat: 'peaked', hatColor: 0x2E3E5C, hair: 0x3A2222, hairStyle: 'short',
+        }, { pose: 'sit', lizard: { skin: 0x6E9F5A, belly: 0xD9E3A0, eye: 0xF5D547, spike: 0x4E7A45 }, keepHat: true });
+        pilot.position.y = 40 - 84;          // hips level with the deck; legs hidden in the hull
+        pilot.rotation.y = -Math.PI / 2;     // faces the camera
+        root.add(pilot);
+        dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+            noOutline(new THREE.MeshToonMaterial({ color: 0xBFE8F0, transparent: true, opacity: 0.28, depthWrite: false })));
+        dome.scale.set(94, 120, 94); dome.position.y = 40; dome.renderOrder = 2; dome.userData.noHull = true;
+        root.add(dome);
+    }
+    addOutlines(root);
+    Object.assign(root.userData, { flashMats, lights, pilot, dome, beam });
+    return root;
+}
+
+// gameplay box: 460 x 220 px. The model's origin sits ORIGIN px below the box top.
+const W = 460, H = 220, ORIGIN = 142, MODEL_SCALE = W / 480;
 
 export class Boss {
     // hooks: { hurt(knock), onDefeated(), spawnBone(), hitStop(ms), banner(text) }
     constructor(hooks) {
         this.hooks = hooks;
-        this.w = 500; this.h = 250;
-        this.x = G.SCREEN_WIDTH / 2 - this.w / 2;
-        this.y = -this.h - 60;       // starts above the screen and descends
-        this.hp = MAX_HP;
-        this.maxHp = MAX_HP;
-        this.t = 0;
-        this.state = 'intro';
-        this.stateT = 0;
-        this.invuln = 0;
-        this.flash = 0;
-        this.volleyT = 2600; this.droneT = 1800; this.slamT = 8000; this.lizardT = 5000; this.boneT = 11000;
+        this.w = W; this.h = H;
+        this.x = G.SCREEN_WIDTH / 2 - W / 2;
+        this.y = -H - 60;              // starts above the screen and flies down
+        this.hp = MAX_HP; this.maxHp = MAX_HP;
+        this.t = 0; this.state = 'intro'; this.stateT = 0;
+        this.invuln = 0; this.flash = 0; this.hissT = 0;
+        this.shotT = 2600; this.droneT = 300; this.slamT = 7000; this.lizardT = 5000; this.boneT = 14000; this.hintT = 18000;
         this.shots = [];
-        this.bounceHints = 0;
         this.phase = 1;
+        this.look = { turn: 0, pitch: 0 };
         this.model = buildMothership();
-        this.model.scale.setScalar(this.w / 520);
+        this.model.scale.setScalar(MODEL_SCALE);
         G.actors.add(this.model);
         this.shadow = makeShadow();
-        this.roared = false;
-        this.dead = false;
+        this.roared = false; this.dead = false;
+        this.shotCount = 0;
+        this.pendingHeavy = 0;
     }
-    cx() { return this.x + this.w / 2; }
-    hullRect() { return { x: this.x + this.w * 0.08, y: this.y + this.h * 0.36, w: this.w * 0.84, h: this.h * 0.5 }; }
-    topY() { return this.y + this.h * 0.18; }   // standing height on the dome/roof
-    domeRect() { return { x: this.x + this.w * 0.3, y: this.y, w: this.w * 0.4, h: this.h * 0.42 }; }
+    cx() { return this.x + W / 2; }
+    homeY() { return 118 + Math.sin(this.t * 1.3) * 16; }
+    // the roof you can land on at a given x (dome in the middle, deck around it)
+    roofY(px) {
+        const d = Math.abs(px - this.cx());
+        if (d < 88) return this.y + 22 + (d / 88) * (d / 88) * 70;
+        if (d < W * 0.46) return this.y + 96;
+        return null;
+    }
+    bodyRects() {
+        return [
+            { x: this.x + W * 0.03, y: this.y + 104, w: W * 0.94, h: 50 },     // disc
+            { x: this.cx() - 80, y: this.y + 150, w: 160, h: 62 },           // belly
+            { x: this.cx() - 70, y: this.y + 30, w: 140, h: 70 },            // dome
+        ];
+    }
     updatePhase() {
-        const p = this.hp > 8 ? 1 : this.hp > 4 ? 2 : 3;
+        const p = this.hp > 6 ? 1 : this.hp > 3 ? 2 : 3;
         if (p !== this.phase) {
             this.phase = p;
-            sfx.bossRoar();
-            G.shake(14);
+            sfx.bossRoar(); G.shake(14); this.hissT = 1.2;
             this.hooks.spawnBone();
             this.hooks.banner(p === 2 ? 'IT\'S GETTING ANGRY!' : 'FINAL PHASE!');
+            if (p === 2) this.slamT = 2500;
         }
     }
-    damage(n, cx, cy) {
+    damage(n, px, py) {
         if (this.invuln > 0 || this.state === 'dying' || this.state === 'intro') return false;
         this.hp = Math.max(0, this.hp - n);
-        this.invuln = 900;
-        this.flash = 0.35;
-        sfx.bossHit();
-        G.shake(12);
-        this.hooks.hitStop(110);
-        spawnParticles(cx != null ? cx : this.cx(), cy != null ? cy : this.y + this.h * 0.4, ['#F7E3A9', '#C9645A', '#6E9F5A', '#FFFFFF'], 34);
+        this.invuln = 700; this.flash = 0.35; this.hissT = 0.7;
+        this.hintT = 30000;
+        sfx.bossHit(); G.shake(12); this.hooks.hitStop(110);
+        spawnParticles(px != null ? px : this.cx(), py != null ? py : this.y + 90, ['#F7E3A9', '#C9645A', '#6E9F5A', '#FFFFFF'], 34);
         if (this.hp <= 0) { this.state = 'dying'; this.stateT = 0; sfx.bossRoar(); return true; }
         this.updatePhase();
+        // a stomp while it's down in the street sends it back up
+        if (this.state === 'stunned') { this.state = 'rise'; this.stateT = 0; }
         return true;
     }
-    // envelopes fired in a fan toward the hero
-    volley() {
-        const n = this.phase === 1 ? 3 : this.phase === 2 ? 5 : 7;
+
+    // ---------------------------------------------------------- attacks
+    throwPackage(kind, ang, speed) {
+        const P = PKG[kind];
+        const m = buildPackage(kind);
+        G.actors.add(m);
+        const sx = this.cx(), sy = this.y + 190;
+        const s = { kind, m, x: sx - P.w / 2, y: sy - P.h / 2, w: P.w, h: P.h, vx: 0, vy: 0, grav: 0, spin: 0, spinV: (Math.random() - 0.5) * 0.25 };
         const c = G.corg;
-        const sx = this.cx(), sy = this.y + this.h * 0.82;
-        const ang = Math.atan2((c.y + c.h / 2) - sy, (c.x + c.w / 2) - sx);
-        const spread = this.phase === 1 ? 0.22 : 0.18;
-        const speed = this.phase === 3 ? 8 : 6.8;
-        for (let i = 0; i < n; i++) {
-            const a = ang + (i - (n - 1) / 2) * spread;
-            const m = buildMail();
-            m.scale.setScalar(0.7);
-            G.actors.add(m);
-            this.shots.push({ m, x: sx - 25, y: sy - 18, w: 50, h: 36, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, spin: 0 });
+        if (kind === 'heavy') {
+            // lob it so it comes down where the hero is standing
+            const T = 70 + Math.random() * 20;
+            s.grav = 0.32;
+            s.vx = ((c.x + c.w / 2) - sx) / T;
+            s.vy = ((STREET_Y - P.h) - (sy - P.h / 2) - 0.5 * s.grav * T * T) / T;
+            s.spinV = 0.06 * Math.sign(s.vx || 1);
+        } else {
+            const sp = speed || P.speed * (this.phase === 3 ? 1.15 : 1);
+            s.vx = Math.cos(ang) * sp; s.vy = Math.sin(ang) * sp;
+            if (kind === 'tube') s.spinV = 0.35;
+            if (kind === 'fragile') s.grav = 0.08;
         }
+        this.shots.push(s);
+    }
+    aimAngle() {
+        const c = G.corg;
+        return Math.atan2((c.y + c.h / 2) - (this.y + 190), (c.x + c.w / 2) - this.cx());
+    }
+    attack() {
+        const ang = this.aimAngle();
+        const n = this.shotCount++;
+        const menu = this.phase === 1 ? ['box', 'box', 'tube'] : this.phase === 2 ? ['box', 'heavy', 'fragile', 'tube'] : ['box', 'heavy', 'fragile', 'tube', 'heavy'];
+        const kind = menu[n % menu.length];
+        if (kind === 'box') {
+            const k = this.phase === 1 ? 2 : 3;
+            for (let i = 0; i < k; i++) this.throwPackage('box', ang + (i - (k - 1) / 2) * 0.24);
+        } else if (kind === 'heavy') {
+            this.throwPackage('heavy');
+            if (this.phase === 3) this.pendingHeavy = 450;   // a second crate right after
+        } else this.throwPackage(kind, ang);
         sfx.bossShot();
     }
+    // small drones drift past: they're the stepping stones up to the saucer
     launchDrone() {
         const live = G.obstacles.filter(o => o.type === 'drone' && !o.markedForDeletion && !o.isFalling).length;
-        if (live >= 3) return;
-        const lane = 1 + Math.floor(Math.random() * 2);
-        const d = new Obstacle('drone', lane, false, false, ['drone1a', 'drone1b', 'drone1c', 'drone1d', 'drone1e', 'drone3'][Math.floor(Math.random() * 6)]);
-        d.x = this.cx() - d.w / 2;
-        d.y = Math.max(this.y + this.h * 0.7, d.y);
-        d.movingRight = Math.random() < 0.5;
-        d.speedMult = 0.75;
+        if (live >= 4) return;
+        const lane = Math.random() < 0.65 ? 2 : 1;
+        const d = new Obstacle('drone', lane, false, false, 'drone1' + 'abcde'[Math.floor(Math.random() * 5)]);
+        d.speedMult = 0.55;
+        if (Math.random() < 0.35) { d.movingRight = true; d.x = -d.w; }
         G.obstacles.push(d);
     }
     dropLizards() {
         const live = G.obstacles.filter(o => o.isLizard && !o.markedForDeletion).length;
         for (let i = 0; i < Math.min(2, 3 - live); i++) {
             const lz = new Lizard(false, this.cx() - 60 + i * 80);
-            lz.y = this.y + this.h * 0.7; lz.state = 'air'; lz.vx = (i ? 2 : -2); lz.vy = -2; lz.entered = true;
+            lz.y = this.y + 200; lz.state = 'air'; lz.vx = (i ? 2 : -2); lz.vy = -2; lz.entered = true;
             G.obstacles.push(lz);
         }
-        sfx.hiss();
+        sfx.hiss(); this.hissT = 0.8;
     }
+
+    // ---------------------------------------------------------- update
     update(frameTime) {
         const dt = G.dt, ds = frameTime / 1000;
         this.t += ds; this.stateT += frameTime;
         if (this.invuln > 0) this.invuln -= frameTime;
         if (this.flash > 0) this.flash -= ds;
-        const SW = G.SCREEN_WIDTH;
-        const homeY = 70 + Math.sin(this.t * 1.3) * 22;
-        const speedK = this.phase === 3 ? 1.5 : this.phase === 2 ? 1.2 : 1;
+        if (this.hissT > 0) this.hissT -= ds;
+        const SW = G.SCREEN_WIDTH, homeY = this.homeY();
+        const speedK = this.phase === 3 ? 1.45 : this.phase === 2 ? 1.2 : 1;
+        const fighting = G.gameState === 'PLAY' && this.state !== 'dying' && !this.dead;
+        if (this.pendingHeavy > 0) { this.pendingHeavy -= frameTime; if (this.pendingHeavy <= 0 && fighting) this.throwPackage('heavy'); }
         if (this.state === 'intro') {
             this.y += (homeY - this.y) * Math.min(1, ds * 1.6);
-            if (!this.roared && this.y > -40) { this.roared = true; sfx.bossRoar(); G.shake(10); }
-            if (G.gameState === 'PLAY' && this.stateT > 1500) { this.state = 'patrol'; this.stateT = 0; }
+            if (!this.roared && this.y > -40) { this.roared = true; sfx.bossRoar(); G.shake(10); this.hissT = 1; }
+            if (G.gameState === 'PLAY' && this.stateT > 1200) {
+                this.state = 'patrol'; this.stateT = 0;
+                this.hooks.banner('HOP ON A DRONE, THEN JUMP ON THE SAUCER!');
+            }
         } else if (this.state === 'patrol') {
-            this.patrolT = (this.patrolT || 0) + ds * 0.42 * speedK;
-            const tx = SW / 2 + Math.sin(this.patrolT) * (SW / 2 - this.w / 2 - 40) - this.w / 2;
+            this.patrolT = (this.patrolT || 0) + ds * 0.38 * speedK;
+            const tx = SW / 2 + Math.sin(this.patrolT) * (SW / 2 - W / 2 - 30) - W / 2;
             this.x += (tx - this.x) * Math.min(1, ds * 2.5);
             this.y += (homeY - this.y) * Math.min(1, ds * 3);
-            this.volleyT -= frameTime * speedK;
-            this.droneT -= frameTime;
-            if (this.volleyT <= 0) { this.volleyT = this.phase === 1 ? 2700 : this.phase === 2 ? 2200 : 1700; this.volley(); }
-            if (this.droneT <= 0) { this.droneT = this.phase === 1 ? 3000 : 3600; this.launchDrone(); }
+            this.shotT -= frameTime * speedK;
+            if (this.shotT <= 0) { this.shotT = this.phase === 1 ? 2500 : this.phase === 2 ? 2200 : 1800; this.attack(); }
             if (this.phase >= 2) {
                 this.slamT -= frameTime;
-                if (this.slamT <= 0) { this.slamT = this.phase === 2 ? 9000 : 6500; this.state = 'windup'; this.stateT = 0; sfx.bossWarn(); this.slamX = G.corg.x + G.corg.w / 2; }
+                if (this.slamT <= 0) { this.slamT = this.phase === 2 ? 9500 : 7000; this.state = 'windup'; this.stateT = 0; sfx.bossWarn(); this.slamX = G.corg.x + G.corg.w / 2; }
             }
             if (this.phase === 3) {
                 this.lizardT -= frameTime;
-                if (this.lizardT <= 0) { this.lizardT = 7000; this.dropLizards(); }
+                if (this.lizardT <= 0) { this.lizardT = 8000; this.dropLizards(); }
             }
         } else if (this.state === 'windup') {
-            // line up over where the hero was, shake, then drop like a stamp
-            this.x += ((this.slamX - this.w / 2) - this.x) * Math.min(1, ds * 4);
-            this.x = Math.max(20, Math.min(SW - this.w - 20, this.x));
-            this.y += ((homeY - 30) - this.y) * Math.min(1, ds * 4);
+            // line up over the hero, rattle, then drop like a rubber stamp
+            this.x += ((this.slamX - W / 2) - this.x) * Math.min(1, ds * 4);
+            this.x = Math.max(20, Math.min(SW - W - 20, this.x));
+            this.y += ((homeY - 40) - this.y) * Math.min(1, ds * 4);
             if (this.stateT % 300 < frameTime) sfx.bossWarn();
-            if (this.stateT > 1000) { this.state = 'slam'; this.stateT = 0; }
+            if (this.stateT > 1100) { this.state = 'slam'; this.stateT = 0; }
         } else if (this.state === 'slam') {
-            this.y += 24 * dt;
-            const floor = SCREEN_HEIGHT - this.h * 0.86;
+            this.y += 22 * dt;
+            const floor = STREET_Y - 212;
+            const c = G.corg;
+            if (fighting && G.invulnTimer <= 0 && this.bodyRects().some(r => colliderect(c.getRect(), r))) this.hooks.hurt(-10);
             if (this.y >= floor) {
                 this.y = floor;
                 this.state = 'stunned'; this.stateT = 0;
                 groundBlast(this.cx(), G.obstacles);
-                // the shockwave rolls along the street: being on the ground nearby hurts
-                const c = G.corg;
-                if (c.isGrounded() && Math.abs((c.x + c.w / 2) - this.cx()) < this.w * 0.9 && G.invulnTimer <= 0 && !c.isDashing) this.hooks.hurt(-12);
+                this.hissT = 0.6;
+                // the shockwave rolls along the street: be in the air when it lands
+                if (fighting && c.isGrounded() && Math.abs((c.x + c.w / 2) - this.cx()) < W * 0.9 && G.invulnTimer <= 0) this.hooks.hurt(-12);
             }
         } else if (this.state === 'stunned') {
-            if (this.stateT > 1500) { this.state = 'rise'; this.stateT = 0; }
+            if (this.stateT > 2600) { this.state = 'rise'; this.stateT = 0; }
         } else if (this.state === 'rise') {
             this.y += (homeY - this.y) * Math.min(1, ds * 2.2);
             if (Math.abs(this.y - homeY) < 6) { this.state = 'patrol'; this.stateT = 0; }
         } else if (this.state === 'dying') {
             if (this.dead) {
-                // give the explosion a moment, then finish the level
                 this.deadT = (this.deadT || 0) + frameTime;
                 if (this.deadT > 1100 && !this.reported) { this.reported = true; this.hooks.onDefeated(); }
                 this.updateShots(dt);
@@ -236,96 +340,144 @@ export class Boss {
             }
             this.y += Math.min(9, this.stateT / 200) * dt;
             if (this.stateT % 150 < frameTime) {
-                spawnParticles(this.x + Math.random() * this.w, this.y + Math.random() * this.h * 0.7, ['#F7E3A9', '#E99467', '#C9645A', '#3A2A2A'], 26);
+                spawnParticles(this.x + Math.random() * W, this.y + 40 + Math.random() * 150, ['#F7E3A9', '#E99467', '#C9645A', '#3A2A2A'], 26);
                 sfx.boom(); G.shake(8);
             }
-            if (this.y > SCREEN_HEIGHT - this.h * 0.7 || this.stateT > 2600) {
-                if (!this.dead) { this.dead = true; groundBlast(this.cx(), G.obstacles); this.model.visible = false; this.shadow.visible = false; sfx.boom(); G.shake(18); }
+            if (this.y > STREET_Y - 190 || this.stateT > 2600) {
+                this.dead = true; groundBlast(this.cx(), G.obstacles);
+                this.model.visible = false; this.shadow.visible = false; sfx.boom(); G.shake(18);
             }
         }
-        if (this.state !== 'dying' && !this.dead && G.gameState === 'PLAY') {
+        if (fighting && this.state !== 'intro') {
+            this.droneT -= frameTime;
+            if (this.droneT <= 0) { this.droneT = this.phase === 1 ? 1700 : 2000; this.launchDrone(); }
             this.collideHero();
-            this.collideDrones();
             this.boneT -= frameTime;
-            if (this.boneT <= 0) { this.boneT = 13000; this.hooks.spawnBone(); }
+            if (this.boneT <= 0) { this.boneT = 15000; this.hooks.spawnBone(); }
+            this.hintT -= frameTime;
+            if (this.hintT <= 0) { this.hintT = 25000; this.hooks.banner('JUMP OFF A DRONE ONTO ITS ROOF!'); }
         }
         this.updateShots(dt);
     }
     collideHero() {
-        const c = G.corg, keys = G.keys;
+        const c = G.corg;
         const cr = c.getRect();
         const cx = c.x + c.w / 2;
-        const top = this.topY();
-        const overTop = cx > this.x + this.w * 0.12 && cx < this.x + this.w * 0.88;
         const feet = c.y + c.h;
-        // landing on the roof / dome
-        if (overTop && c.velocity > 0 && !c.isDashing && feet >= top && feet <= top + 34 + c.velocity * G.dt) {
-            const onDome = colliderect(cr, this.domeRect()) || Math.abs(cx - this.cx()) < this.w * 0.22;
-            c.y = top - c.h;
-            if (keys.down && onDome) {
-                if (this.damage(1, cx, top)) {
-                    sfx.sploot();
-                    c.velocity = -13;
-                    G.invulnTimer = Math.max(G.invulnTimer, 500);
-                } else c.velocity = -9;
-            } else {
-                c.velocity = -9;
-                sfx.jump();
-                if (this.bounceHints < 3) { this.bounceHints++; this.hooks.banner('HOLD DOWN TO SPLOOT THE DOME!'); }
-            }
+        const roof = this.roofY(cx);
+        // landing on the roof (falling, and the feet just crossed it): STOMP
+        if (roof != null && c.velocity > 0 && feet >= roof && feet - c.velocity * G.dt - 4 <= roof) {
+            c.y = roof - c.h;
+            c.ridingDrone = null;
+            if (this.damage(1, cx, roof)) {
+                sfx.sploot();
+                c.velocity = -15;
+                G.invulnTimer = Math.max(G.invulnTimer, 600);
+            } else { c.velocity = -11; sfx.jump(); }
+            c.airJumps = 1;   // and she can double jump again
             return;
         }
-        const hull = this.hullRect();
-        if (colliderect(cr, hull) && G.invulnTimer <= 0 && !c.isDashing) this.hooks.hurt(cr.y + cr.h / 2 < hull.y + hull.h / 2 ? -9 : 7);
-    }
-    collideDrones() {
-        const hull = this.hullRect();
-        for (const o of G.obstacles) {
-            if (o.type !== 'drone' || o.markedForDeletion) continue;
-            if (!(o.isFalling || o.isGuidedDescending)) continue;
-            if (!colliderect(o.getRect(), hull)) continue;
-            const guided = o.isGuidedDescending || o.fallReason === 'guided';
-            if (this.damage(guided ? 2 : 1, o.x + o.w / 2, o.y + o.h / 2)) {
-                o.markedForDeletion = true;
-                if (G.corg.ridingDrone === o) { G.corg.ridingDrone = null; G.corg.velocity = -10; }
-                sfx.boom();
-                spawnParticles(o.x + o.w / 2, o.y + o.h / 2, ['#8D4645', '#DA6A5C', '#E99467', '#EBD188'], 40);
-            }
+        // its sides hurt (not while it's lying stunned in the street)
+        if (this.state === 'stunned' || G.invulnTimer > 0 || c.isDashing) return;
+        for (const r of this.bodyRects()) {
+            if (colliderect(cr, r)) { this.hooks.hurt(cr.y + cr.h / 2 < r.y + r.h / 2 ? -9 : 7); return; }
         }
     }
     updateShots(dt) {
         const c = G.corg;
+        const spawned = [];
         for (const s of this.shots) {
+            s.vy += s.grav * dt;
             s.x += s.vx * dt; s.y += s.vy * dt;
-            s.spin += 0.2 * dt;
-            s.m.position.set(wx(s.x + s.w / 2), wy(s.y + s.h / 2), 30);
-            s.m.rotation.z = s.spin;
-            if (G.gameState === 'PLAY' && c && !s.dead && colliderect(c.getRect(), s)) {
-                s.dead = true;
-                spawnParticles(s.x + s.w / 2, s.y + s.h / 2, ['#F6E3AA', '#C9645A'], 12);
-                if (!c.isDashing && G.invulnTimer <= 0) this.hooks.hurt(-6);
-                else sfx.pop();
+            s.spin += s.spinV * dt;
+            const playing = G.gameState === 'PLAY' && c && !s.dead;
+            // Bella's shouts knock packages out of the air
+            if (playing && s.kind !== 'shard' && popBubbleAt(s)) {
+                s.dead = true; sfx.pop();
+                spawnParticles(s.x + s.w / 2, s.y + s.h / 2, ['#C9A06A', '#E8D8A8', '#E86A9A'], 16);
+                continue;
             }
-            if (s.x < -100 || s.x > G.SCREEN_WIDTH + 100 || s.y > SCREEN_HEIGHT || s.y < -150) s.dead = true;
+            if (playing && colliderect(c.getRect(), s)) {
+                s.dead = true;
+                spawnParticles(s.x + s.w / 2, s.y + s.h / 2, ['#C9A06A', '#E8D8A8', '#8D4645'], 14);
+                if (!c.isDashing && G.invulnTimer <= 0) this.hooks.hurt(-6); else sfx.pop();
+                continue;
+            }
+            // hitting the street
+            if (s.y + s.h >= STREET_Y) {
+                s.dead = true;
+                if (s.kind === 'heavy') {
+                    spawnParticles(s.x + s.w / 2, STREET_Y - 10, ['#A8744A', '#7E5233', '#E8D3A8'], 30);
+                    sfx.thwack(); G.shake(6);
+                } else if (s.kind === 'fragile') {
+                    sfx.crash();
+                    for (const a of [-2.4, -1.9, -1.25, -0.7]) spawned.push({ a, x: s.x + s.w / 2, y: STREET_Y - 30 });
+                } else spawnParticles(s.x + s.w / 2, STREET_Y - 10, ['#C9A06A', '#E8D8A8'], 10);
+            }
+            if (s.x < -150 || s.x > G.SCREEN_WIDTH + 150 || s.y < -200) s.dead = true;
         }
-        this.shots = this.shots.filter(s => { if (s.dead) { G.actors.remove(s.m); disposeModel(s.m); return false; } return true; });
+        for (const p of spawned) {
+            const m = buildPackage('shard');
+            G.actors.add(m);
+            this.shots.push({ kind: 'shard', m, x: p.x - 11, y: p.y, w: 22, h: 22, vx: Math.cos(p.a) * 7, vy: Math.sin(p.a) * 9, grav: 0.4, spin: 0, spinV: 0.4 });
+        }
+        this.shots = this.shots.filter(s => {
+            if (s.dead) { G.actors.remove(s.m); disposeModel(s.m); return false; }
+            s.m.position.set(wx(s.x + s.w / 2), wy(s.y + s.h / 2), 30);
+            const sp = s.m.userData.spinner;
+            sp.rotation.z = s.spin;
+            if (s.kind === 'box' || s.kind === 'fragile') sp.rotation.x = s.spin * 0.6;
+            return true;
+        });
     }
+
+    // ---------------------------------------------------------- draw
     draw(dtSec) {
         const m = this.model, u = m.userData;
-        const shake = (this.state === 'windup' || this.state === 'dying') ? (Math.random() - 0.5) * 10 : 0;
-        m.position.set(wx(this.cx()) + shake, wy(this.y + this.h * 0.5), -20);
-        const tilt = this.state === 'dying' ? Math.min(0.5, this.stateT / 3000) : this.state === 'slam' ? 0 : Math.sin(this.t * 1.1) * 0.04;
-        m.rotation.set(0, -0.15, tilt);
-        for (const r of u.rotors) r.rotation.y += dtSec * (this.state === 'stunned' ? 4 : 26);
-        u.boss.rotation.y = Math.sin(this.t * 0.9) * 0.4 + 0.3;
-        u.boss.position.y = 76 + Math.sin(this.t * 4) * 3;
+        const rattle = (this.state === 'windup' || this.state === 'dying') ? (Math.random() - 0.5) * 10 : 0;
+        m.position.set(wx(this.cx()) + rattle, wy(this.y + ORIGIN), -20);
+        const tilt = this.state === 'dying' ? Math.min(0.5, this.stateT / 3000)
+            : this.state === 'stunned' ? 0.08 + Math.sin(this.t * 3) * 0.02
+            : Math.sin(this.t * 1.1) * 0.05 + (this.state === 'patrol' ? Math.cos(this.patrolT || 0) * -0.06 : 0);
+        m.rotation.set(0.12, -0.12, tilt);
+        // running lights chase around the rim; red when it's angry, flashing when stunned
+        const n = u.lights.length;
+        for (let i = 0; i < n; i++) {
+            const on = ((Math.floor(this.t * 10) + i) % 4) === 0;
+            const col = this.state === 'stunned' ? (Math.sin(this.t * 12) > 0 ? 0xFFFFFF : 0x777777)
+                : this.phase === 3 ? (on ? 0xFF6040 : 0x8A2A20) : (on ? 0xFFF4C0 : 0xC9A060);
+            u.lights[i].material.color.setHex(col);
+        }
+        u.beam.material.opacity = this.state === 'stunned' ? 0.2 : 0.6 + Math.sin(this.t * 8) * 0.25;
         const fl = Math.max(0, this.flash) / 0.35;
-        const rage = this.phase === 3 ? 0.12 + 0.08 * Math.sin(this.t * 8) : 0;
+        const rage = this.phase === 3 ? 0.1 + 0.07 * Math.sin(this.t * 8) : 0;
         for (const mat of u.flashMats) { mat.emissive.setHex(fl > 0 ? 0xffffff : 0xff3020); mat.emissiveIntensity = fl > 0 ? fl * 0.9 : rage; }
-        // the dome glows when it's open to a sploot (always, but brightest when stunned)
-        u.glow.material.opacity = this.state === 'stunned' ? 0.6 + 0.3 * Math.sin(this.t * 14) : 0.18 + 0.12 * Math.sin(this.t * 4);
-        for (const s of this.shots) s.m.userData.update(dtSec);
-        placeShadow(this.shadow, this.cx(), this.y + this.h * 0.86, this.w * 0.9);
+        // the pilot keeps his eyes on you: shoulders a little, head more, eyes most
+        const p = u.pilot;
+        if (p) {
+            const c = G.corg;
+            const parts = p.userData.parts;
+            p.userData.update(dtSec, this.hissT > 0 ? 'hiss' : 'sit');
+            let tTurn = 0, tPitch = 0;
+            if (c) {
+                const dx = (c.x + c.w / 2) - this.cx(), dy = (c.y + c.h / 2) - (this.y + 60);
+                tTurn = Math.max(-1, Math.min(1, dx / 520));
+                tPitch = Math.max(-1, Math.min(1, -dy / 420));
+            }
+            const k = Math.min(1, dtSec * 6);
+            this.look.turn += (tTurn - this.look.turn) * k;
+            this.look.pitch += (tPitch - this.look.pitch) * k;
+            const L = this.look;
+            parts.torso.rotation.y = L.turn * 0.45;
+            parts.head.rotation.y = L.turn * 0.75;
+            parts.head.rotation.z += L.pitch * 0.35;
+            for (const pu of parts.pupils) {
+                const side = Math.sign(pu.position.z) || 1;
+                pu.position.set(13.5 + Math.abs(L.turn) * 1.2, 12 + L.pitch * 2.5, side * 14.5 - L.turn * 1.5);
+            }
+            if (this.state === 'stunned') parts.head.rotation.x = Math.sin(this.t * 9) * 0.25; // dizzy
+        }
+        placeShadow(this.shadow, this.cx(), this.y + 205, W * 0.8);
         m.visible = !this.dead;
     }
     remove() {

@@ -178,14 +178,14 @@ export class ActionScene {
         this.length = 15;
         a.setTheme('dusk');
         this.captions = [
-            [0.2, "The Postmaster General's mothership lies in a smoking heap in the street..."],
+            [0.2, "The Postmaster General's saucer lies in a smoking heap in the street..."],
             [2.4, '...but one of the mail sacks is still moving.'],
             [5.0, 'Out tumbles a very small, very old, very annoyed chihuahua.'],
-            [10.6, 'One last scale tries to sneak away. Bad idea.'],
+            [10.6, 'The Postmaster General tries to sneak away. Bad idea.'],
             [12.6, 'Hercules has joined the resistance! (Whether he likes it or not.)'],
         ];
         // the wreck, nose-down and smoking
-        const wreck = buildMothership();
+        const wreck = buildMothership({ wreck: true });
         wreck.scale.setScalar(0.62);
         wreck.position.set(430, GROUND_Y + 70, -200);
         wreck.rotation.set(0.1, -0.4, 0.32);

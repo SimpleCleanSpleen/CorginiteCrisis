@@ -37,10 +37,11 @@ export const postLevel4Cutscene = [
 export const postLevel5Cutscene = [
     say(BELLA, "And THAT is how it's done. Periodt."),
     say(BARK, "Don't get comfortable. Every drone in the city just turned around at once. Something big is calling them home."),
-    say(BARK, "Satellite's got it: a flying sorting facility. The Postmaster General himself - the oldest scale in the service - is at the controls."),
-    say(BELLA, "A flying post office run by a lizard in a hat? That's so extra."),
-    say(BARK, "Corg, you're the only one of us who can fly. That glass dome on top is his weak spot: land on it HARD. Hold DOWN and sploot it."),
-    say(BARK, "Knock his drones into the hull, or ride one in and steer. When he slams the street, get airborne and hit him while he's stunned. Go!"),
+    say(BARK, "Satellite's got it: a flying saucer, full of parcels. The Postmaster General himself - the oldest scale in the service - is at the controls."),
+    say(BELLA, "A UFO run by a lizard in a mailman hat? That's so extra."),
+    say(BELLA, "Corg's wiped out from all that flying. Guess it's my turn. Wait - how do I get up THERE? I can't fly."),
+    say(BARK, "He's got delivery drones buzzing around him. Hop on one, then jump off it and land on that saucer - hard. Stomp it."),
+    say(BARK, "When he slams into the street, jump before he lands, then get on top of him while he's dizzy. And use that mouth on his packages. Go!"),
 ];
 // After the boss: the wreck, and a very grumpy surprise inside it (part D), then Hercules
 export const postLevel6Cutscene = [

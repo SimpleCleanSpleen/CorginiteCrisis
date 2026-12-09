@@ -631,3 +631,12 @@ export class Pickup {
     getRect() { return { x: this.x, y: this.y, w: this.w, h: this.h }; }
     remove() { G.actors.remove(this.model); G.actors.remove(this.shadow); }
 }
+// Does one of Bella's shouts hit this rectangle? If so it's used up. (The boss
+// uses this so her shouts can knock its packages out of the air.)
+export function popBubbleAt(rect) {
+    for (const b of bubbles) {
+        if (b.harmless || b.life <= 0) continue;
+        if (colliderect({ x: b.x, y: b.y, w: b.w, h: b.h }, rect)) { b.life = 0; return true; }
+    }
+    return false;
+}

@@ -864,7 +864,7 @@ addBtnListener('objective-btn', () => {
         : cfg.boss ? 'TAKE DOWN THE POSTMASTER GENERAL\'S MOTHERSHIP'
         : cfg.survive ? 'SURVIVE THE LIZARD ATTACK FOR ' + cfg.survive + ' SECONDS'
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
-    const tips = playMode !== 'NORMAL' ? [] : cfg.boss ? ['Land on the glass dome while holding DOWN to sploot it.', 'Knock its drones into the hull, or ride one and steer it in for double damage.', 'When it slams the street, get in the air, then hit it while it\'s stunned.', 'Dashing goes straight through its envelopes.']
+    const tips = playMode !== 'NORMAL' ? [] : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
         : cfg.hero === 'hercules' ? ['Hold JUMP while falling to shiver-glide.', 'Lunge-bite carriers, lizards and low drones.', 'You only have 2 hearts. Bones heal.']
         : cfg.hero === 'bella' ? ['Jump twice for a flipping double jump.', 'Shout to knock things out, left or right.'] : cfg.survive ? ['Sploot drones onto the lizards below.', 'Grab bones to heal.'] : ['Sploot drones or ride them down to clear the way.', 'Grab bones to heal.'];
     $('objective-tips').innerHTML = tips.length ? '<ul>' + tips.map(t => '<li>' + t + '</li>').join('') + '</ul>' : '';
@@ -1609,7 +1609,7 @@ function frame(t, render) {
                                     G.hitStop(70);
                                     invulnTimer = 500; corg.velocity = FLAP_STRENGTH * 0.7;
                                 } else { corg.ridingDrone = o; corg.velocity = 0; }
-                            } else if (corg.ridingDrone !== o && invulnTimer <= 0 && !corg.isDashing) hurtCorg(-5);
+                            } else if (corg.ridingDrone !== o && invulnTimer <= 0 && !corg.isDashing && !(playMode === 'NORMAL' && levelCfg().boss)) hurtCorg(-5); // boss drones are stepping stones
                         } else if (o.type === 'truck') {
                             const sy = truckSurface(o, corg.x + corg.w / 2);
                             const onTop = corg.onTruck === o || (sy != null && corg.y + corg.h <= sy + 26);

@@ -5,7 +5,7 @@ export const TOTAL_LEVELS = 7;
 // Level 3: ramp trucks launch bikes; ends with rescuing Barky Bella.
 // Level 4: play as Bella in a level like 3.
 // Level 5: Bella at night - the lizard ambush again, now with ramp trucks.
-// Level 6: BOSS - the Postmaster General's mail mothership. Ends with Hercules.
+// Level 6: BOSS - the Postmaster General's flying saucer, as Bella. Ends with Hercules.
 // Level 7: Hercules the grumpy chihuahua on his home turf.
 // Levels get harder through new enemy types, not by getting faster.
 export const LEVELS = {
@@ -14,7 +14,7 @@ export const LEVELS = {
     3: { name: 'Ramp Rush', theme: 'day', trucks: true, goal: 10, par: 80 },
     4: { name: "Bella's Debut", theme: 'dusk', trucks: true, hero: 'bella', goal: 10, par: 80 },
     5: { name: 'Night Shift', theme: 'night', hero: 'bella', lizards: true, trucks: true, survive: 75, aimDrones: true, droneSpeed: 1.25, noMail: true },
-    6: { name: 'The Postmaster General', theme: 'dusk', boss: true, par: 150, track: 'boss' },
+    6: { name: 'The Postmaster General', theme: 'dusk', hero: 'bella', boss: true, par: 150, track: 'boss' },
     7: { name: 'Get Off My Lawn', theme: 'day', hero: 'hercules', trucks: true, lizards: true, lizardCap: 3, goal: 10, par: 80, track: 'herc' },
 };
 // mail needed to clear a level (0 = survival / boss)
