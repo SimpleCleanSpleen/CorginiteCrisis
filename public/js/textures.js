@@ -207,8 +207,21 @@ const FACADES = [
     { wall: '#9FA9B5', trim: '#6B7280', win: '#C9D6CF' },
 ];
 export const FACADE_COUNT = FACADES.length;
+// Facades come in many sizes, so they're counted: each building that uses one
+// calls releaseFacade(key) when it scrolls away, and the last one out frees the
+// textures. (Keeping them all forever ran iPhones out of memory within minutes.)
+const facadeRefs = new Map();
+export function releaseFacade(key) {
+    const n = (facadeRefs.get(key) || 0) - 1;
+    if (n > 0) { facadeRefs.set(key, n); return; }
+    facadeRefs.delete(key);
+    const f = cache.get(key);
+    if (f) { f.map.dispose(); f.emissive.dispose(); cache.delete(key); }
+}
 export function facadeTex(idx, cols, rows, seed) {
-    return memo(`fac${idx}_${cols}_${rows}_${seed}`, () => {
+    const key = `fac${idx}_${cols}_${rows}_${seed}`;
+    facadeRefs.set(key, (facadeRefs.get(key) || 0) + 1);
+    return memo(key, () => {
         const f = FACADES[idx % FACADES.length];
         const cw = 64, rh = 72;
         const W = cols * cw + 24, H = rows * rh + 24;
@@ -238,7 +251,7 @@ export function facadeTex(idx, cols, rows, seed) {
         }
         ctx.strokeStyle = OUT; ctx.lineWidth = 6; ctx.strokeRect(3, 3, W - 6, H - 6);
         const map = tex(c), emissive = tex(e);
-        return { map, emissive, wall: f.wall, trim: f.trim };
+        return { key, map, emissive, wall: f.wall, trim: f.trim };
     });
 }
 

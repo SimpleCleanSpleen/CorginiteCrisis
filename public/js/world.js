@@ -3,7 +3,7 @@
 // them so the perspective camera gives real parallax.
 import * as THREE from 'three';
 import { toon, noOutline, G, S, B, Cy, Co, shade, addOutlines } from './toon.js';
-import { skyTex, roadTex, sidewalkTex, facadeTex, FACADE_COUNT, glowTex } from './textures.js';
+import { skyTex, roadTex, sidewalkTex, facadeTex, releaseFacade, FACADE_COUNT, glowTex } from './textures.js';
 import { buildStreetLamp, buildMailbox, buildHydrant, buildTree, buildBench } from './models.js';
 import { LANDMARKS, FONTS, glowMats, animated, preloadImages, nightOnly, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR } from './buildings3d.js';
 
@@ -264,6 +264,7 @@ export class World {
         const roof = toon(new THREE.Color(f.trim).getHex(), { unique: true });
         const mats = [side, side, roof, roof, front, side];
         const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
+        box.userData.facadeKey = f.key;
         box.position.y = SIDEWALK_Y + h / 2;
         g.add(box);
         const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 14, 16, d + 14), roof);
@@ -398,6 +399,7 @@ export class World {
             return keep;
         });
         it.traverse(o => {
+            if (o.userData.facadeKey) releaseFacade(o.userData.facadeKey);
             if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
             if (o.material) {
                 const mats = Array.isArray(o.material) ? o.material : [o.material];

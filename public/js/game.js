@@ -1839,7 +1839,7 @@ async function boot() {
         for (let i = 0; i < n; i++) { ft += 16.67; frame(ft, false); }
         if (params.has('setscore')) score = parseInt(params.get('setscore'), 10);
     }
-    if (LOCAL_TESTING) window.__corg = { get obstacles() { return obstacles; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; } };
+    if (LOCAL_TESTING) window.__corg = { get obstacles() { return obstacles; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, scene: typeof scene !== 'undefined' ? scene : null };
     if (!params.has('sim')) lastTime = performance.now();
     requestAnimationFrame(loop);
 }
