@@ -12,6 +12,7 @@ import { GROUND_Y } from './world.js';
 import { noOutline, disposeModel, G, B, Cy, addOutlines } from './toon.js';
 import { sfx } from './sfx.js';
 import { buildMothership } from './boss.js';
+import { heroModelScale } from './config.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3;
 
@@ -32,6 +33,10 @@ export class ActionScene {
         this.sprites = [];
         this.group = new THREE.Group();
         a.scene.add(this.group);
+        // the dogs at their story sizes (Bella biggest, Hercules smallest);
+        // gameplay sizes come back in finish()
+        this.heroScales = [[a.corgModel, 'corgi'], [a.bellaModel, 'bella'], [a.hercModel, 'hercules']].filter(([m]) => m)
+            .map(([m, h]) => { const old = m.scale.x; m.scale.setScalar(heroModelScale(h)); return [m, old]; });
         this.corg = { x: 0, y: GROUND_Y, vx: 0, vy: 0, state: 'stand', air: false, face: 1 };
         this.bella = null;
         this.beatIdx = 0;
@@ -122,6 +127,7 @@ export class ActionScene {
         this.truck = truck;
         // a proper cage: bars on every side, plates top and bottom, padlock on the front
         const cage = G(this.group, 140, GROUND_Y, 20);
+        cage.scale.setScalar(1.4); // roomy enough for big Bella to pace in
         const plate = 0x6B4B44, barC = 0x7A7A80;
         B(cage, plate, 190, 10, 120, 0, 5, 0);
         B(cage, plate, 190, 10, 120, 0, 150, 0);
@@ -139,8 +145,7 @@ export class ActionScene {
         this.corg.x = -760;
         const bm = this.api.bellaModel;
         bm.visible = true;
-        bm.scale.setScalar(0.8);
-        this.bella = { x: 140, y: GROUND_Y + 10, vx: 0, vy: 0, air: false, state: 'walk', flip: 0, caged: true };
+        this.bella = { x: 140, y: GROUND_Y + 14, vx: 0, vy: 0, air: false, state: 'walk', flip: 0, caged: true };
         this.shots = [];
         let g1, g2;
         this.beats = [
@@ -207,10 +212,10 @@ export class ActionScene {
         // our heroes arrive from the left
         this.corg.x = -780;
         const bm = a.bellaModel;
-        bm.visible = true; bm.scale.setScalar(0.8);
+        bm.visible = true;
         this.bella = { x: -900, y: GROUND_Y, vx: 0, vy: 0, air: false, state: 'walk', flip: 0, caged: false, walkTo: -420 };
         const hm = a.hercModel;
-        hm.visible = false; hm.scale.setScalar(0.95);
+        hm.visible = false;
         this.herc = { x: 120, y: GROUND_Y + 30, vx: 0, vy: 0, air: false, state: 'stand', face: -1, hidden: true };
         let liz;
         this.beats = [
@@ -385,6 +390,7 @@ export class ActionScene {
         if (this.api.bellaModel) { this.api.bellaModel.visible = false; this.api.bellaModel.rotation.set(0, 0, 0); }
         if (this.api.hercModel) { this.api.hercModel.visible = false; this.api.hercModel.rotation.set(0, 0, 0); }
         this.api.corgModel.visible = false;
+        for (const [m, s] of this.heroScales) m.scale.setScalar(s);
         this.api.resetCamera();
         if (this.onDone) this.onDone();
     }
@@ -438,9 +444,9 @@ export class ActionScene {
             else if (!b.air) b.state = b.walking ? 'walk' : 'stand';
             if (b.caged) {
                 // pacing back and forth inside the cage
-                const nx = 140 + Math.sin(this.t * 1.7) * 34;
+                const nx = 140 + Math.sin(this.t * 1.7) * 22;
                 b.faceLeft = nx < b.x;
-                b.x = nx; b.y = GROUND_Y + 10; b.state = 'walk';
+                b.x = nx; b.y = GROUND_Y + 14; b.state = 'walk';
                 if (this.sprites.length && this.sprites[this.sprites.length - 1].t < 0.5) b.state = 'shout';
             } else if (b.shoutT > 0) { b.shoutT -= dt; b.state = 'shout'; b.faceLeft = false; }
             bm.visible = true;

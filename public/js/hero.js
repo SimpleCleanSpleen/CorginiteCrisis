@@ -1,8 +1,8 @@
 // The playable dogs. One Hero class handles all three:
 //  corgi    - flaps to fly, SHIFT dashes (left or right), sploot-bombs drones
 //  bella    - double jump with a flip, SHIFT shouts speech bubbles (left or right)
-//  hercules - tiny and fast with 2 hearts: double jump, hold JUMP in the air to
-//             shiver-glide, SHIFT lunges into an ankle-bite that takes enemies out
+//  hercules - tiny and fast: double jump, SHIFT lunges into the Chupacabra
+//             Bite that takes enemies out (and heals a heart per kill)
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GRAVITY, FLAP_STRENGTH, BACKGROUND_SCROLL_SPEED, heroStats } from './config.js';
@@ -64,7 +64,6 @@ export class Hero {
         this.pose = 'stand';
         this.facing = 1;
         this.yaw = FACE_RIGHT;
-        this.gliding = false;
     }
     get maxHP() { return this.stats.maxHP; }
     resize() {
@@ -130,7 +129,6 @@ export class Hero {
             this.dashCooldown = 1500;
             sfx.dash();
         }
-        this.gliding = false;
         if (this.isDashing) {
             this.x += this.dashSpeed * dt;
             this.dashTimer -= frameTime;
@@ -181,11 +179,6 @@ export class Hero {
         } else {
             if (this.dashCooldown > 0) this.dashCooldown -= frameTime;
             this.velocity += GRAVITY * dt;
-            // Hercules: hold JUMP while falling to float down, shivering all the way
-            if (this.hero === 'hercules' && keys.jump && this.velocity > 1.4 && !this.isGrounded() && playing) {
-                this.velocity = 1.4;
-                this.gliding = true;
-            }
             this.y += this.velocity * dt;
         }
         this.afterImages.forEach(ai => ai.life -= 0.05 * dt);
@@ -228,7 +221,6 @@ export class Hero {
         const isDiving = keys.down && this.velocity > 0 && !isGrounded && !this.ridingDrone && !this.isDashing && G.gameState !== 'WALK_IN';
         if (this.isDashing) this.pose = this.hero === 'hercules' ? 'bite' : 'dash';
         else if (isDiving) this.pose = 'dive';
-        else if (this.gliding) this.pose = 'glide';
         else if (isJumpingUp) this.pose = 'jump';
         else if (isGrounded || this.ridingDrone) this.pose = (this.ridingDrone && !isMoving) ? 'stand' : 'walk';
         else this.pose = 'fall';

@@ -13,6 +13,7 @@ import { buildWalker, buildDrone, buildTennisBall, bubbleTexture, LIZARD_SKINS }
 import { buildMothership, buildPackage } from './boss.js';
 import { GROUND_Y } from './world.js';
 import { disposeModel } from './toon.js';
+import { heroModelScale } from './config.js';
 import { sfx } from './sfx.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = Math.PI + 0.3;
@@ -30,6 +31,9 @@ export class Credits {
         this.done = false;
         this.group = new THREE.Group();
         this.api.scene.add(this.group);
+        // the dogs at their story sizes; gameplay sizes come back in finish()
+        this.heroScales = [[this.api.corgModel, 'corgi'], [this.api.bellaModel, 'bella'], [this.api.hercModel, 'hercules']]
+            .map(([m, h]) => { const old = m.scale.x; m.scale.setScalar(heroModelScale(h)); return [m, old]; });
         this.actors = [];
         this.sprites = [];
         this.act = null; this.actIdx = 0; this.actT = 0;
@@ -47,6 +51,7 @@ export class Credits {
         this.done = true;
         this.box.style.display = 'none';
         for (const m of [this.api.corgModel, this.api.bellaModel, this.api.hercModel]) m.visible = false;
+        for (const [m, s] of this.heroScales) m.scale.setScalar(s);
         for (const a of this.actors) if (!a.hero) { this.group.remove(a.m); disposeModel(a.m); }
         for (const s of this.sprites) { this.group.remove(s.sp); s.sp.material.map.dispose(); s.sp.material.dispose(); }
         this.api.scene.remove(this.group);

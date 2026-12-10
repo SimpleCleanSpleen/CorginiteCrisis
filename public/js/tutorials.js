@@ -28,7 +28,7 @@ export function tutCard(type) {
         health: () => card('HEALTH', [
             'Your hearts (top right) are your health. Every hit costs one.',
             'You\'re down to 1 heart. Grab bones to heal.',
-        ], 'refill all 3 hearts.'),
+        ], 'refill all your hearts.'),
         bellajump: () => card('DOUBLE JUMP', [
             `Bella can't fly. Press JUMP to hop: ${L.jump}.`,
             'Press JUMP <b>again in the air</b> for a flipping double jump.',
@@ -39,15 +39,10 @@ export function tutCard(type) {
             'Her words fly the way she\'s <b>facing</b>, left or right, and knock out carriers, bikes and drones.',
             'Jump first to shout at things in the air.',
         ], 'take out 3 targets.'),
-        hercglide: () => card('SHIVER GLIDE', [
-            `Hercules jumps twice, like Bella: ${L.jump}.`,
-            '<b>Hold JUMP</b> while falling and he floats down, shivering the whole way.',
-            'Use it to drift across to things that are far apart.',
-        ], 'grab the 3 envelopes.'),
-        hercbite: () => card('ANKLE BITE', [
+        hercbite: () => card('CHUPACABRA BITE', [
             `Lunge with ${L.dash}. He bites whatever's in front of him, left or right.`,
             'Carriers, bikes, lizards and low drones all go down in one bite.',
-            '<b>Careful:</b> he only has 2 hearts. He\'s small, fast, and hard to hit.',
+            '<b>Every kill gives him a heart back.</b> He also jumps twice, like Bella.',
         ], 'bite 3 targets.'),
     };
     return cards[type] ? cards[type]() : '';

@@ -2,7 +2,7 @@
 // trucks, Bella's speech bubbles, mail and bones.
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
-import { SCREEN_HEIGHT, GRAVITY, FLAP_STRENGTH, colliderect } from './config.js';
+import { SCREEN_HEIGHT, GAME_H, GRAVITY, FLAP_STRENGTH, colliderect } from './config.js';
 import { buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildMailTruck, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { disposeModel } from './toon.js';
 import { sfx } from './sfx.js';
@@ -302,6 +302,27 @@ export class Lizard {
         if (this.below) { this.below.above = null; this.below = null; }
         spawnParticles(this.x + this.w / 2, this.y + this.h / 2, ['#6E9F5A', '#4F8F84', '#8E9B4E', '#F7E3A9'], 40);
     }
+    // a bike plowed through the tower: this lizard goes flying, and everyone
+    // stacked above it loses their footing and tumbles down too. They land
+    // dazed, get back up and start building the tower again.
+    knock(dir) {
+        const above = [];
+        for (let a = this.above, n = 0; a && n < 12; a = a.above, n++) above.push(a);
+        if (this.below && this.below.above === this) this.below.above = null;
+        if (this.climbTarget && this.climbTarget.above === this) this.climbTarget.above = null;
+        this.fling(dir, 1);
+        above.forEach((l, i) => l.fling(Math.random() < 0.3 ? -dir : dir, 0.55 + 0.15 * i));
+        spawnParticles(this.x + this.w / 2, this.y + this.h * 0.6, ['#6E9F5A', '#8E9B4E', '#CF9579'], 12);
+        sfx.thwack();
+    }
+    fling(dir, power) {
+        this.below = null; this.above = null; this.climbTarget = null;
+        this.state = 'air';
+        this.vx = dir * (4 + Math.random() * 3) * power;
+        this.vy = -(5 + Math.random() * 3) * power;
+        this.tumbling = true;
+        this.spin = dir * (5 + Math.random() * 4);
+    }
     leapTo(tx, ty) {
         // ballistic hop that lands at (tx, ty)
         const T = 38;
@@ -322,6 +343,16 @@ export class Lizard {
         else this.turnT = 0;
         if (this.jumpCD > 0) this.jumpCD -= frameTime;
         const near = Math.abs(dx) < 380;
+        // a bike riding through a tower knocks it over
+        const inTower = this.below || this.state === 'climb' || (this.above && this.above.below === this);
+        if (inTower && !this.tumbling) {
+            const r = this.getRect();
+            for (const o of obsArray) {
+                if (o.type !== 'bike' || o.markedForDeletion || o.isFalling || !colliderect(r, o.getRect())) continue;
+                this.knock(o.movingRight ? 1 : -1);
+                break;
+            }
+        }
         if (this.state === 'stack') {
             const b = this.below;
             if (!b || b.markedForDeletion) { this.detach(); }
@@ -396,7 +427,7 @@ export class Lizard {
             this.vy += GRAVITY * G.dt;
             this.x += this.vx * G.dt;
             this.y += this.vy * G.dt;
-            if (this.vy > 0) {
+            if (this.vy > 0 && !this.tumbling) {
                 for (const o of obsArray) {
                     if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb' || o.above || this.carries(o)) continue;
                     const landY = o.y - this.h * 0.78;
@@ -408,19 +439,24 @@ export class Lizard {
                     }
                 }
             }
-            if (this.state === 'air' && this.y >= this.groundY) { this.y = this.groundY; this.state = 'ground'; this.vx = this.vy = 0; }
+            if (this.state === 'air' && this.y >= this.groundY) {
+                this.y = this.groundY; this.state = 'ground'; this.vx = this.vy = 0;
+                if (this.tumbling) { this.tumbling = false; this.freezeT = 600 + Math.random() * 500; this.jumpCD = Math.max(this.jumpCD, 1400); }
+            }
         }
         if (!this.entered && this.x > 0 && this.x < G.SCREEN_WIDTH - this.w) this.entered = true;
         if (this.entered) this.x = Math.max(-this.w * 0.3, Math.min(G.SCREEN_WIDTH - this.w * 0.7, this.x));
     }
     draw(dtSec) {
         this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2), 0);
+        this.pivot.rotation.z = this.tumbling ? this.pivot.rotation.z - this.spin * dtSec : 0;
         const target = this.face > 0 ? -0.3 : -Math.PI + 0.3;
         // turning sweeps through facing the camera - an unsettling stare
         this.yaw += (target - this.yaw) * Math.min(1, dtSec * 5);
         this.inner.rotation.y = this.yaw;
         let pose = 'stalk';
-        if (this.state === 'air') pose = 'leap';
+        if (this.tumbling) pose = 'look';
+        else if (this.state === 'air') pose = 'leap';
         else if (this.state === 'climb') pose = 'climb';
         else if (this.state === 'stack') pose = this.above ? 'look' : 'reach';
         else if (this.turnT > 0 || this.freezeT > 0) pose = 'look';
@@ -443,12 +479,21 @@ export function truckSurface(t, cx) {
     if (m > 162 && m <= 162 + TRUCK.rampLen) return bottom - TRUCK.roofY * k * (1 - (m - 162) / TRUCK.rampLen); // ramp
     return null;
 }
+// The truck sits further back on the street than everyone else, so carriers,
+// lizards and bikes pass in front of it instead of clipping through it. It's
+// scaled up by TRUCK_K to look the same size from the camera; being further
+// back it sits TRUCK_LIFT px higher on screen, so its logical y moves up to
+// match and the roof and ramp you stand on still line up with the model.
+const CAM_D = (GAME_H / 2) / Math.tan(15 * Math.PI / 180); // camera distance (30deg FOV)
+const TRUCK_Z = 130;
+const TRUCK_K = (CAM_D + TRUCK_Z) / CAM_D;
+const TRUCK_LIFT = (SCREEN_HEIGHT - 14 - GAME_H / 2) * (1 - 1 / TRUCK_K);
 export class Truck {
     constructor() {
         this.type = 'truck';
         this.w = TRUCK.bodyW * 1.05; this.h = TRUCK.h * 1.05;
         this.x = G.SCREEN_WIDTH + 40;
-        this.y = SCREEN_HEIGHT - this.h - 14;
+        this.y = SCREEN_HEIGHT - this.h - 14 - TRUCK_LIFT;
         this.speedMult = 0.45; // lumbers along slowly
         this.movingRight = false;
         this.markedForDeletion = false;
@@ -480,9 +525,11 @@ export class Truck {
         spawnParticles(this.x + this.w / 2, this.y + this.h / 2, ['#F3E2AE', '#3F7D69', '#8D4645', '#E99467'], 70);
     }
     draw(dtSec) {
-        this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2), 0);
+        this.pivot.position.set(wx(this.x + this.w / 2) * TRUCK_K, wy(this.y + this.h / 2) * TRUCK_K, -TRUCK_Z);
+        this.pivot.scale.setScalar(TRUCK_K);
         this.inner.userData.update(dtSec, G.currentObsSpeed * this.speedMult);
-        placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.w * 1.2);
+        placeShadow(this.shadow, this.x + this.w / 2, SCREEN_HEIGHT - 30, this.w * 1.2 * TRUCK_K);
+        this.shadow.position.x *= TRUCK_K; this.shadow.position.z = -TRUCK_Z + 10;
     }
     getRect() { return { x: this.x + 10, y: this.y + 20, w: this.w - 20, h: this.h - 20 }; }
     remove() { G.actors.remove(this.pivot); disposeModel(this.pivot); G.actors.remove(this.shadow); }
@@ -510,7 +557,7 @@ export class RampBike extends Obstacle {
             this.x -= sp;
             const cx = this.x + this.w / 2;
             const k = (t.rampFootX() - cx) / (t.rampFootX() - t.rampTopX());
-            this.y = ground - Math.min(1, k) * TRUCK.roofY * 1.05;
+            this.y = ground - Math.min(1, k) * (TRUCK.roofY * 1.05 + TRUCK_LIFT);
             this.pitch = 0.6;
             if (k >= 1 || t.markedForDeletion) {
                 // launch: aim the arc at where the corgi is right now

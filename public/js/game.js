@@ -488,7 +488,6 @@ function tutObjective() {
         case 'health': return 'HEARTS: ' + currentHealth + '/' + maxHP();
         case 'bellajump': return 'HIGH MAIL: ' + Math.min(score, 3) + '/3';
         case 'bellashout': return 'SHOUT: ' + tutProgress + '/' + tutGoal;
-        case 'hercglide': return 'MAIL: ' + Math.min(score, 3) + '/3';
         case 'hercbite': return 'BITE: ' + tutProgress + '/' + tutGoal;
         default: return '';
     }
@@ -513,9 +512,6 @@ function dismissTutorialMsg() {
         tutorialProgressHUD.style.display = 'block';
         tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
         if (tutPhase === 0) { spawnShoutTarget(); tutPhase = 1; }
-    } else if (currentTutType === 'hercglide') {
-        // spread far apart and high up: jump twice, then hold JUMP to float across
-        if (tutPhase === 0) { [520, 1000, 1480].forEach((x, i) => icons.push(new Pickup('mail', 1, true, Math.min(x, SCREEN_WIDTH - 120), 350 - (i % 2) * 15))); tutPhase = 1; }
     } else if (currentTutType === 'hercbite') {
         tutorialProgressHUD.style.display = 'block';
         tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
@@ -733,7 +729,7 @@ const addBtnListener = (id, fn, el, fn2) => {
 };
 function startTraining() { trainingMode = 'basic'; startGame('TUTORIAL', null, ['movement', 'sploot', 'control', 'health']); }
 function startBellaTraining() { trainingMode = 'bella'; startGame('TUTORIAL', null, ['bellajump', 'bellashout']); }
-function startHercTraining() { trainingMode = 'herc'; startGame('TUTORIAL', null, ['hercglide', 'hercbite']); }
+function startHercTraining() { trainingMode = 'herc'; startGame('TUTORIAL', null, ['hercbite']); }
 // PLAY: training first if it hasn't been cleared yet
 addBtnListener('start-btn', playMain);
 addBtnListener('level-select-btn', () => { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); });
@@ -769,7 +765,7 @@ document.querySelectorAll('.tut-btn').forEach(btn => {
     const fn = () => {
         const t = btn.getAttribute('data-tut');
         trainingMode = null;
-        startGame('TUTORIAL', null, t === 'all' ? ['movement', 'sploot', 'control', 'health'] : t === 'bellaall' ? ['bellajump', 'bellashout'] : t === 'hercall' ? ['hercglide', 'hercbite'] : [t]);
+        startGame('TUTORIAL', null, t === 'all' ? ['movement', 'sploot', 'control', 'health'] : t === 'bellaall' ? ['bellajump', 'bellashout'] : t === 'hercall' ? ['hercbite'] : [t]);
     };
     btn.addEventListener('click', fn);
     btn.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false });
@@ -872,7 +868,7 @@ addBtnListener('objective-btn', () => {
         : cfg.survive ? 'SURVIVE THE LIZARD ATTACK FOR ' + cfg.survive + ' SECONDS'
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
     const tips = playMode !== 'NORMAL' ? [] : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
-        : cfg.hero === 'hercules' ? ['Hold JUMP while falling to shiver-glide.', 'Lunge-bite carriers, lizards and low drones.', 'You only have 2 hearts. Bones heal.']
+        : cfg.hero === 'hercules' ? ['Jump twice for a double jump.', 'Chupacabra Bite carriers, lizards and low drones.', 'Every bite kill gives you a heart back.']
         : cfg.hero === 'bella' ? ['Jump twice for a flipping double jump.', 'Shout to knock things out, left or right.'] : cfg.survive ? ['Sploot drones onto the lizards below.', 'Grab bones to heal.'] : ['Sploot drones or ride them down to clear the way.', 'Grab bones to heal.'];
     $('objective-tips').innerHTML = tips.length ? '<ul>' + tips.map(t => '<li>' + t + '</li>').join('') + '</ul>' : '';
     gameState = 'OBJECTIVE';
@@ -911,7 +907,7 @@ window.addEventListener('touchstart', (e) => {
     Array.from(e.changedTouches).forEach(t => {
         const pos = getGameTouch(t);
         if (pos.x < gameW / 2) leftTouch = { active: true, id: t.identifier, startX: pos.x, startY: pos.y, currentX: pos.x, currentY: pos.y };
-        else { rightTouch = { active: true, id: t.identifier, startX: pos.x, startY: pos.y, currentY: pos.y, startTime: performance.now(), moved: false }; keys.jump = true; } // holding = Hercules glides
+        else { rightTouch = { active: true, id: t.identifier, startX: pos.x, startY: pos.y, currentY: pos.y, startTime: performance.now(), moved: false }; keys.jump = true; }
     });
 }, { passive: false });
 window.addEventListener('touchmove', (e) => {
@@ -1587,8 +1583,6 @@ function frame(t, render) {
                     } else if (tutPhase === 1 && obstacles.length === 0) spawnTutorialDrone();
                 } else if (currentTutType === 'health') {
                     if (currentHealth >= maxHP() && tutPhase !== 'congrats') { tutPhase = 'congrats'; showTutorialMsg(doneCard('NICE!')); }
-                } else if (currentTutType === 'hercglide') {
-                    if (tutPhase === 1 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg(doneCard('HMPH. NOT BAD.')); }
                 } else if (currentTutType === 'hercbite') {
                     if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
                         tutPhase = 'congrats';
@@ -1617,10 +1611,12 @@ function frame(t, render) {
                     o.update(obstacles, frameTime);
                     if (o.markedForDeletion || gameState !== 'PLAY') return;
                     const cRect = corg.getRect(), oRect = o.getRect();
-                    // Hercules' lunge bites whatever it hits (not trucks)
+                    // Hercules' Chupacabra Bite: kills whatever it hits (not trucks)
+                    // and every kill gives him a heart back
                     if (corg.hero === 'hercules' && corg.isDashing && o.type !== 'truck' && !o.isFalling && colliderect(cRect, oRect)) {
                         o.kill();
                         sfx.bite();
+                        if (currentHealth < maxHP()) { currentHealth++; updateHealthHUD(); }
                         G.hitStop(60);
                         G.shake(5);
                         spawnParticles(o.x + o.w / 2, o.y + o.h / 2, ['#F7E3A9', '#D3A466', '#FFFFFF'], 18);
@@ -1729,7 +1725,7 @@ const LOAD_TIPS = [
     'Bella can jump twice. Her shouts fly whichever way she\'s facing.',
     'Finish a level without getting hit for a GOLD medal.',
     'Sign in with Google to put your best times on the leaderboard.',
-    'Hercules is tiny and fast, but he only has 2 hearts. Hold JUMP to glide.',
+    'Every enemy Hercules takes out with his Chupacabra Bite gives him a heart back.',
     'Screen shake, hit pause and volume are all in SETTINGS.',
 ];
 function setLoad(pct) { const f = $('load-fill'); if (f) f.style.width = pct + '%'; }

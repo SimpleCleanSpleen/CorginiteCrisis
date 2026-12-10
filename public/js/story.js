@@ -49,7 +49,7 @@ export const postLevel6Cutscene = [
     say(BARK, "Well, I'll be. Hercules. Fourteen years of barking at every mail carrier on Elm Street..."),
     say(HERC, "Fourteen years of everybody saying 'he's just a grumpy old dog.' Well, who's grumpy NOW? I told you. I TOLD ALL OF YOU. The mailman is a LIZARD."),
     say(BELLA, "Okay grandpa, we get it. You were right. Iconic, honestly."),
-    say(HERC, "Don't 'grandpa' me, missy. These old legs are faster than both of you, and I've got exactly two good hearts left. I'm not wasting either of 'em."),
+    say(HERC, "Don't 'grandpa' me, missy. These old legs are faster than both of you, and these old teeth still work just fine."),
     say(BARK, "The last of the scales are digging in around his old street. Hercules, you know that turf better than anyone."),
     say(HERC, "Hmph. Fine. I'll show you how it's done. Then I'm taking a nap."),
 ];

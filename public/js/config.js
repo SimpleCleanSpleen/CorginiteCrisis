@@ -23,19 +23,23 @@ export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v])
 // The playable dogs.
 //  corgi    - Super Corg: flies (flap), dashes, sploot bombs
 //  bella    - Barky Bella: double jump, shouts speech bubbles
-//  hercules - a grumpy old chihuahua: tiny, fast, only 2 hearts; double jump,
-//             hold JUMP to shiver-glide, ankle-bite lunge
+//  hercules - a grumpy old chihuahua: tiny and fast; double jump, and the
+//             Chupacabra Bite lunge (every kill gives a heart back)
+// size scales the hero's hitbox and model alike (Bella biggest, Hercules
+// smallest); modelW is the model width that maps to size 1.
 export const HEROES = {
-    corgi: { name: 'Super Corg', maxHP: 3, speed: 7.2, size: 1, modelW: 145 },
-    bella: { name: 'Barky Bella', maxHP: 3, speed: 7.2, size: 1.3, modelW: 165 },
-    hercules: { name: 'Hercules', maxHP: 2, speed: 9.8, size: 0.82, modelW: 128 },
+    corgi: { name: 'Super Corg', maxHP: 4, speed: 7.2, size: 1, modelW: 145 },
+    bella: { name: 'Barky Bella', maxHP: 5, speed: 7.2, size: 1.35, modelW: 145 },
+    hercules: { name: 'Hercules', maxHP: 3, speed: 9.8, size: 0.75, modelW: 145 },
 };
 export const heroStats = (h) => HEROES[h] || HEROES.corgi;
+// model scale for cutscenes and credits: same proportions as in play
+export const heroModelScale = (h) => { const s = heroStats(h); return 0.85 * 145 * s.size / s.modelW; };
 
 // constants from the 2D game
 export const GRAVITY = 0.4, FLAP_STRENGTH = -10;
 export const BASE_OBSTACLE_SPEED = 6.0, BASE_OBSTACLE_FREQUENCY = 1200, BACKGROUND_SCROLL_SPEED = 2.8;
-export const MAX_HEALTH = 3; // most hearts any hero has
+export const MAX_HEALTH = 5; // most hearts any hero has
 
 export function colliderect(r1, r2) {
     return r1.x < r2.x + r2.w && r1.x + r1.w > r2.x && r1.y < r2.y + r2.h && r1.y + r1.h > r2.y;
