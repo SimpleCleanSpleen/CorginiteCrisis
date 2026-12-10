@@ -34,8 +34,6 @@ export function initFirebase() {
         provider = new firebase.auth.GoogleAuthProvider();
     } catch (e) { console.warn('Firebase init failed:', e.message); return; }
 
-    // finish a redirect sign-in, if we just came back from one
-    auth.getRedirectResult().catch(e => console.warn('Redirect login failed:', e));
     auth.onAuthStateChanged(async (user) => {
         if (!user) {
             account.user = null; account.isDev = false; account.cloudRecords = null;
@@ -75,14 +73,9 @@ export async function toggleLogin() {
     if (account.user && !account.user.isAnonymous) {
         try { await auth.signOut(); } catch (e) { console.warn('Logout failed:', e); }
     } else {
-        try { await auth.signInWithPopup(provider); }
-        catch (e) {
-            // a browser that still won't open the popup gets a full-page trip to Google instead
-            if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
-                try { await auth.signInWithRedirect(provider); return; } catch (e2) { console.warn('Redirect login failed:', e2); }
-            }
-            console.warn('Login failed:', e);
-        }
+        // popup only: a full-page redirect can't finish while the login page lives on a different
+        // domain (firebaseapp.com) from the game, since browsers now partition its storage
+        try { await auth.signInWithPopup(provider); } catch (e) { console.warn('Login failed:', e); }
     }
 }
 
