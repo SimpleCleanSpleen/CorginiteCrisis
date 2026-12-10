@@ -753,7 +753,9 @@ function startAllieTraining() { trainingMode = 'allie'; startGame('TUTORIAL', nu
 addBtnListener('start-btn', playMain);
 addBtnListener('level-select-btn', () => { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); });
 addBtnListener('level-back-btn', () => { levelMenu.style.display = 'none'; startMenu.style.display = 'flex'; });
-addBtnListener('login-btn', toggleLogin);
+// Sign-in opens a Google popup, and phones only allow popups from a real tap (click),
+// not from touchstart, so this button skips the touchstart shortcut the others use.
+$('login-btn').addEventListener('click', toggleLogin);
 addBtnListener('dev-start-btn', () => { if (!account.isDev && !params.has('dev')) return; startMenu.style.display = 'none'; devMenu.style.display = 'flex'; previousMenuState = 'MENU'; });
 addBtnListener('dev-back-btn', () => { devMenu.style.display = 'none'; if (previousMenuState === 'PAUSE') pauseMenu.style.display = 'flex'; else startMenu.style.display = 'flex'; });
 // dev page: play any story scene (or the credits), then come back here
