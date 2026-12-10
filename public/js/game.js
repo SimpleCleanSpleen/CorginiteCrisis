@@ -527,13 +527,13 @@ function dismissTutorialMsg() {
         tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
         if (tutPhase === 0) { spawnBiteTarget(); tutPhase = 1; }
     } else if (currentTutType === 'health') {
-        if (tutPhase === 0) {
-            const minL = window.isPortraitDevice ? 1 : 0;
-            bones.push(new Pickup('bone', minL, true, 400 + Math.random() * 600, 200 + Math.random() * 400));
-            bones.push(new Pickup('bone', minL, true, 600 + Math.random() * 600, 200 + Math.random() * 400));
-            tutPhase = 1;
-        }
+        // one bone per missing heart (more turn up later if any are missed)
+        if (tutPhase === 0) { for (let i = currentHealth; i < maxHP(); i++) spawnHealthBone(i); tutPhase = 1; }
     }
+}
+function spawnHealthBone(i = 0) {
+    const minL = window.isPortraitDevice ? 1 : 0;
+    bones.push(new Pickup('bone', minL, true, 400 + (i % 3) * 250 + Math.random() * 200, 200 + Math.random() * 400));
 }
 // Bella's shout drill: alternate a carrier on the street and a drone she has to jump at
 function spawnShoutTarget() {
@@ -1625,6 +1625,7 @@ function frame(t, render) {
                     } else if (tutPhase === 1 && obstacles.length === 0) spawnTutorialDrone();
                 } else if (currentTutType === 'health') {
                     if (currentHealth >= maxHP() && tutPhase !== 'congrats') { tutPhase = 'congrats'; showTutorialMsg(doneCard('NICE!')); }
+                    else if (tutPhase === 1 && !bones.some(b => !b.collected)) spawnHealthBone();
                 } else if (currentTutType === 'hercbite') {
                     if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
                         tutPhase = 'congrats';
@@ -1838,7 +1839,7 @@ async function boot() {
         for (let i = 0; i < n; i++) { ft += 16.67; frame(ft, false); }
         if (params.has('setscore')) score = parseInt(params.get('setscore'), 10);
     }
-    if (LOCAL_TESTING) window.__corg = { get obstacles() { return obstacles; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; } };
+    if (LOCAL_TESTING) window.__corg = { get obstacles() { return obstacles; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; } };
     if (!params.has('sim')) lastTime = performance.now();
     requestAnimationFrame(loop);
 }
