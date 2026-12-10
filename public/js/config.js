@@ -1,12 +1,16 @@
 // Game-wide constants, level definitions and hero stats.
 export const GAME_W = 1600, GAME_H = 900, SCREEN_HEIGHT = GAME_H;
-export const TOTAL_LEVELS = 7;
+export const TOTAL_LEVELS = 10;
 // Level 1: collect mail. Level 2: night-time lizard attack - just survive.
 // Level 3: ramp trucks launch bikes; ends with rescuing Barky Bella.
 // Level 4: play as Bella in a level like 3.
 // Level 5: Bella at night - the lizard ambush again, now with ramp trucks.
 // Level 6: BOSS - the Postmaster General's flying saucer, as Bella. Ends with Hercules.
 // Level 7: Hercules the grumpy chihuahua on his home turf.
+// Level 8: Hercules at night; lantern-carrying Night Watch lizards. Ends at the
+//          antique shop, where he finds Lady Allie's haunted portrait.
+// Level 9: Lady Allie by day: Sorting Beams and Express Vans you can only ghost through.
+// Level 10: Lady Allie's long night - survive until sunrise. The finale.
 // Levels get harder through new enemy types, not by getting faster.
 export const LEVELS = {
     1: { name: 'Special Delivery', theme: 'day', goal: 10, par: 75 },
@@ -16,6 +20,9 @@ export const LEVELS = {
     5: { name: 'Night Shift', theme: 'night', hero: 'bella', lizards: true, trucks: true, survive: 75, aimDrones: true, droneSpeed: 1.25, noMail: true },
     6: { name: 'The Postmaster General', theme: 'dusk', hero: 'bella', boss: true, par: 150, track: 'boss' },
     7: { name: 'Get Off My Lawn', theme: 'day', hero: 'hercules', trucks: true, lizards: true, lizardCap: 3, goal: 10, par: 80, track: 'herc' },
+    8: { name: 'Night at the Antiques', theme: 'night', hero: 'hercules', lizards: true, lizardCap: 4, watch: 0.5, goal: 10, par: 90 },
+    9: { name: 'Ghost of a Chance', theme: 'day', hero: 'allie', trucks: true, hazards: true, goal: 10, par: 95 },
+    10: { name: 'The Long Night', theme: 'night', hero: 'allie', lizards: true, lizardCap: 5, watch: 0.3, hazards: true, survive: 90, aimDrones: true, droneSpeed: 1.2, noMail: true },
 };
 // mail needed to clear a level (0 = survival / boss)
 export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v.goal || 0]));
@@ -25,12 +32,15 @@ export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v])
 //  bella    - Barky Bella: double jump, shouts speech bubbles
 //  hercules - a grumpy old chihuahua: tiny and fast; double jump, and the
 //             Chupacabra Bite lunge (every kill gives a heart back)
+//  allie    - Lady Alison Fair Paw, a ghostly springer spaniel: double jump, and
+//             SHIFT to ghost (intangible and untouchable for a moment)
 // size scales the hero's hitbox and model alike (Bella biggest, Hercules
 // smallest); modelW is the model width that maps to size 1.
 export const HEROES = {
     corgi: { name: 'Super Corg', maxHP: 4, speed: 7.2, size: 1, modelW: 145 },
     bella: { name: 'Barky Bella', maxHP: 5, speed: 7.2, size: 1.35, modelW: 145 },
     hercules: { name: 'Hercules', maxHP: 3, speed: 9.8, size: 0.75, modelW: 145 },
+    allie: { name: 'Lady Allie', maxHP: 4, speed: 7.6, size: 1.12, modelW: 145 },
 };
 export const heroStats = (h) => HEROES[h] || HEROES.corgi;
 // model scale for cutscenes and credits: same proportions as in play

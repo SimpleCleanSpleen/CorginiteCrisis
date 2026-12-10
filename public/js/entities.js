@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GAME_H, GRAVITY, FLAP_STRENGTH, colliderect } from './config.js';
 import { buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildMailTruck, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
-import { disposeModel } from './toon.js';
+import { disposeModel, noOutline, B as TB, addOutlines } from './toon.js';
 import { sfx } from './sfx.js';
 import { spawnParticles, makeShadow, placeShadow, groundBlast } from './fx.js';
 
@@ -205,7 +205,7 @@ export class Obstacle {
                             if (other.isLizard) {
                                 // plows through the lizard tower, taking each one out
                                 other.kill();
-                            } else if (other.type === 'mailman' || other.type === 'bike' || other.type === 'truck') {
+                            } else if (other.type === 'mailman' || other.type === 'bike' || other.type === 'truck' || other.type === 'van') {
                                 this.markedForDeletion = true;
                                 groundBlast(this.x + this.w / 2, obsArray);
                             } else if (other.type === 'drone' && !other.isFalling) {
@@ -249,8 +249,16 @@ export class Obstacle {
 // ------------------------------------------------------------------ LIZARDS (level 2)
 // They stalk the corgi back and forth, turn around to find him, leap when he's
 // close and stack on each other's heads until the tower reaches him.
+// Every lizard level also has:
+//  - Night Watch lizards (opts.watch): they patrol with a lantern instead of
+//    chasing. Step into the light and an alarm calls drones down on you.
+//  - Return to Sender: a lizard on the ground lobs a parcel that flies at you
+//    and boomerangs back to its hands.
+//  - Drone grabbing: a lizard that leaps into a drone grabs on and dangles
+//    from it, and lets go when it's right above you.
+const CONE_LEN = 520, CONE_HALF = 0.42, CONE_TILT = -0.22;
 export class Lizard {
-    constructor(fromLeft, x) {
+    constructor(fromLeft, x, opts) {
         this.type = 'mailman';
         this.isLizard = true;
         this.w = 104 * G.MAILMAN_SCALE; this.h = 156 * G.MAILMAN_SCALE;
@@ -273,6 +281,113 @@ export class Lizard {
         this.pivot.add(this.inner);
         G.actors.add(this.pivot);
         this.shadow = makeShadow();
+        this.throwCD = 2500 + Math.random() * 3000; this.throwT = 0;
+        if (opts && opts.watch) this.makeWatch();
+    }
+    // a lantern in hand and a cone of light in front of it
+    makeWatch() {
+        this.watch = true;
+        this.alarmCD = 1500; this.alarmT = 0; this.patrolT = 2000 + Math.random() * 2000;
+        this.lamp = new THREE.Group();
+        this.lamp.position.set(this.w * 0.34, this.h * 0.06, 0);
+        const lan = new THREE.Group();
+        TB(lan, 0x3A2E2E, 14, 4, 14, 0, 12, 0); TB(lan, 0x3A2E2E, 16, 4, 16, 0, -12, 0);
+        const glassM = noOutline(new THREE.MeshBasicMaterial({ color: 0xFFE59A }));
+        const gl = new THREE.Mesh(new THREE.BoxGeometry(11, 20, 11), glassM); lan.add(gl);
+        addOutlines(lan);
+        this.lamp.add(lan);
+        const pts = [0, 0, 0], N = 12;
+        for (let i = 0; i <= N; i++) { const a = CONE_TILT - CONE_HALF + (2 * CONE_HALF * i) / N; pts.push(Math.cos(a) * CONE_LEN, Math.sin(a) * CONE_LEN, 0); }
+        const idx = []; for (let i = 1; i <= N; i++) idx.push(0, i, i + 1);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); geo.setIndex(idx);
+        this.coneMat = noOutline(new THREE.MeshBasicMaterial({ color: 0xFFE59A, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+        const cone = new THREE.Mesh(geo, this.coneMat);
+        cone.position.z = -25;
+        this.lamp.add(cone);
+        this.pivot.add(this.lamp);
+    }
+    // is the hero standing in the lantern light?
+    spots(c) {
+        const lx = this.x + this.w / 2 + this.face * this.w * 0.34, ly = this.y + this.h / 2 - this.h * 0.06;
+        const hx = c.x + c.w / 2, hy = c.y + c.h / 2;
+        const d = (hx - lx) * this.face;
+        if (d < 10 || d > CONE_LEN) return false;
+        const ang = Math.atan2(-(hy - ly), d);
+        return Math.abs(ang - CONE_TILT) < CONE_HALF;
+    }
+    updateWatch(frameTime) {
+        const c = G.corg;
+        if (this.alarmCD > 0) this.alarmCD -= frameTime;
+        if (this.alarmT > 0) this.alarmT -= frameTime / 1000;
+        if (this.turnT > 0) {                       // stops, looks around, turns back
+            this.turnT -= frameTime;
+            if (this.turnT <= 0) { this.turnT = 0; this.face = -this.face; this.patrolT = 2200 + Math.random() * 2400; }
+        } else {
+            this.x += this.face * 1.1 * G.dt;
+            this.patrolT -= frameTime;
+            const atEdge = this.entered && (this.face > 0 ? this.x > G.SCREEN_WIDTH - this.w * 1.1 : this.x < this.w * 0.1);
+            if (this.patrolT <= 0 || atEdge) this.turnT = 650;
+        }
+        if (this.state === 'air') {                 // knocked off his feet
+            this.vy += GRAVITY * G.dt; this.x += this.vx * G.dt; this.y += this.vy * G.dt;
+            if (this.y >= this.groundY) { this.y = this.groundY; this.state = 'ground'; this.vx = this.vy = 0; this.tumbling = false; }
+        }
+        if (c && G.gameState === 'PLAY' && this.alarmCD <= 0 && this.entered && !c.ghosting && this.spots(c)) this.raiseAlarm(c);
+        if (!this.entered && this.x > 0 && this.x < G.SCREEN_WIDTH - this.w) this.entered = true;
+        if (this.entered) this.x = Math.max(-this.w * 0.3, Math.min(G.SCREEN_WIDTH - this.w * 0.7, this.x));
+    }
+    raiseAlarm(c) {
+        this.alarmCD = 5500; this.alarmT = 1.2;
+        sfx.alarm();
+        spawnWord('!!', this.x + this.w * 0.2, this.y - 70, 'boss');
+        // a drone dives in at the hero's height, and every lizard nearby pounces
+        const laneH = (SCREEN_HEIGHT * (2 / 3)) / 3;
+        const lane = Math.max(0, Math.min(2, Math.floor((c.y + c.h / 2) / laneH)));
+        const d = new Obstacle('drone', lane); d.aims = true; d.speedMult *= 1.2;
+        G.obstacles.push(d);
+        for (const o of G.obstacles) if (o.isLizard && !o.watch && Math.abs(o.x - c.x) < 600) o.jumpCD = 0;
+    }
+    // Return to Sender: lob a parcel at the hero now and then
+    maybeThrow(dx, frameTime) {
+        if (this.throwCD > 0) { this.throwCD -= frameTime; return; }
+        if (G.gameState !== 'PLAY' || (G.playMode !== 'NORMAL' && G.playMode !== 'DEV') || this.turnT > 0 || !this.entered) return;
+        const ad = Math.abs(dx);
+        if (ad < 280 || ad > 950 || Math.random() > 0.004 * G.dt) return;
+        if (G.obstacles.filter(o => o.type === 'parcel' && !o.markedForDeletion).length >= 2) return;
+        this.throwCD = 4500 + Math.random() * 3500; this.throwT = 0.35;
+        G.obstacles.push(new ReturnParcel(this));
+    }
+    // a drone low enough to leap up and grab
+    droneInReach(obsArray) {
+        for (const o of obsArray) {
+            if (o.type !== 'drone' || o.isFalling || o.isGuidedDescending || o.passenger || o.markedForDeletion || (G.corg && G.corg.ridingDrone === o)) continue;
+            const bottom = o.y + o.h;
+            if (Math.abs((o.x + o.w / 2) - (this.x + this.w / 2)) < 260 && bottom < this.y + 20 && bottom > this.y - 300) return o;
+        }
+        return null;
+    }
+    grab(d) {
+        this.state = 'dangle'; this.drone = d; d.passenger = this;
+        this.vx = this.vy = 0; this.swayT = Math.random() * 6;
+        if (Math.random() < 0.5) sfx.hiss();
+    }
+    letGo() {
+        if (this.drone && this.drone.passenger === this) this.drone.passenger = null;
+        this.drone = null; this.state = 'air'; this.vx = 0; this.vy = 0;
+        this.jumpCD = Math.max(this.jumpCD, 1200);
+    }
+    updateDangle() {
+        const d = this.drone;
+        if (!d || d.markedForDeletion || d.isFalling || d.isGuidedDescending) { this.letGo(); return; }
+        // carried off the screen with it
+        if (d.x + d.w < -80 || d.x > G.SCREEN_WIDTH + 80) { this.markedForDeletion = true; if (d.passenger === this) d.passenger = null; return; }
+        this.swayT += 0.08 * G.dt;
+        this.x = d.x + d.w / 2 - this.w / 2 + Math.sin(this.swayT) * 6;
+        this.y = d.y + d.currentWobble + d.h * 0.72 - this.h * 0.04;
+        // drop on the hero from above
+        const c = G.corg;
+        if (c && G.gameState === 'PLAY' && Math.abs((c.x + c.w / 2) - (this.x + this.w / 2)) < 45 && c.y > this.y + this.h * 0.6 && Math.random() < 0.08 * G.dt) this.letGo();
     }
     get movingRight() { return this.face > 0; }
     stackHeight() { let n = 1, b = this.below; while (b && n < 12) { n++; b = b.below; } return n; }
@@ -297,6 +412,7 @@ export class Lizard {
     kill() {
         if (this.markedForDeletion) return;
         this.markedForDeletion = true;
+        if (this.drone && this.drone.passenger === this) this.drone.passenger = null;
         if (this.climbTarget && this.climbTarget.above === this) this.climbTarget.above = null;
         if (this.above) { this.above.below = null; this.above.state = 'air'; this.above.vy = 0; this.above = null; }
         if (this.below) { this.below.above = null; this.below = null; }
@@ -335,6 +451,9 @@ export class Lizard {
     }
     update(obsArray, frameTime) {
         if (this.markedForDeletion || !G.corg) return;
+        if (this.throwT > 0) this.throwT -= frameTime / 1000;
+        if (this.watch) { this.updateWatch(frameTime); return; }
+        if (this.state === 'dangle') { this.updateDangle(); return; }
         const cx = G.corg.x + G.corg.w / 2, mx = this.x + this.w / 2;
         const dx = cx - mx;
         // turning around is slow and deliberate: they stop, look, then turn
@@ -396,7 +515,7 @@ export class Lizard {
             // bumped into another lizard? climb straight up its back
             if (!this.above && this.entered) {
                 for (const o of obsArray) {
-                    if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb') continue;
+                    if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb' || o.state === 'dangle' || o.watch) continue;
                     const base = o.state === 'stack' ? o.bottom() : o;
                     if (base.state !== 'ground') continue;
                     const ddx = (base.x + base.w / 2) - (this.x + this.w / 2);
@@ -408,12 +527,17 @@ export class Lizard {
                     }
                 }
             }
+            if (this.state === 'ground' && !this.above) this.maybeThrow(dx, frameTime);
+            if (this.state === 'ground' && !this.above && this.jumpCD <= 0 && G.playMode !== 'TUTORIAL') {
+                const d = this.droneInReach(obsArray);
+                if (d && Math.random() < 0.02 * G.dt) { this.jumpCD = 2200; this.leapTo(d.x + d.w / 2 - this.w / 2, d.y + d.h * 0.7); }
+            }
             if (this.state === 'ground' && near && this.jumpCD <= 0 && !this.above && Math.random() < 0.028 * G.dt) {
                 this.jumpCD = 1800 + Math.random() * 1200;
                 // prefer climbing a tower that's closer to the corgi
                 let best = null, bd = 1e9;
                 for (const o of obsArray) {
-                    if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb') continue;
+                    if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb' || o.state === 'dangle' || o.watch) continue;
                     const t = o.top();
                     if (t.state === 'climb') continue;
                     if (t === this || this.carries(t) || t.stackHeight() >= 5) continue;
@@ -427,9 +551,17 @@ export class Lizard {
             this.vy += GRAVITY * G.dt;
             this.x += this.vx * G.dt;
             this.y += this.vy * G.dt;
+            // leapt into a drone? grab on and hang from it
+            if (!this.tumbling) {
+                const r = this.getRect();
+                for (const o of obsArray) {
+                    if (o.type !== 'drone' || o.isFalling || o.isGuidedDescending || o.passenger || o.markedForDeletion || (G.corg && G.corg.ridingDrone === o)) continue;
+                    if (colliderect(r, o.getRect())) { this.grab(o); return; }
+                }
+            }
             if (this.vy > 0 && !this.tumbling) {
                 for (const o of obsArray) {
-                    if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb' || o.above || this.carries(o)) continue;
+                    if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb' || o.state === 'dangle' || o.watch || o.above || this.carries(o)) continue;
                     const landY = o.y - this.h * 0.78;
                     if (Math.abs((o.x + o.w / 2) - (this.x + this.w / 2)) < this.w * 0.5 && this.y >= landY - 6 && this.y <= landY + 24) {
                         this.state = 'stack'; this.below = o; o.above = this;
@@ -456,11 +588,20 @@ export class Lizard {
         this.inner.rotation.y = this.yaw;
         let pose = 'stalk';
         if (this.tumbling) pose = 'look';
+        else if (this.state === 'dangle') pose = 'hang';
+        else if (this.throwT > 0) pose = 'reach';
+        else if (this.watch) pose = this.turnT > 0 ? 'look' : 'walk';
         else if (this.state === 'air') pose = 'leap';
         else if (this.state === 'climb') pose = 'climb';
         else if (this.state === 'stack') pose = this.above ? 'look' : 'reach';
         else if (this.turnT > 0 || this.freezeT > 0) pose = 'look';
         this.inner.userData.update(dtSec, pose);
+        if (this.lamp) {
+            this.lamp.scale.x = this.face;
+            const alarm = this.alarmT > 0 && Math.floor(this.alarmT * 8) % 2 === 0;
+            this.coneMat.color.setHex(this.alarmT > 0 ? (alarm ? 0xFF5A4A : 0xFFB090) : 0xFFE59A);
+            this.coneMat.opacity = this.alarmT > 0 ? 0.35 : 0.18 + Math.sin(performance.now() / 300) * 0.04;
+        }
         placeShadow(this.shadow, this.x + this.w / 2, this.state === 'ground' ? this.y + this.h : this.y + this.h + 100, this.w);
     }
     getRect() { return { x: this.x + this.w * 0.28, y: this.y + this.h * 0.12, w: this.w * 0.44, h: this.h * 0.8 }; }
@@ -532,6 +673,188 @@ export class Truck {
         this.shadow.position.x *= TRUCK_K; this.shadow.position.z = -TRUCK_Z + 10;
     }
     getRect() { return { x: this.x + 10, y: this.y + 20, w: this.w - 20, h: this.h - 20 }; }
+    remove() { G.actors.remove(this.pivot); disposeModel(this.pivot); G.actors.remove(this.shadow); }
+}
+
+// ------------------------------------------------------------------ EXPRESS VAN (Allie's levels)
+// A lizard-driven van that never stops, with a tower of lizards on its roof all
+// the way to the top of the screen: no way over it, no way round it. Ghost through.
+export class ExpressVan {
+    constructor() {
+        this.type = 'van'; this.harmful = true;
+        this.w = TRUCK.bodyW * 1.05; this.h = TRUCK.h * 1.05;
+        this.x = G.SCREEN_WIDTH + 650;           // starts well off screen: you hear it first
+        this.y = SCREEN_HEIGHT - this.h - 14 - TRUCK_LIFT;
+        this.speedMult = 1.7;
+        this.movingRight = false;
+        this.markedForDeletion = false;
+        this.currentWobble = 0;
+        this.pivot = new THREE.Group();
+        this.inner = buildMailTruck(true, { express: true });
+        this.inner.scale.setScalar(1.05);
+        this.inner.position.set(20, -this.h / 2, -30);
+        this.pivot.add(this.inner);
+        // the lizard tower on the cargo roof, two columns wide, up past the top of the screen
+        this.riders = [];
+        const LH = 156 * G.MAILMAN_SCALE, roofY = this.y + this.h - 176 * 1.05;   // screen y of the cargo roof
+        const rows = Math.ceil(roofY / (LH * 0.78));
+        for (let r = 0; r < rows; r++) for (const cx of [-8, 108]) {
+            const m = buildWalker(Math.floor(Math.random() * WALKERS.length), Math.floor(Math.random() * LIZARD_SKINS.length));
+            m.scale.setScalar(LH / 187);
+            m.position.set(cx + (r % 2 ? 10 : -10), -this.h / 2 + 176 * 1.05 + r * LH * 0.78, -20 + (cx > 0 ? 18 : 0));
+            m.rotation.y = 0.3 + (Math.random() - 0.5) * 0.4;
+            m.userData.pose = r === rows - 1 ? 'reach' : (Math.random() < 0.5 ? 'look' : 'hiss');
+            this.pivot.add(m);
+            this.riders.push(m);
+        }
+        G.actors.add(this.pivot);
+        this.shadow = makeShadow();
+        this.warn = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture('HONK HONK!', 'boss'), transparent: true, depthWrite: false }));
+        this.warn.scale.set(170, 106, 1);
+        G.actors.add(this.warn);
+        sfx.honk();
+    }
+    update() {
+        this.x -= G.currentObsSpeed * this.speedMult * G.dt;
+        if (!this.cleared && G.corg && this.x + this.w < G.corg.x) this.cleared = true;
+    }
+    kill() { }                                   // nothing stops the Express
+    draw(dtSec) {
+        this.pivot.position.set(wx(this.x + this.w / 2) * TRUCK_K, wy(this.y + this.h / 2) * TRUCK_K, -TRUCK_Z);
+        this.pivot.scale.setScalar(TRUCK_K);
+        this.inner.userData.update(dtSec, G.currentObsSpeed * this.speedMult);
+        for (const m of this.riders) m.userData.update(dtSec, m.userData.pose);
+        placeShadow(this.shadow, this.x + this.w / 2, SCREEN_HEIGHT - 30, this.w * 1.2 * TRUCK_K);
+        this.shadow.position.x *= TRUCK_K; this.shadow.position.z = -TRUCK_Z + 10;
+        // the warning bubble rides the right edge until the van shows up
+        const off = this.x > G.SCREEN_WIDTH - 60;
+        this.warn.visible = off;
+        if (off) this.warn.position.set(wx(G.SCREEN_WIDTH - 110), wy(SCREEN_HEIGHT - 260) + Math.sin(performance.now() / 70) * 6, 60);
+    }
+    getRect() { return { x: this.x + 14, y: -200, w: this.w - 28, h: this.y + this.h + 200 }; }
+    remove() { G.actors.remove(this.pivot); disposeModel(this.pivot); G.actors.remove(this.shadow); G.actors.remove(this.warn); this.warn.material.dispose(); }
+}
+
+// ------------------------------------------------------------------ SORTING BEAM (Allie's levels)
+// A drone skims the top of the screen and sweeps a scanning beam from the sky to
+// the street. It's far too tall to jump: ghost through it.
+const beamGeo = new THREE.BoxGeometry(1, 1, 1); beamGeo.userData.shared = true;
+export class SortingBeam {
+    constructor() {
+        this.type = 'beam'; this.harmful = true;
+        this.w = G.BASE_DRONE_WIDTH; this.h = this.w * DRONE_ASPECT.j;
+        this.x = G.SCREEN_WIDTH + 30;
+        this.y = -this.h * 0.25;
+        this.speedMult = 1.25;
+        this.movingRight = false;
+        this.markedForDeletion = false;
+        this.currentWobble = 0;
+        this.warmT = 0; this.on = false;
+        this.pivot = new THREE.Group();
+        this.inner = buildDrone('j', { w: this.w });
+        this.inner.position.y = this.h / 2; this.inner.rotation.y = 0.35;
+        this.pivot.add(this.inner);
+        G.actors.add(this.pivot);
+        this.beamMat = noOutline(new THREE.MeshBasicMaterial({ color: 0xFF5A7A, transparent: true, opacity: 0.15, depthWrite: false, blending: THREE.AdditiveBlending }));
+        this.coreMat = noOutline(new THREE.MeshBasicMaterial({ color: 0xFFF0F4, transparent: true, opacity: 0, depthWrite: false }));
+        this.beam = new THREE.Mesh(beamGeo, this.beamMat);
+        this.core = new THREE.Mesh(beamGeo, this.coreMat);
+        G.actors.add(this.beam, this.core);
+        sfx.dash();
+    }
+    get top() { return this.y + this.h * 0.8; }
+    get bottom() { return SCREEN_HEIGHT - 30; }
+    update(obsArray, frameTime) {
+        this.x -= G.currentObsSpeed * this.speedMult * G.dt;
+        this.currentWobble = Math.sin(this.x / 60) * 4;
+        // warms up (a thin flicker) for a moment once it's on screen, then fires
+        if (!this.on && this.x < G.SCREEN_WIDTH - this.w * 0.6) {
+            this.warmT += frameTime;
+            if (this.warmT > 700) { this.on = true; sfx.beam(); }
+        }
+        if (this.on && !this.cleared && G.corg && this.x + this.w / 2 < G.corg.x - 40) this.cleared = true;
+    }
+    kill() { }
+    draw(dtSec) {
+        const cx = this.x + this.w / 2;
+        this.pivot.position.set(wx(cx), wy(this.y + this.currentWobble + this.h / 2), 0);
+        this.inner.userData.update(dtSec, 'walk');
+        const top = this.top, bot = this.bottom, t = performance.now() / 1000;
+        const width = this.on ? 34 + Math.sin(t * 40) * 4 : 6;
+        for (const [m, k] of [[this.beam, 1], [this.core, 0.3]]) {
+            m.position.set(wx(cx), wy((top + bot) / 2), 5);
+            m.scale.set(width * k, bot - top, width * k);
+        }
+        this.beamMat.opacity = this.on ? 0.55 : (Math.floor(t * 12) % 2 ? 0.25 : 0.05);
+        this.coreMat.opacity = this.on ? 0.9 : 0;
+    }
+    getRect() {
+        if (!this.on) return { x: -5000, y: -5000, w: 0, h: 0 };
+        const cx = this.x + this.w / 2;
+        return { x: cx - 16, y: this.top, w: 32, h: this.bottom - this.top };
+    }
+    remove() {
+        G.actors.remove(this.pivot, this.beam, this.core); disposeModel(this.pivot);
+        this.beamMat.dispose(); this.coreMat.dispose();
+    }
+}
+
+// ------------------------------------------------------------------ RETURN TO SENDER
+// A parcel a lizard throws at the hero. It slows, turns round and flies back to
+// the lizard's hands - so it can get you twice.
+export class ReturnParcel {
+    constructor(thrower) {
+        this.type = 'parcel'; this.harmful = true;
+        this.thrower = thrower;
+        this.w = 62 * G.ITEM_SCALE; this.h = 50 * G.ITEM_SCALE;
+        this.dir = thrower.face;
+        this.x = thrower.x + thrower.w / 2 + this.dir * thrower.w * 0.3 - this.w / 2;
+        this.y = thrower.y + thrower.h * 0.2;
+        const c = G.corg;
+        this.ty = Math.max(SCREEN_HEIGHT * 0.3, Math.min(SCREEN_HEIGHT - 50 - this.h, c ? c.y + c.h / 2 - this.h / 2 : this.y));
+        this.vx = this.dir * 15; this.ax = -this.dir * 0.21;
+        this.returning = false;
+        this.markedForDeletion = false;
+        this.currentWobble = 0;
+        this.pivot = new THREE.Group();
+        const box = new THREE.Group();
+        TB(box, 0xC9A27A, this.w, this.h, this.w * 0.7, 0, 0, 0);
+        TB(box, 0xE8D3A8, this.w + 1, 8, this.w * 0.7 + 1, 0, 0, 0);
+        TB(box, 0xE8D3A8, 8, this.h + 1, this.w * 0.7 + 1, 0, 0, 0);
+        TB(box, 0xC9445A, this.w * 0.36, this.h * 0.24, 2, -this.w * 0.2, this.h * 0.24, this.w * 0.36);
+        addOutlines(box);
+        this.box = box;
+        this.pivot.add(box);
+        G.actors.add(this.pivot);
+        this.shadow = makeShadow();
+        sfx.toss();
+        if (Math.random() < 0.5) spawnWord('Return to sender!', thrower.x, thrower.y - 70, 'boss');
+    }
+    get movingRight() { return this.vx > 0; }
+    update() {
+        this.vx = Math.max(-18, Math.min(18, this.vx + this.ax * G.dt));
+        this.x += this.vx * G.dt;
+        if (!this.returning && Math.sign(this.vx) === -this.dir) this.returning = true;
+        const t = this.thrower;
+        if (this.returning && t && !t.markedForDeletion && t.state !== 'dangle') {
+            this.ty = t.y + t.h * 0.2;
+            const tx = t.x + t.w / 2 - this.w / 2;
+            if ((this.x - tx) * this.dir <= 0) { this.markedForDeletion = true; t.throwT = 0.3; }   // caught it
+        }
+        this.y += (this.ty - this.y) * Math.min(1, 0.08 * G.dt);
+    }
+    kill() {
+        if (this.markedForDeletion) return;
+        this.markedForDeletion = true;
+        spawnParticles(this.x + this.w / 2, this.y + this.h / 2, ['#C9A27A', '#E8D3A8', '#8D6A55'], 16);
+    }
+    draw(dtSec) {
+        this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2), 20);
+        this.box.rotation.z -= this.vx * 0.012 * (dtSec * 60);
+        this.box.rotation.y += dtSec * 3;
+        placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.w);
+    }
+    getRect() { return { x: this.x + 6, y: this.y + 6, w: this.w - 12, h: this.h - 12 }; }
     remove() { G.actors.remove(this.pivot); disposeModel(this.pivot); G.actors.remove(this.shadow); }
 }
 
@@ -621,6 +944,13 @@ export function spawnGrumble(hero) {
     G.actors.add(sp);
     bubbles.push({ sp, x: hero.x + hero.w * 0.3, y: hero.y - 90, w: 120, h: 75, vx: 0, vy: -1.2, life: 1.3, t: 0, harmless: true, sx: 130, sy: 82 });
     sfx.grumble();
+}
+// a word that pops up and floats away (alarms, taunts) - it doesn't hit anything
+export function spawnWord(word, x, y, style) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, style), transparent: true, depthWrite: false }));
+    sp.scale.set(1, 1, 1);
+    G.actors.add(sp);
+    bubbles.push({ sp, x, y, w: 120, h: 75, vx: 0, vy: -1.2, life: 1.3, t: 0, harmless: true, sx: 130, sy: 82 });
 }
 export function updateBubbles(dtSec) {
     for (const b of bubbles) {

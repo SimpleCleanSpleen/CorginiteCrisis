@@ -1069,6 +1069,141 @@ export function buildSugarAndSash() {
     return addOutlines(g);
 }
 
+// ------------------------------------------------------------ OLDE WILLOW ANTIQUES
+// A dusty bottle-green antique shop. In its window hangs the portrait of Lady
+// Alison Fair Paw - an English springer spaniel - which glows after dark.
+export function portraitTex() {
+    return canvasTex(256, 320, (c, W, H) => {
+        const bg = c.createRadialGradient(W / 2, H * 0.45, 20, W / 2, H / 2, W * 0.8);
+        bg.addColorStop(0, '#4C6B58'); bg.addColorStop(1, '#1E2E26');
+        c.fillStyle = bg; c.fillRect(0, 0, W, H);
+        const K = '#2A262C', Wt = '#F4F0E8';
+        // shoulders and the white bib
+        c.fillStyle = K; c.beginPath(); c.ellipse(W / 2, H + 10, 120, 90, 0, 0, 7); c.fill();
+        c.fillStyle = Wt; c.beginPath(); c.ellipse(W / 2, H + 20, 62, 80, 0, 0, 7); c.fill();
+        // pearls
+        for (let i = 0; i <= 10; i++) { const a = Math.PI * (0.15 + 0.7 * i / 10); c.fillStyle = '#FFF6EE'; c.strokeStyle = '#B8A890'; c.lineWidth = 1.5; c.beginPath(); c.arc(W / 2 + Math.cos(a) * 64, 246 + Math.sin(a) * 26, 6, 0, 7); c.fill(); c.stroke(); }
+        // long feathered ears
+        for (const s of [-1, 1]) {
+            c.fillStyle = K; c.beginPath();
+            c.moveTo(W / 2 + s * 40, 100);
+            c.bezierCurveTo(W / 2 + s * 100, 110, W / 2 + s * 104, 200, W / 2 + s * 86, 262);
+            for (let k = 0; k < 4; k++) c.quadraticCurveTo(W / 2 + s * (78 - k * 8), 274 - (k % 2) * 6, W / 2 + s * (70 - k * 8), 262);
+            c.bezierCurveTo(W / 2 + s * 50, 220, W / 2 + s * 40, 160, W / 2 + s * 30, 120);
+            c.fill();
+        }
+        // head, the white blaze and muzzle, freckles
+        c.fillStyle = K; c.beginPath(); c.ellipse(W / 2, 140, 58, 64, 0, 0, 7); c.fill();
+        c.fillStyle = Wt; c.beginPath(); c.moveTo(W / 2 - 6, 80); c.lineTo(W / 2 + 6, 80); c.lineTo(W / 2 + 18, 160); c.lineTo(W / 2 - 18, 160); c.fill();
+        c.beginPath(); c.ellipse(W / 2, 182, 40, 32, 0, 0, 7); c.fill();
+        c.fillStyle = K; for (const [fx, fy] of [[-24, 186], [-16, 196], [-28, 198], [20, 188], [28, 196], [14, 200], [-8, 206], [8, 208]]) { c.beginPath(); c.arc(W / 2 + fx, fy, 2.6, 0, 7); c.fill(); }
+        c.fillStyle = '#161418'; c.beginPath(); c.ellipse(W / 2, 170, 15, 11, 0, 0, 7); c.fill();
+        c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); c.ellipse(W / 2 - 5, 166, 5, 3, 0, 0, 7); c.fill();
+        for (const s of [-1, 1]) {
+            c.fillStyle = '#4A2A1A'; c.beginPath(); c.ellipse(W / 2 + s * 26, 136, 9, 10, 0, 0, 7); c.fill();
+            c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(W / 2 + s * 26 - 3, 132, 3, 0, 7); c.fill();
+        }
+        // a dusty varnish
+        c.fillStyle = 'rgba(255,230,170,0.08)'; c.fillRect(0, 0, W, H);
+    });
+}
+// the framed portrait: origin at the centre of the canvas; glows at night
+export function buildPortrait(glow) {
+    const g = new THREE.Group();
+    const GOLD = 0xD9B25A, GOLD2 = 0xB8903E;
+    const tex = portraitTex();
+    const mat = noOutline(new THREE.MeshToonMaterial({ map: tex, emissive: 0x000000, emissiveMap: tex }));
+    if (glow) glowMats.push({ mat, intensity: 0.85 });
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(64, 80), mat);
+    pic.position.z = 2;
+    g.add(pic);
+    B(g, GOLD, 80, 8, 6, 0, 44, 1); B(g, GOLD, 80, 8, 6, 0, -44, 1);
+    B(g, GOLD, 8, 96, 6, -40, 0, 1); B(g, GOLD, 8, 96, 6, 40, 0, 1);
+    for (const [x, y] of [[-40, 44], [40, 44], [-40, -44], [40, -44]]) S(g, GOLD2, 6, 6, 4, x, y, 3);
+    S(g, GOLD2, 10, 6, 4, 0, 50, 3);
+    const plq = canvasTex(256, 48, (c, w, h) => { frame(c, w, h, '#D9B25A', '#8A6A2E', 6); text(c, 'LADY ALISON FAIR PAW', w / 2, h / 2 + 2, w - 24, 26, 'bold {s}px Georgia', '#3A2A1A'); });
+    const pm = new THREE.Mesh(new THREE.PlaneGeometry(52, 10), noOutline(ttoon(plq)));
+    pm.position.set(0, -54, 3); g.add(pm);
+    return g;
+}
+export function buildAntiqueShop() {
+    const W = 300, GF = 170, UF = 150, D = 180;
+    const GREEN = 0x2F5A4A, GREEN2 = 0x24483B, GOLD = 0xD9B25A, CREAM_W = 0xE2D3B4, BRK = 0xA8604E;
+    const g = new THREE.Group();
+    // brick body and a cream upper storey
+    B(g, BRK, W, GF + UF + 20, D, 0, (GF + UF + 20) / 2, -D / 2);
+    B(g, CREAM_W, W - 6, UF, 6, 0, GF + 20 + UF / 2, 2);
+    roofCornice(g, W - 8, D, GF + UF + 20, GREEN2);
+    // bottle-green shopfront with gold trim, built round the display window
+    const winW = 172, winH = 104, wx0 = -40, wy0 = 72, FZ = 8;
+    const wl = wx0 - winW / 2, wr = wx0 + winW / 2, wb = wy0 - winH / 2, wt = wy0 + winH / 2, dl = 98 - 27, dr = 98 + 27;
+    B(g, GREEN, W - 10, wb, 8, 0, wb / 2, FZ);
+    B(g, GREEN, W - 10, GF - wt, 8, 0, (wt + GF) / 2, FZ);
+    B(g, GREEN, wl + (W / 2 - 5), winH, 8, (-(W / 2 - 5) + wl) / 2, wy0, FZ);
+    B(g, GREEN, dl - wr, winH, 8, (wr + dl) / 2, wy0, FZ);
+    B(g, GREEN, (W / 2 - 5) - dr, winH, 8, (dr + W / 2 - 5) / 2, wy0, FZ);
+    B(g, GOLD, W - 6, 6, 12, 0, GF + 2, 10);
+    for (const px of [-W / 2 + 12, W / 2 - 12]) { B(g, GREEN2, 16, GF, 12, px, GF / 2, 10); B(g, GOLD, 20, 8, 14, px, GF - 8, 11); }
+    // fascia sign
+    const sign = canvasTex(512, 96, (c, w, h) => {
+        c.fillStyle = '#24483B'; c.fillRect(0, 0, w, h);
+        c.strokeStyle = '#D9B25A'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16);
+        text(c, 'OLDE WILLOW ANTIQUES', w / 2, h / 2 + 3, w - 50, 54, 'bold {s}px Georgia', '#F0D48A', '#3A2A1A', 4);
+    });
+    panel(g, W - 20, 42, 8, GREEN2, sign, 0, GF - 26, 14);
+    // the display window: a dim, cluttered room behind glass
+    const room = canvasTex(256, 160, (c, w, h) => {
+        const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#3A3028'); gr.addColorStop(1, '#1E1814');
+        c.fillStyle = gr; c.fillRect(0, 0, w, h);
+        c.fillStyle = 'rgba(255,220,150,0.12)'; for (let i = 0; i < 5; i++) c.fillRect(i * 52 + 8, 10, 30, h - 20);
+    });
+    panel(g, winW, winH, 2, GREEN2, room, wx0, wy0, 1, 0.35);
+    B(g, GOLD, winW + 12, 6, 10, wx0, wy0 + winH / 2 + 3, 12); B(g, GOLD, winW + 12, 6, 10, wx0, wy0 - winH / 2 - 3, 12);
+    B(g, GREEN2, 6, winH, 10, wx0 - winW / 2 - 3, wy0, 12); B(g, GREEN2, 6, winH, 10, wx0 + winW / 2 + 3, wy0, 12);
+    B(g, 0x6B4B3A, winW, 8, 8, wx0, wy0 - winH / 2 + 4, 6);          // display shelf
+    const pt = buildPortrait(true); pt.scale.setScalar(0.92); pt.position.set(wx0 + 6, wy0 + 8, 3); g.add(pt);
+    g.userData.portrait = pt;
+    // a faint ghostly halo round the painting, only after dark
+    // (black + additive by day = invisible; the night glow lights up its blue map)
+    const haloTex = canvasTex(128, 128, (c, w, h) => {
+        const gr = c.createRadialGradient(w / 2, h / 2, 6, w / 2, h / 2, w / 2);
+        gr.addColorStop(0, 'rgba(160,215,255,0.9)'); gr.addColorStop(1, 'rgba(160,215,255,0)');
+        c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    });
+    const haloMat = noOutline(new THREE.MeshToonMaterial({ color: 0x000000, emissive: 0x000000, emissiveMap: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glowMats.push({ mat: haloMat, intensity: 0.7 });
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(150, 170), haloMat);
+    halo.position.set(wx0 + 6, wy0 + 8, 2); g.add(halo);
+    // gramophone and grandfather clock in the window
+    const gram = G(g, wx0 - 62, wy0 - winH / 2 + 8, 4);
+    B(gram, 0x6B4B3A, 22, 12, 18, 0, 6, 0); const horn = Co(gram, GOLD, 14, 30, 6, 26, 0, 16); horn.rotation.z = -0.9;
+    const clk = G(g, wx0 + 66, wy0 - winH / 2 + 8, 4);
+    B(clk, 0x5A3A2A, 20, 84, 14, 0, 42, 0); const face = Cy(clk, 0xF2E6C8, 8, 8, 3, 0, 70, 8, 16); face.rotation.x = Math.PI / 2;
+    // glass over the window
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(winW, winH), noOutline(new THREE.MeshBasicMaterial({ color: 0xBFD8D0, transparent: true, opacity: 0.12, depthWrite: false })));
+    gl.position.set(wx0, wy0, 11); g.add(gl);
+    // the door, with a little bell
+    shopDoor(g, 54, 124, 98, 9, GREEN2, 0x6E8A80);
+    S(g, GOLD, 4, 5, 4, 98, 136, 14);
+    // upper floor: two tall sash windows with flower boxes
+    for (const k of [-0.25, 0.25]) {
+        glass(g, 56, 86, k * W, GF + 20 + UF / 2 + 6, 4, 0x6E8A80, 0.4);
+        B(g, CREAM_W, 66, 6, 10, k * W, GF + 20 + UF / 2 + 52, 6);
+        flowerBox(g, 64, k * W, GF + 20 + UF / 2 - 40, 5, 0xC9A0E0);
+    }
+    // a hanging sign: EST. 1891
+    const hs = canvasTex(160, 120, (c, w, h) => { frame(c, w, h, '#24483B', '#D9B25A', 8); text(c, 'EST.', w / 2, 40, w - 40, 28, 'bold {s}px Georgia', '#F0D48A'); text(c, '1891', w / 2, 80, w - 40, 40, 'bold {s}px Georgia', '#F0D48A'); });
+    const hsg = hangSign(g, W / 2 - 4, GF + 70, 1, null, 44, 0);
+    const hm = new THREE.Mesh(new THREE.PlaneGeometry(44, 33), noOutline(ttoon(hs, { side: THREE.DoubleSide })));
+    hm.position.set(hsg.userData.hangX, -30, 0); hsg.add(hm);
+    // a chair out front
+    const ch = G(g, -110, 0, 46);
+    B(ch, 0x6B4B3A, 26, 4, 24, 0, 22, 0); B(ch, 0x6B4B3A, 26, 30, 4, 0, 38, -11);
+    for (const [x, z] of [[-11, -10], [11, -10], [-11, 10], [11, 10]]) B(ch, 0x6B4B3A, 3, 22, 3, x, 11, z);
+    g.userData.width = W + 20;
+    return addOutlines(g);
+}
+
 export const LANDMARKS = [
     { id: 'gym', build: buildGym },
     { id: 'uthoff', build: buildUthoff },
@@ -1079,6 +1214,7 @@ export const LANDMARKS = [
     { id: 'lunasbirb', build: buildLunasBirbShop },
     { id: 'charlottes', build: buildCharlottesSports },
     { id: 'sugarsash', build: buildSugarAndSash },
+    { id: 'antiques', build: buildAntiqueShop },
 ];
 export const FONTS = ['100px "Lilita One"', '800 100px Rubik', '100px Bungee', 'bold 100px "Patrick Hand"', '100px VT323'];
 

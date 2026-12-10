@@ -3,6 +3,7 @@
 export const BARK = { type: 'dialogue', speaker: 'AGENT BARKLEE', image: 'assets/agentBarklee.png' };
 export const BELLA = { type: 'dialogue', speaker: 'BARKY BELLA', image: 'PORTRAIT:bella' };
 export const HERC = { type: 'dialogue', speaker: 'HERCULES', image: 'PORTRAIT:hercules' };
+export const ALLIE = { type: 'dialogue', speaker: 'LADY ALLIE', image: 'PORTRAIT:allie' };
 export const say = (who, text) => Object.assign({}, who, { text });
 // Before level 2: Barklee's briefing, cut off by the ambush (level 2 IS the ambush)
 export const preLevel2Cutscene = [
@@ -53,11 +54,40 @@ export const postLevel6Cutscene = [
     say(BARK, "The last of the scales are digging in around his old street. Hercules, you know that turf better than anyone."),
     say(HERC, "Hmph. Fine. I'll show you how it's done. Then I'm taking a nap."),
 ];
-// After level 7: the (for now) ending
+// After level 7: the street's clear by day... but not by night (into level 8)
 export const postLevel7Cutscene = [
     say(HERC, "...and STAY off my lawn!"),
-    say(BARK, "The district is clear and the mail is safe. Corg, Bella, Hercules - you are, officially, the goodest dogs."),
-    say(BELLA, "Group photo. Now. Hercules, smile."),
-    say(HERC, "I AM smiling."),
-    say(BARK, "Rest up. The Postmaster General had a lot of friends, and they're not going to like this. To be continued..."),
+    say(BARK, "The district is clear in daylight. But my night patrol keeps spotting lizards with lanterns creeping around Olde Willow Antiques after dark."),
+    say(BELLA, "Lizards. Antiques. Midnight. That's giving haunted."),
+    say(HERC, "Haunted, schmaunted. It's MY street. I'll go see what they're up to. Somebody fetch my good sweater."),
+    say(BARK, "Stay out of those lanterns, Hercules. If one of them spots you, every drone on the block comes calling. And watch out for flying parcels. Barklee out."),
+];
+// After level 8: Hercules finds the haunted portrait (part E), and meets Lady Allie
+export const postLevel8Cutscene = [
+    { type: 'action3d', part: 'E' },
+    say(ALLIE, "Oh, good heavens, I've given you a fright! Do forgive me, dear boy. I am Lady Alison Fair Paw, of the Surrey Fair Paws. But please, call me Allie. Everyone always has."),
+    say(HERC, "You're... see-through."),
+    say(ALLIE, "Only now and then. I've been in that frame since, oh... what year is it? Is the Queen keeping well? Do the trams still run on the high street?"),
+    say(BELLA, "Ma'am. Respectfully. That is SO 1890s."),
+    say(ALLIE, "I've watched those scaly postmen from my window for simply ages, skulking about with their lanterns and their dreadful little flying contraptions. Whatever are those buzzing things?"),
+    say(BARK, "Drones, ma'am. Lady Allie, the scales are bringing out sorting beams and express vans next. We could use a dog who can walk through walls."),
+    say(ALLIE, "Walk through them? Darling, I GLIDE through them. Press SHIFT and I'll go all ghostly. Nothing can touch me for a moment. Then I need a little breather. I am over a hundred, you know."),
+    say(HERC, "Hmph. Finally, somebody older than me."),
+    say(ALLIE, "Oh, you sweet thing. Shall we have a spot of tea first? No? Right then. Tally-ho!"),
+];
+// After level 9: the scales throw everything at one last night (into level 10)
+export const postLevel9Cutscene = [
+    say(ALLIE, "Splendid! I haven't had such fun since the Coronation. ...Which one? Oh, the one with the lovely hats."),
+    say(BARK, "Bad news. The scales are throwing everything they've got at us tonight: sorting beams, express vans, lantern patrols, the whole fleet."),
+    say(BELLA, "An all-nighter? Love that for us. Not."),
+    say(ALLIE, "Then we shan't let them post a single letter. Chin up, everyone. It's only one long night. Hold the street until sunrise!"),
+];
+// After level 10: sunrise, and the end
+export const postLevel10Cutscene = [
+    say(BARK, "Sunrise. The fleet's grounded and the lantern patrol has scattered. That's it, team. The street is ours."),
+    say(ALLIE, "What a lovely morning. Do you know, I don't believe I've felt so alive in a hundred years. Which is a funny thing for me to say, all things considered."),
+    say(HERC, "Don't get mushy."),
+    say(BELLA, "Group photo! Allie, can you even show up in photos?"),
+    say(ALLIE, "Darling, I am ALWAYS photogenic."),
+    say(BARK, "Super Corg, Barky Bella, Hercules, Lady Allie: the goodest dogs on the street. Barklee out."),
 ];

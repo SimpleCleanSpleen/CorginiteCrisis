@@ -3,10 +3,12 @@
 //  bella    - double jump with a flip, SHIFT shouts speech bubbles (left or right)
 //  hercules - tiny and fast: double jump, SHIFT lunges into the Chupacabra
 //             Bite that takes enemies out (and heals a heart per kill)
+//  allie    - Lady Allie: double jump, SHIFT ghosts - see-through, blue and
+//             untouchable for GHOST_MS, then a GHOST_MS cooldown
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GRAVITY, FLAP_STRENGTH, BACKGROUND_SCROLL_SPEED, heroStats } from './config.js';
-import { buildCorgi, buildBella, buildHercules } from './models.js';
+import { buildCorgi, buildBella, buildHercules, buildAllie } from './models.js';
 import { noOutline } from './toon.js';
 import { sfx } from './sfx.js';
 import { makeShadow, placeShadow, spawnParticles } from './fx.js';
@@ -31,11 +33,28 @@ function copyPose(src, dst) {
     src.traverse(o => a.push(o)); dst.traverse(o => b.push(o));
     for (let i = 0; i < a.length && i < b.length; i++) { b[i].position.copy(a[i].position); b[i].quaternion.copy(a[i].quaternion); b[i].scale.copy(a[i].scale); }
 }
-// Build the three hero models once (they're reused for every run and in cutscenes)
+// Lady Allie's ghosting: swap every mesh to one see-through blue material (and
+// hide the outline hulls), or put the real materials back.
+export const GHOST_MS = 1200;
+const ghostMat = noOutline(new THREE.MeshBasicMaterial({ color: 0x9FD8FF, transparent: true, opacity: 0.45, depthWrite: false }));
+ghostMat.userData.cached = true;
+export function setGhostLook(model, on) {
+    if (!model || !!model.userData.ghostly === on) return;
+    model.userData.ghostly = on;
+    model.traverse(o => {
+        if (!o.isMesh) return;
+        if (o.userData.isHull) { o.visible = !on; return; }
+        if (on) { o.userData.realMat = o.material; o.material = ghostMat; }
+        else if (o.userData.realMat) { o.material = o.userData.realMat; o.userData.realMat = null; }
+    });
+}
+export function ghostFlicker(t) { ghostMat.opacity = 0.38 + Math.sin(t * 9) * 0.1; }
+// Build the hero models once (they're reused for every run and in cutscenes)
 export function initHeroes() {
     heroModels.corgi = buildCorgi();
     heroModels.bella = buildBella();
     heroModels.hercules = buildHercules();
+    heroModels.allie = buildAllie();
     for (const m of Object.values(heroModels)) { m.visible = false; G.actors.add(m); }
     shadow = makeShadow();
     for (let i = 0; i < 6; i++) ghostPool.push(makeGhost(heroModels.corgi));
@@ -64,8 +83,11 @@ export class Hero {
         this.pose = 'stand';
         this.facing = 1;
         this.yaw = FACE_RIGHT;
+        this.ghostT = 0; this.ghostCD = 0;
+        setGhostLook(this.model, false);
     }
     get maxHP() { return this.stats.maxHP; }
+    get ghosting() { return this.ghostT > 0; }
     resize() {
         const k = this.stats.size;
         this.w = 121 * G.CORGI_SCALE * k;
@@ -115,6 +137,19 @@ export class Hero {
                 this.shootCooldown = 380;
                 this.shoutT = 0.25;
                 spawnBubble(this);
+            }
+        } else if (this.hero === 'allie') {
+            if (this.ghostT > 0) {
+                this.ghostT -= frameTime;
+                if (this.ghostT <= 0) { this.ghostT = 0; this.ghostCD = GHOST_MS; setGhostLook(this.model, false); sfx.unghost(); }
+            } else if (this.ghostCD > 0) {
+                this.ghostCD -= frameTime;
+                // a little sparkle when she's ready to ghost again
+                if (this.ghostCD <= 0) spawnParticles(this.x + this.w / 2, this.y + this.h * 0.4, ['#CFEFFF', '#9FD8FF', '#FFFFFF'], 8);
+            } else if (keys.shift && playing) {
+                this.ghostT = GHOST_MS;
+                setGhostLook(this.model, true);
+                sfx.ghost();
             }
         } else if (this.hero === 'hercules') {
             if (keys.shift && this.dashCooldown <= 0 && !this.isDashing && playing) {
@@ -224,6 +259,7 @@ export class Hero {
         else if (isJumpingUp) this.pose = 'jump';
         else if (isGrounded || this.ridingDrone) this.pose = (this.ridingDrone && !isMoving) ? 'stand' : 'walk';
         else this.pose = 'fall';
+        if (this.ghosting && !isGrounded && !this.ridingDrone) this.pose = 'ghost';
         if (this.hero !== 'corgi') {
             if (this.flipT > 0) this.pose = 'flip';
             else if (this.shoutT > 0 && this.pose !== 'jump' && this.pose !== 'fall') this.pose = 'shout';
@@ -231,7 +267,8 @@ export class Hero {
     }
     draw(dtSec) {
         const m = this.model;
-        m.visible = this.held || !(G.invulnTimer > 0 && Math.floor(performance.now() / 90) % 2 === 0);
+        m.visible = this.held || this.ghosting || !(G.invulnTimer > 0 && Math.floor(performance.now() / 90) % 2 === 0);
+        if (this.ghosting) ghostFlicker(performance.now() / 1000);
         m.position.set(wx(this.x + this.w / 2), wy(this.y + this.h), 30);
         if (this.flipT > 0) this.flipT = Math.max(0, this.flipT - dtSec);
         if (this.shoutT > 0) this.shoutT = Math.max(0, this.shoutT - dtSec);
@@ -256,7 +293,8 @@ export class Hero {
         return { x: this.x + this.w * 0.15, y: this.y + this.h * 0.2, w: this.w * 0.7, h: this.h * 0.65 };
     }
     hide() {
-        for (const m of Object.values(heroModels)) m.visible = false;
+        this.ghostT = 0;
+        for (const m of Object.values(heroModels)) { m.visible = false; setGhostLook(m, false); }
         shadow.visible = false;
         this.afterImages.forEach(a => { if (a.ghost) a.ghost.visible = false; });
         this.afterImages = [];

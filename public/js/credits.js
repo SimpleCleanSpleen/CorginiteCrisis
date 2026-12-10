@@ -2,7 +2,8 @@
 // street behind them. Plays after the final level (and from CREDITS on the menu).
 //
 // The background is a loop of short "acts", one after another:
-//   parade  - Corg, Bella and Hercules strut across; Corg does flips
+//   parade  - Corg, Bella, Hercules and Lady Allie strut across; Corg does flips,
+//             Allie floats by as a ghost
 //   chase   - lizards sneak in, Hercules yells at them, they run for it
 //   surf    - Super Corg surfs a drone across the sky
 //   saucer  - the Postmaster General's saucer drifts over, dropping parcels
@@ -14,6 +15,7 @@ import { buildMothership, buildPackage } from './boss.js';
 import { GROUND_Y } from './world.js';
 import { disposeModel } from './toon.js';
 import { heroModelScale } from './config.js';
+import { setGhostLook, ghostFlicker } from './hero.js';
 import { sfx } from './sfx.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = Math.PI + 0.3;
@@ -32,7 +34,7 @@ export class Credits {
         this.group = new THREE.Group();
         this.api.scene.add(this.group);
         // the dogs at their story sizes; gameplay sizes come back in finish()
-        this.heroScales = [[this.api.corgModel, 'corgi'], [this.api.bellaModel, 'bella'], [this.api.hercModel, 'hercules']]
+        this.heroScales = [[this.api.corgModel, 'corgi'], [this.api.bellaModel, 'bella'], [this.api.hercModel, 'hercules'], [this.api.allieModel, 'allie']]
             .map(([m, h]) => { const old = m.scale.x; m.scale.setScalar(heroModelScale(h)); return [m, old]; });
         this.actors = [];
         this.sprites = [];
@@ -50,7 +52,8 @@ export class Credits {
         if (this.done) return;
         this.done = true;
         this.box.style.display = 'none';
-        for (const m of [this.api.corgModel, this.api.bellaModel, this.api.hercModel]) m.visible = false;
+        for (const m of [this.api.corgModel, this.api.bellaModel, this.api.hercModel, this.api.allieModel]) m.visible = false;
+        setGhostLook(this.api.allieModel, false);
         for (const [m, s] of this.heroScales) m.scale.setScalar(s);
         for (const a of this.actors) if (!a.hero) { this.group.remove(a.m); disposeModel(a.m); }
         for (const s of this.sprites) { this.group.remove(s.sp); s.sp.material.map.dispose(); s.sp.material.dispose(); }
@@ -138,7 +141,7 @@ export class Credits {
             }
             if (m.userData.update) {
                 let st = a.state;
-                if (a.hero && a.y > GROUND_Y + 1 && !a.riding) st = a.flip > 0 ? 'flip' : a.vy > 0 ? 'jump' : 'fall';
+                if (a.hero && a.y > GROUND_Y + 1 && !a.riding && a.state !== 'ghost') st = a.flip > 0 ? 'flip' : a.vy > 0 ? 'jump' : 'fall';
                 m.userData.update(dt, st);
             }
             if (a.pilot) a.pilot.userData.update(dt, 'sit');
@@ -170,13 +173,18 @@ export class Credits {
         const c = tag(this.hero('corg', { x: -1000, vx: 300, face: 1 }));
         const b = tag(this.hero('bella', { x: -1180, vx: 300, face: 1 }));
         const h = tag(this.hero('herc', { x: -1420, vx: 300, face: 1, z: 50 }));
-        let flips = 0, said = 0;
+        const al = tag(this.hero('allie', { x: -1700, vx: 300, face: 1, z: 10 }));
+        let flips = 0, said = 0, ghost = 0;
         act.update = (dt, t) => {
             if (c.x > -500 + flips * 380 && flips < 3) { flips++; this.hop(c, 900, true); }
             if (b.x > -160 && said === 0) { said = 1; this.hop(b, 820, false); this.say(['SLAY!', 'YAAAS!', 'BORK!'][Math.floor(Math.random() * 3)], b.x + 60, GROUND_Y + 190); }
             if (h.x > 40 && said === 1) { said = 2; h.vx = 0; h.state = 'glide'; this.say('HMPH.', h.x + 40, GROUND_Y + 150, 'grump'); }
             if (said === 2 && t > 7.2) { said = 3; h.vx = 520; h.state = 'walk'; }
-            return said === 3;
+            // Allie drifts along as a ghost for a bit, then lands with a curtsy
+            if (ghost === 0 && al.x > -500) { ghost = 1; setGhostLook(al.m, true); al.state = 'ghost'; al.y = GROUND_Y + 60; sfx.ghost(); this.say('Tally-ho!', al.x + 60, GROUND_Y + 220, 'allie'); }
+            if (ghost === 1 && al.x > 150) { ghost = 2; setGhostLook(al.m, false); al.state = 'walk'; al.y = GROUND_Y; sfx.unghost(); }
+            if (ghost === 1) ghostFlicker(t);
+            return said === 3 && ghost === 2;
         };
         return act;
     }

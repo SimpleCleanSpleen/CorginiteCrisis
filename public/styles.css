@@ -517,12 +517,13 @@ canvas {
 .go-score { font-family: 'Lilita One', sans-serif; font-size: 32px; letter-spacing: 1px; margin-bottom: 6px; text-align: center; }
 
 /* training menu */
-.tut-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; width: 100%; margin-bottom: 8px; }
+.tut-cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; width: 100%; margin-bottom: 8px; }
 .tut-col { display: flex; flex-direction: column; align-items: stretch; }
 .tut-col .menu-btn { margin: 5px 0; font-size: 24px; padding: 8px 14px; }
 .tut-hero { font-family: 'Lilita One', sans-serif; font-size: 26px; letter-spacing: 2px; text-align: center; color: #F7E3A9; background: #3F8A78; border-radius: 10px; padding: 3px; margin-bottom: 4px; }
 .tut-hero.bella { background: #2F2B33; }
 .tut-hero.herc { background: #C98E4C; }
+.tut-hero.allie { background: #7A6AC9; }
 .tut-locked { text-align: center; font-weight: 700; font-size: 19px; padding: 20px 6px; opacity: 0.75; display: none; }
 
 /* dev */

@@ -838,6 +838,97 @@ export function buildBella() {
     return root;
 }
 
+// ---------------------------------------------------------------- LADY ALLIE (ghostly springer spaniel)
+// Lady Alison Fair Paw: an English springer spaniel - black coat, white blaze
+// and chest, freckled white legs and muzzle, long feathered ears - wearing a
+// string of pearls. Poses: walk, stand, jump, flip, fall, dive, ghost (floating).
+export function buildAllie() {
+    const root = new THREE.Group();
+    const rig = G(root);
+    const K = 0x2A262C, K2 = 0x3C3740, W = 0xF4F0E8, W2 = 0xE2DCD2, FR = 0x2A262C;
+    const body = G(rig, 0, 64, 0);
+    S(body, K, 54, 27, 25, 0, 2, 0);                // black saddle
+    S(body, W, 44, 18, 20, 4, -9, 0);               // white belly
+    S(body, K, 28, 29, 25, 34, 3, 0);
+    S(body, W, 22, 26, 22, 46, -2, 0);              // white chest ruff
+    S(body, K, 27, 27, 24, -38, 3, 0);
+    const head = G(body, 62, 36, 0);
+    S(head, K, 22, 21, 20, 0, 2, 0);                // domed black head
+    const blaze = S(head, W, 12, 4.5, 4, 13, 12, 0); blaze.rotation.z = -0.75;   // the white blaze up her forehead
+    S(head, W, 21, 12, 13, 20, -7, 0);              // long white muzzle
+    S(head, 0x161418, 5.5, 4.5, 5.5, 40, -4, 0);    // nose
+    for (const [fx, fy, fz] of [[22, -4, 9], [27, -7, 8], [18, -9, 10], [25, -10, -9], [20, -5, -10], [30, -9, -7]]) S(head, FR, 1.3, 1.3, 1, fx, fy, fz);
+    S(head, W2, 9, 4, 8, 22, -15, 0);
+    for (const s of [-1, 1]) {
+        S(head, 0xFFF8EA, 4.4, 4.2, 2.4, 11, 5, s * 15);
+        S(head, 0x6A3A22, 2.8, 3, 1.6, 13, 5, s * 16.4);
+        S(head, 0xFFFFFF, 0.9, 0.9, 0.6, 14.2, 6.4, s * 17.2);
+        const brow = S(head, K2, 4, 1.4, 1.4, 11, 10, s * 15.6); brow.rotation.x = s * 0.2;
+    }
+    // long, wavy, feathered ears
+    const ears = [];
+    for (const s of [-1, 1]) {
+        const eg = G(head, -3, 9, s * 19);
+        S(eg, K, 10, 16, 5, 0, -12, 0);
+        S(eg, K, 11.5, 13, 5.5, -1, -30, s * 1);
+        S(eg, K2, 9.5, 9, 5, 0, -45, s * 1.5);
+        S(eg, K2, 6, 6, 4.5, 5, -51, s * 1.5);
+        ears.push(eg);
+    }
+    // her string of pearls
+    for (let i = 0; i <= 12; i++) {
+        const a = Math.PI / 2 + (i / 12) * Math.PI;     // the lower half of a loop round her neck
+        S(body, 0xFFF6EE, 3, 3, 3, 61 - Math.cos(a) * 9, 20 + Math.cos(a) * 12, Math.sin(a) * 17);
+    }
+    const legs = [];
+    for (const [lx, lz, front] of [[36, 12, 1], [36, -12, 1], [-37, 12, 0], [-37, -12, 0]]) {
+        const p = G(body, lx, -16, lz);
+        Cap(p, front ? W : K, 8, 16, 0, -12, 0);
+        const knee = G(p, 0, -24, 0);
+        Cap(knee, W, 6.8, 14, 0, -10, 0);
+        S(knee, W, 8.5, 5, 8.5, 3, -22, 0);
+        for (const [fy, fz] of [[-4, 5], [-12, -5], [-18, 4], [-8, -6]]) S(knee, FR, 1.4, 1.4, 1.2, 2, fy, fz * (lz > 0 ? 1 : -1) * 0.9 + (lz > 0 ? 1.5 : -1.5));
+        p.userData = { front, side: lz > 0 ? 1 : -1, knee };
+        legs.push(p);
+    }
+    // a happy feathered tail
+    const tail = G(body, -62, 12, 0);
+    Co(tail, K, 6, 30, 0, 14, 0);
+    S(tail, W, 6, 9, 5, 0, 30, 0);
+    tail.rotation.z = Math.PI / 2 - 0.7;
+    fitBottom(root, rig, 160, 118);
+    const st = { t: 0, pitch: 0, legF: 0, legB: 0, swing: 0, knee: 0, float: 0 };
+    root.userData.update = function (dt, state) {
+        st.t += dt;
+        const t = st.t, k = Math.min(1, dt * 12);
+        let pitch = 0, fl = 0, bl = 0, swing = 0, knee = 0, bob = 0, float = 0;
+        switch (state) {
+            case 'walk': swing = 0.65; bob = Math.abs(Math.sin(t * 11)) * 3.5; break;
+            case 'jump': case 'flip': pitch = 0.15; fl = -1.1; bl = 0.9; knee = 1.0; break;
+            case 'fall': pitch = -0.1; fl = -0.6; bl = 0.6; knee = 0.5; break;
+            case 'dive': pitch = -0.45; fl = -1.3; bl = -1.0; break;
+            case 'ghost': pitch = 0.05; fl = -0.5; bl = 0.5; knee = 0.7; float = 1; bob = Math.sin(t * 4) * 4; break;
+            default: bob = Math.sin(t * 3) * 1.2;
+        }
+        st.pitch += (pitch - st.pitch) * k; st.legF += (fl - st.legF) * k; st.legB += (bl - st.legB) * k;
+        st.swing += (swing - st.swing) * k; st.knee += (knee - st.knee) * k; st.float += (float - st.float) * k;
+        body.rotation.z = st.pitch;
+        body.position.y = 64 + bob + st.float * 8;
+        for (const p of legs) {
+            const ph = (p.userData.front ? 0 : Math.PI) + (p.userData.side > 0 ? 0 : Math.PI * 0.85);
+            p.rotation.z = (p.userData.front ? st.legF : st.legB) + Math.sin(t * 11 + ph) * st.swing;
+            p.userData.knee.rotation.z = (p.userData.front ? -1 : 1) * st.knee + (st.swing ? -Math.max(0, Math.sin(t * 11 + ph + 1.6)) * 0.6 : 0);
+        }
+        head.rotation.z = Math.sin(t * 2) * 0.05 + st.float * 0.1;
+        for (const e of ears) e.rotation.z = st.float > 0.5 ? 0.5 + Math.sin(t * 3 + e.position.z) * 0.25
+            : state === 'walk' ? Math.sin(t * 11) * 0.18 : (state === 'jump' || state === 'flip' || state === 'fall') ? 0.8 : 0.05;
+        tail.rotation.y = Math.sin(t * (state === 'walk' ? 13 : st.float > 0.5 ? 3 : 7)) * 0.55;
+    };
+    root.userData.update(0.016, 'stand');
+    addOutlines(root);
+    return root;
+}
+
 // ---------------------------------------------------------------- HERCULES (grumpy old chihuahua)
 // Fawn coat, a grey "old man" muzzle, huge ears, big dark eyes under grumpy
 // brows, and his teal sweater. Poses: walk, stand, jump, fall, glide (a
@@ -933,7 +1024,9 @@ export function buildHercules() {
 
 // ---------------------------------------------------------------- RAMP MAIL TRUCK (faces -x)
 export const TRUCK = { bodyW: 320, h: 196, rampLen: 190, roofY: 176 };
-export function buildMailTruck(lizard) {
+// opts.express: the Express Van - no ramp, a red stripe (it doesn't stop for anyone)
+export function buildMailTruck(lizard, opts) {
+    opts = opts || {};
     const root = new THREE.Group();
     const CR = 0xF3E2AE, TE = PAL.postTeal;
     // cab at the front (-x)
@@ -946,11 +1039,11 @@ export function buildMailTruck(lizard) {
     if (lizard) S(root, 0x6E9F5A, 14, 14, 12, -112, 112, 24); // a scaly driver
     // cargo box with stripe and logos
     B(root, CR, 236, 158, 122, 44, 97, 0);
-    B(root, TE, 238, 14, 124, 44, 60, 0);
-    B(root, PAL.droneRed, 238, 5, 124, 44, 72, 0);
+    B(root, opts.express ? PAL.droneRed : TE, 238, 14, 124, 44, 60, 0);
+    B(root, opts.express ? TE : PAL.droneRed, 238, 5, 124, 44, 72, 0);
     const lg = Decal(root, lizardLogoTex(), 90, 64, 30, 118, 61.5);
     // ramp off the back, rising to the roof
-    const rp = G(root, 162, 0, 0);
+    const rp = G(opts.express ? null : root, 162, 0, 0);
     const len = Math.hypot(TRUCK.rampLen, TRUCK.roofY);
     const ang = Math.atan2(TRUCK.roofY, TRUCK.rampLen);
     const ramp = B(rp, 0x9A9AA0, len, 8, 96, TRUCK.rampLen / 2, TRUCK.roofY / 2, 0);
@@ -986,7 +1079,7 @@ export function buildMailTruck(lizard) {
 
 // ---------------------------------------------------------------- SPEECH BUBBLE (Bella's shout)
 const bubbleCache = new Map();
-const BUBBLE_STYLE = { bella: ['#FFF8FC', '#E86A9A'], grump: ['#EEF4F0', '#3F7D69'], boss: ['#FFF1E0', '#C9445A'] };
+const BUBBLE_STYLE = { bella: ['#FFF8FC', '#E86A9A'], grump: ['#EEF4F0', '#3F7D69'], boss: ['#FFF1E0', '#C9445A'], allie: ['#F4F2FF', '#6A5AB0'] };
 export function bubbleTexture(word, style) {
     const key = word + '|' + (style || 'bella');
     if (bubbleCache.has(key)) return bubbleCache.get(key);

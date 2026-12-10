@@ -13,6 +13,7 @@ import { noOutline, disposeModel, G, B, Cy, addOutlines } from './toon.js';
 import { sfx } from './sfx.js';
 import { buildMothership } from './boss.js';
 import { heroModelScale } from './config.js';
+import { setGhostLook, ghostFlicker } from './hero.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3;
 
@@ -35,7 +36,7 @@ export class ActionScene {
         a.scene.add(this.group);
         // the dogs at their story sizes (Bella biggest, Hercules smallest);
         // gameplay sizes come back in finish()
-        this.heroScales = [[a.corgModel, 'corgi'], [a.bellaModel, 'bella'], [a.hercModel, 'hercules']].filter(([m]) => m)
+        this.heroScales = [[a.corgModel, 'corgi'], [a.bellaModel, 'bella'], [a.hercModel, 'hercules'], [a.allieModel, 'allie']].filter(([m]) => m)
             .map(([m, h]) => { const old = m.scale.x; m.scale.setScalar(heroModelScale(h)); return [m, old]; });
         this.corg = { x: 0, y: GROUND_Y, vx: 0, vy: 0, state: 'stand', air: false, face: 1 };
         this.bella = null;
@@ -45,6 +46,7 @@ export class ActionScene {
         if (this.part === 'A') this.setupA();
         else if (this.part === 'B') this.setupB();
         else if (this.part === 'C') this.setupC();
+        else if (this.part === 'E') this.setupE();
         else this.setupD();
     }
 
@@ -175,6 +177,45 @@ export class ActionScene {
             [17.2, () => this.say('Bork!', -280, 160)],
         ];
         a.setCameraTarget(new THREE.Vector3(-20, -150, a.D * 0.68), new THREE.Vector3(-20, -260, 0));
+    }
+
+    // ---------------------------------------------------------------- part E: the haunted portrait
+    // Midnight. Hercules follows a blue glow to Olde Willow Antiques, and Lady
+    // Allie steps out of her painting.
+    setupE() {
+        const a = this.api;
+        this.length = 14.5;
+        a.setTheme('night');
+        this.captions = [
+            [0.3, 'Midnight on the old street. The lizards have gone quiet... too quiet.'],
+            [3.2, 'Hercules follows a strange blue glow to the window of Olde Willow Antiques.'],
+            [6.2, 'The old portrait in the window... blinks.'],
+            [8.6, 'And out steps Lady Alison Fair Paw.'],
+        ];
+        const SHOP_X = 200;
+        if (a.stageLandmark) a.stageLandmark('antiques', SHOP_X);
+        const win = { x: SHOP_X - 34, y: GROUND_Y + 10 + 80, z: -490 };
+        this.corg.hidden = true;
+        this.herc = { x: -760, y: GROUND_Y, vx: 0, vy: 0, air: false, state: 'walk', face: 1, hidden: false, walkTo: 20 };
+        a.hercModel.visible = true;
+        const al = this.allie = { x: win.x, y: win.y - 40, z: win.z + 20, face: 1, state: 'ghost', hidden: true };
+        this.beats = [
+            [3.6, () => this.say('Hmph?', -10, 170, 'grump')],
+            [4.4, () => { this.herc.face = 1; }],
+            [5.4, () => sfx.ghost()],
+            [6.6, () => { a.spawnParticles(win.x, win.y, win.z + 30, [0xCFEFFF, 0x9FD8FF, 0xFFFFFF], 26, 6); sfx.ghost(); }],
+            [7.4, () => {
+                al.hidden = false;
+                setGhostLook(a.allieModel, true);
+                al.path = { from: { x: win.x, y: win.y - 40, z: win.z + 20 }, to: { x: 250, y: GROUND_Y, z: 30 }, t: 0, dur: 2.2 };
+            }],
+            [8.4, () => { const h = this.herc; h.air = true; h.vx = -240; h.vy = 760; this.say('GAH!', -40, 190, 'grump'); sfx.jump(); }],
+            [9.8, () => { setGhostLook(a.allieModel, false); al.state = 'stand'; al.face = -1; sfx.unghost(); a.spawnParticles(250, GROUND_Y + 60, 40, [0xCFEFFF, 0x9FD8FF], 14, 4); }],
+            [10.3, () => this.say('Oh! Hello, dear!', 250, 200, 'allie')],
+            [11.6, () => this.say("You're... a GHOST?!", -80, 150, 'grump')],
+            [12.9, () => this.say('Only a little!', 250, 200, 'allie')],
+        ];
+        a.setCameraTarget(new THREE.Vector3(60, -200, a.D * 0.6), new THREE.Vector3(80, -300, -160));
     }
 
     // ---------------------------------------------------------------- part D: meeting Hercules
@@ -389,6 +430,7 @@ export class ActionScene {
         disposeModel(this.group);
         if (this.api.bellaModel) { this.api.bellaModel.visible = false; this.api.bellaModel.rotation.set(0, 0, 0); }
         if (this.api.hercModel) { this.api.hercModel.visible = false; this.api.hercModel.rotation.set(0, 0, 0); }
+        if (this.api.allieModel) { this.api.allieModel.visible = false; this.api.allieModel.rotation.set(0, 0, 0); setGhostLook(this.api.allieModel, false); }
         this.api.corgModel.visible = false;
         for (const [m, s] of this.heroScales) m.scale.setScalar(s);
         this.api.resetCamera();
@@ -427,7 +469,7 @@ export class ActionScene {
             c.biteT -= dt;
             if (c.biteT <= 0) c.state = 'stand';
         }
-        cm.visible = true;
+        cm.visible = !c.hidden;
         cm.position.set(c.x, c.y, 30);
         cm.rotation.set(0, c.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
         cm.userData.update(dt, c.state);
@@ -476,12 +518,35 @@ export class ActionScene {
                 h.vy -= 2400 * dt; h.x += h.vx * dt; h.y += h.vy * dt;
                 state = h.vy > 0 ? 'jump' : 'fall';
                 if (h.y <= GROUND_Y) { h.y = GROUND_Y; h.air = false; }
+            } else if (h.walkTo != null) {
+                const d = h.walkTo - h.x;
+                if (Math.abs(d) > 4) { h.x += Math.sign(d) * 300 * dt; state = 'walk'; h.face = Math.sign(d); }
+                else h.walkTo = null;
             } else if (h.shiver > 0) { h.shiver -= dt; state = 'glide'; }
             else if (this.sprites.length && this.sprites[this.sprites.length - 1].style === 'grump' && this.sprites[this.sprites.length - 1].t < 0.5) state = 'shout';
             hm.visible = !h.hidden;
             hm.position.set(h.x, h.y, 40);
             hm.rotation.set(0, h.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
             hm.userData.update(dt, state);
+        }
+        // Lady Allie (part E): drifts out of her painting, then lands
+        if (this.allie) {
+            const al = this.allie, am = this.api.allieModel;
+            if (al.path) {
+                const p = al.path;
+                p.t += dt;
+                const k = Math.min(1, p.t / p.dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+                al.x = p.from.x + (p.to.x - p.from.x) * e;
+                al.y = p.from.y + (p.to.y - p.from.y) * e + Math.sin(k * Math.PI) * 70;
+                al.z = p.from.z + (p.to.z - p.from.z) * e;
+                if (k >= 1) al.path = null;
+            }
+            am.visible = !al.hidden;
+            am.position.set(al.x, al.y, al.z);
+            am.rotation.set(0, al.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
+            if (this.sprites.length && this.sprites[this.sprites.length - 1].style === 'allie' && this.sprites[this.sprites.length - 1].t < 0.5 && al.state !== 'ghost') am.userData.update(dt, 'walk');
+            else am.userData.update(dt, al.path ? 'ghost' : al.state);
+            if (am.userData.ghostly) ghostFlicker(this.t);
         }
         if (this.sack && this.sackWiggle && this.sack.g.visible) {
             const w = this.sackWiggle;

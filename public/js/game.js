@@ -10,11 +10,11 @@ import { recordRun, submitScore, fetchLeaderboard, bestFor, mergeCloudRecords, f
 import { settings, setSetting, onSettingsChange, shakeScale } from './settings.js';
 import { reportCrash, fetchCrashes } from './crashlog.js';
 import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, makeShadow, placeShadow, groundBlast, updateBlasts } from './fx.js';
-import { Obstacle, Lizard, Truck, RampBike, Pickup, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
+import { Obstacle, Lizard, Truck, RampBike, Pickup, ExpressVan, SortingBeam, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
 import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard } from './tutorials.js';
-import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene } from './story.js';
-import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildMailTruck, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
+import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene } from './story.js';
+import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR } from './buildings3d.js';
 import { ActionScene } from './cutscene.js';
@@ -37,6 +37,7 @@ const params = LOCAL_TESTING ? new URLSearchParams(location.search) : new URLSea
 
 
 let surviveLeft = 0;
+let tutWait = 0;
 let currentLevel = 1;
 let levelCompleteTriggered = false;
 
@@ -171,10 +172,10 @@ function updateHealthHUD() {
 
 // ------------------------------------------------------------------ HEROES
 initHeroes();
-const corgModel = heroModels.corgi, bellaModel = heroModels.bella, hercModel = heroModels.hercules;
+const corgModel = heroModels.corgi, bellaModel = heroModels.bella, hercModel = heroModels.hercules, allieModel = heroModels.allie;
 let heroOverride = params.get('hero');
-let trainingMode = null; // 'basic' = training before level 1, 'bella' = Bella's drills before level 4, 'herc' = Hercules' drills before level 7
-const tutHeroFor = (type) => (type && type.startsWith('bella')) ? 'bella' : (type && type.startsWith('herc')) ? 'hercules' : 'corgi';
+let trainingMode = null; // 'basic' = training before level 1, 'bella' = Bella's drills before level 4, 'herc' = Hercules' drills before level 7, 'allie' = Allie's drills before level 9
+const tutHeroFor = (type) => (type && type.startsWith('bella')) ? 'bella' : (type && type.startsWith('herc')) ? 'hercules' : (type && type.startsWith('allie')) ? 'allie' : 'corgi';
 function currentHero() {
     if (heroOverride) return heroOverride;
     if (playMode === 'TUTORIAL') return tutHeroFor(currentTutType || (tutorialQueue && tutorialQueue[0]));
@@ -284,6 +285,7 @@ function quickRestart() {
     currentHealth = maxHP();
     updateHealthHUD();
     invulnTimer = 1200; // a moment's grace so nothing hits you on the first frame
+    hazardTimer = 4000;
     lastOpenLanes = window.isPortraitDevice ? [1, 2] : [0, 1, 2];
     gameState = 'PLAY';
     lastTime = performance.now();
@@ -330,7 +332,8 @@ let action = null;
 const captionEl = $('cine-caption'), letterboxEl = $('letterbox'), staticEl = $('static-overlay'), flashEl = $('flash-overlay'), skipEl = $('skip-hint');
 
 const actionApi = {
-    scene: actors, corgModel, bellaModel, hercModel, D,
+    scene: actors, corgModel, bellaModel, hercModel, allieModel, D,
+    stageLandmark: (id, x) => world.stageLandmark(id, x),
     setTheme: (th) => world.setTheme(th),
     spawnParticles: (x, y, z, cols, n, sp, chunky) => spawnParticlesWorld(x, y, z, cols, n, sp, chunky),
     setCameraTarget: (p, l) => setCameraTarget(p, l, 2.2),
@@ -378,7 +381,7 @@ function renderCodecFrame() {
     const img = $('codec-img');
     img.className = 'codec-portrait';
     img.src = frame.image.startsWith('PORTRAIT:') ? heroPortrait(frame.image.slice(9)) : frame.image;
-    $('codec-name').style.color = frame.speaker === 'HERCULES' ? '#D9A35C' : frame.speaker === 'BARKY BELLA' ? '#E86A9A' : '#679481';
+    $('codec-name').style.color = frame.speaker === 'HERCULES' ? '#D9A35C' : frame.speaker === 'BARKY BELLA' ? '#E86A9A' : frame.speaker === 'LADY ALLIE' ? '#A99AF0' : '#679481';
 }
 
 // Render a hero's codec portrait from their 3D model (once each). The camera
@@ -460,6 +463,7 @@ function startNextTutorial(isInitial) {
         if (trainingMode === 'basic') { trainingMode = null; saveTrainingDone(); startGame('NORMAL', null, [], 1); return; }
         if (trainingMode === 'bella') { trainingMode = null; startGame('NORMAL', null, [], 4); return; }
         if (trainingMode === 'herc') { trainingMode = null; startGame('NORMAL', null, [], 7); return; }
+        if (trainingMode === 'allie') { trainingMode = null; startGame('NORMAL', null, [], 9); return; }
         initMenu();
         if (!isAllTutorials) { startMenu.style.display = 'none'; tutorialMenu.style.display = 'flex'; }
         return;
@@ -471,12 +475,14 @@ function startNextTutorial(isInitial) {
     if (!isInitial || !corg || corg.hero !== want) { corg = new Hero(want); corg.x = 100; }
     const intro = first && trainingMode === 'basic' ? '<div class="tut-banner">TRAINING: clear all 4 drills to start your first mission</div>'
         : first && trainingMode === 'bella' ? '<div class="tut-banner">BELLA\'S DRILLS: she moves differently! Clear 2 drills to start level 4</div>'
-        : first && trainingMode === 'herc' ? '<div class="tut-banner">HERCULES\' DRILLS: small, fast, grumpy. Clear 2 drills to start level 7</div>' : '';
+        : first && trainingMode === 'herc' ? '<div class="tut-banner">HERCULES\' DRILLS: small, fast, grumpy. Clear the drill to start level 7</div>'
+        : first && trainingMode === 'allie' ? '<div class="tut-banner">LADY ALLIE\'S DRILLS: some things can\'t be dodged. Clear 2 drills to start level 9</div>' : '';
     clearEntities();
     updateHealthHUD();
     tutorialProgressHUD.style.display = 'none';
     const cardHtml = tutCard(currentTutType);
-    if (currentTutType === 'sploot' || currentTutType === 'control' || currentTutType === 'bellashout' || currentTutType === 'hercbite') tutGoal = 3;
+    if (currentTutType === 'sploot' || currentTutType === 'control' || currentTutType === 'bellashout' || currentTutType === 'hercbite' || currentTutType === 'allieghost') tutGoal = 3;
+    if (currentTutType === 'allievan') tutGoal = 2;
     if (currentTutType === 'health') { currentHealth = 1; updateHealthHUD(); }
     showTutorialMsg(intro + cardHtml);
 }
@@ -489,6 +495,8 @@ function tutObjective() {
         case 'bellajump': return 'HIGH MAIL: ' + Math.min(score, 3) + '/3';
         case 'bellashout': return 'SHOUT: ' + tutProgress + '/' + tutGoal;
         case 'hercbite': return 'BITE: ' + tutProgress + '/' + tutGoal;
+        case 'allieghost': return 'BEAMS: ' + tutProgress + '/' + tutGoal;
+        case 'allievan': return 'VANS: ' + tutProgress + '/' + tutGoal;
         default: return '';
     }
 }
@@ -512,6 +520,8 @@ function dismissTutorialMsg() {
         tutorialProgressHUD.style.display = 'block';
         tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
         if (tutPhase === 0) { spawnShoutTarget(); tutPhase = 1; }
+    } else if (currentTutType === 'allieghost' || currentTutType === 'allievan') {
+        if (tutPhase === 0) { spawnAllieHazard(); tutPhase = 1; }
     } else if (currentTutType === 'hercbite') {
         tutorialProgressHUD.style.display = 'block';
         tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
@@ -537,6 +547,8 @@ function spawnShoutTarget() {
         obstacles.push(o);
     }
 }
+// Allie's drills: a Sorting Beam (or an Express Van) she has to ghost through
+function spawnAllieHazard() { obstacles.push(currentTutType === 'allievan' ? new ExpressVan() : new SortingBeam()); }
 // Hercules' bite drill: a carrier, then a lizard, then a low drone
 function spawnBiteTarget() {
     const k = tutProgress % 3;
@@ -577,23 +589,26 @@ function openViewer() {
             bg: [...BACKDROP_FRONT, ...BACKDROP_MID, ...BACKDROP_FAR].filter((_, i) => !params.has('b') || i === parseInt(params.get('b'), 10)).map(L => () => L.build()),
             bella: [() => buildBella(), () => buildBella(), () => buildBella()],
             herc: [() => buildHercules(), () => buildHercules(), () => buildHercules()],
+            allie: [() => buildAllie(), () => buildAllie(), () => buildAllie()],
+            antiques: [() => LANDMARKS.find(L => L.id === 'antiques').build()],
             newdrones: ['f', 'g', 'h', 'i', 'j'].map(v => () => buildDrone(v)),
             truck: [() => buildMailTruck(false)],
         };
         const list = sets[solo] || sets.corgi;
-        const sp = solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' ? 420 : 300;
+        const sp = solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
         list.forEach((make, i) => {
             const m = make();
             const holder = new THREE.Group();
             holder.add(m);
             const isDrone = solo === 'drones' || solo === 'newdrones';
-            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg') ? -330 : -150, 0);
+            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || solo === 'antiques') ? -330 : -150, 0);
             if (solo === 'corgi') m.scale.setScalar(2.2);
             if (solo === 'pickups') m.scale.setScalar(3);
             viewer.group.add(holder);
             if (solo === 'bella') m.scale.setScalar(2);
             if (solo === 'herc') m.scale.setScalar(2.4);
-            viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : null });
+            if (solo === 'allie') m.scale.setScalar(2);
+            viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'allie' ? (params.get('pose') || 'stand,walk,ghost').split(',')[i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : null });
         });
         world.root.visible = false;
         scene.background = new THREE.Color(0xE9DDBB);
@@ -657,6 +672,9 @@ function updateViewer(dtSec) {
 function updateBellaTutButtons() {
     const bella = account.isDev || account.maxLevelBeaten >= 3;
     const herc = account.isDev || account.maxLevelBeaten >= 6;
+    const allie = account.isDev || account.maxLevelBeaten >= 8;
+    document.querySelectorAll('.tut-allie').forEach(b => { b.style.display = allie ? '' : 'none'; });
+    const al = document.querySelector('.tut-allie-lock'); if (al) al.style.display = allie ? 'none' : 'block';
     document.querySelectorAll('.tut-bella').forEach(b => { b.style.display = bella ? '' : 'none'; });
     document.querySelectorAll('.tut-herc').forEach(b => { b.style.display = herc ? '' : 'none'; });
     document.querySelector('.tut-bella-lock').style.display = bella ? 'none' : 'block';
@@ -680,7 +698,7 @@ function updateDevButtonVisibility() {
     updateBellaTutButtons();
     $('dev-start-btn').style.display = (account.isDev || params.has('dev')) ? 'block' : 'none'; // dev account only
 }
-const HERO_LABEL = { corgi: 'Super Corg', bella: 'Barky Bella', hercules: 'Hercules' };
+const HERO_LABEL = { corgi: 'Super Corg', bella: 'Barky Bella', hercules: 'Hercules', allie: 'Lady Allie' };
 function updateLevelSelectUI() {
     const grid = $('level-grid');
     grid.innerHTML = '';
@@ -730,6 +748,7 @@ const addBtnListener = (id, fn, el, fn2) => {
 function startTraining() { trainingMode = 'basic'; startGame('TUTORIAL', null, ['movement', 'sploot', 'control', 'health']); }
 function startBellaTraining() { trainingMode = 'bella'; startGame('TUTORIAL', null, ['bellajump', 'bellashout']); }
 function startHercTraining() { trainingMode = 'herc'; startGame('TUTORIAL', null, ['hercbite']); }
+function startAllieTraining() { trainingMode = 'allie'; startGame('TUTORIAL', null, ['allieghost', 'allievan']); }
 // PLAY: training first if it hasn't been cleared yet
 addBtnListener('start-btn', playMain);
 addBtnListener('level-select-btn', () => { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); });
@@ -740,7 +759,7 @@ addBtnListener('dev-back-btn', () => { devMenu.style.display = 'none'; if (previ
 // dev page: play any story scene (or the credits), then come back here
 const backToDev = () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; };
 const DEV_CUTS = { pre2: preLevel2Cutscene, post2: postLevel2Cutscene, post3: postLevel3Cutscene, post4: postLevel4Cutscene,
-    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene };
+    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene, post8: postLevel8Cutscene, post9: postLevel9Cutscene, post10: postLevel10Cutscene };
 document.querySelectorAll('.dev-cut-btn').forEach(btn => addBtnListener(null, null, btn, () => {
     devMenu.style.display = 'none';
     const which = btn.dataset.cut;
@@ -749,7 +768,7 @@ document.querySelectorAll('.dev-cut-btn').forEach(btn => addBtnListener(null, nu
 }, btn));
 addBtnListener('viewer-btn', openViewer);
 addBtnListener('dev-hero-btn', () => {
-    const order = [null, 'bella', 'hercules'];
+    const order = [null, 'bella', 'hercules', 'allie'];
     heroOverride = order[(order.indexOf(heroOverride) + 1) % order.length];
     $('dev-hero-btn').innerText = 'HERO: ' + (heroOverride || 'corgi').toUpperCase();
 });
@@ -765,7 +784,7 @@ document.querySelectorAll('.tut-btn').forEach(btn => {
     const fn = () => {
         const t = btn.getAttribute('data-tut');
         trainingMode = null;
-        startGame('TUTORIAL', null, t === 'all' ? ['movement', 'sploot', 'control', 'health'] : t === 'bellaall' ? ['bellajump', 'bellashout'] : t === 'hercall' ? ['hercbite'] : [t]);
+        startGame('TUTORIAL', null, t === 'all' ? ['movement', 'sploot', 'control', 'health'] : t === 'bellaall' ? ['bellajump', 'bellashout'] : t === 'hercall' ? ['hercbite'] : t === 'allieall' ? ['allieghost', 'allievan'] : [t]);
     };
     btn.addEventListener('click', fn);
     btn.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false });
@@ -868,7 +887,8 @@ addBtnListener('objective-btn', () => {
         : cfg.survive ? 'SURVIVE THE LIZARD ATTACK FOR ' + cfg.survive + ' SECONDS'
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
     const tips = playMode !== 'NORMAL' ? [] : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
-        : cfg.hero === 'hercules' ? ['Jump twice for a double jump.', 'Chupacabra Bite carriers, lizards and low drones.', 'Every bite kill gives you a heart back.']
+        : cfg.hero === 'allie' ? ['Press SHIFT to ghost: nothing can touch you for a moment, then it needs a breather.', 'Sorting Beams and Express Vans can\'t be dodged. Ghost through them.', 'Jump twice for a double jump.']
+        : cfg.hero === 'hercules' ? ['Jump twice for a double jump.', 'Chupacabra Bite carriers, lizards and low drones.', 'Every bite kill gives you a heart back.', 'Stay out of the lantern light!']
         : cfg.hero === 'bella' ? ['Jump twice for a flipping double jump.', 'Shout to knock things out, left or right.'] : cfg.survive ? ['Sploot drones onto the lizards below.', 'Grab bones to heal.'] : ['Sploot drones or ride them down to clear the way.', 'Grab bones to heal.'];
     $('objective-tips').innerHTML = tips.length ? '<ul>' + tips.map(t => '<li>' + t + '</li>').join('') + '</ul>' : '';
     gameState = 'OBJECTIVE';
@@ -1206,7 +1226,7 @@ function spawnWave(t) {
     avail.forEach(lane => obstacles.push(new Obstacle('drone', lane)));
     if (Math.random() < 0.35) {
         let targetLane = lastOpenLanes[Math.floor(Math.random() * lastOpenLanes.length)];
-        if (corg && corg.hero === 'bella') targetLane = Math.random() < 0.5 ? 2 : 1; // within double-jump reach
+        if (corg && (corg.hero === 'bella' || corg.hero === 'allie')) targetLane = Math.random() < 0.5 ? 2 : 1; // within double-jump reach
         if (cfg.noMail) { if (Math.random() < 0.3) bones.push(new Pickup('bone', targetLane)); }
         else if (Math.random() < 0.15) bones.push(new Pickup('bone', targetLane));
         else icons.push(new Pickup('mail', targetLane));
@@ -1232,8 +1252,19 @@ function spawnLizards(frameTime) {
         let fromLeft = Math.random() < 0.5;
         if (corg && corg.x < 260) fromLeft = false;
         else if (corg && corg.x > SCREEN_WIDTH - 260 - corg.w) fromLeft = true;
-        obstacles.push(new Lizard(fromLeft));
+        // now and then a Night Watch lizard with a lantern (never more than one)
+        const watch = playMode === 'NORMAL' && !obstacles.some(o => o.watch && !o.markedForDeletion) && Math.random() < (levelCfg().watch != null ? levelCfg().watch : 0.15);
+        obstacles.push(new Lizard(fromLeft, undefined, { watch }));
     }
+}
+// Allie's levels: a Sorting Beam or an Express Van every so often, one at a time
+let hazardTimer = 0, lastHazard = 'van';
+function spawnHazards(frameTime) {
+    hazardTimer -= frameTime;
+    if (hazardTimer > 0 || obstacles.some(o => (o.type === 'beam' || o.type === 'van') && !o.markedForDeletion)) return;
+    hazardTimer = 6500 + Math.random() * 4000;
+    lastHazard = lastHazard === 'van' ? 'beam' : 'van';
+    obstacles.push(lastHazard === 'van' ? new ExpressVan() : new SortingBeam());
 }
 
 function cullEntities() {
@@ -1387,7 +1418,8 @@ function afterResults() {
     const level = currentLevel;
     const go = () => startGame('NORMAL', null, [], level + 1);
     const scripts = { 1: [preLevel2Cutscene, go], 2: [postLevel2Cutscene, go], 3: [postLevel3Cutscene, startBellaTraining],
-        4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, () => startCredits()] };
+        4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, go],
+        8: [postLevel8Cutscene, startAllieTraining], 9: [postLevel9Cutscene, go], 10: [postLevel10Cutscene, () => startCredits()] };
     const [script, next] = scripts[level] || [[], initMenu];
     clearEntities();
     corg.hide();
@@ -1395,6 +1427,7 @@ function afterResults() {
 }
 
 function hurtCorg(knock) {
+    if (corg && corg.ghosting) return;   // nothing touches a ghost
     currentHealth--;
     runHits++;
     updateHealthHUD();
@@ -1470,7 +1503,7 @@ function frame(t, render) {
                 hudScore.innerText = tutObjective();
                 tutorialProgressHUD.style.display = 'none';
                 hudLevelInd.style.display = 'block';
-                hudLevelInd.innerText = trainingMode === 'basic' ? 'TRAINING' : trainingMode === 'bella' ? "BELLA'S DRILLS" : trainingMode === 'herc' ? "HERCULES' DRILLS" : 'TUTORIAL';
+                hudLevelInd.innerText = trainingMode === 'basic' ? 'TRAINING' : trainingMode === 'bella' ? "BELLA'S DRILLS" : trainingMode === 'herc' ? "HERCULES' DRILLS" : trainingMode === 'allie' ? "ALLIE'S DRILLS" : 'TUTORIAL';
             } else hudLevelInd.style.display = 'none';
             hudHealth.style.display = 'flex';
         } else {
@@ -1528,6 +1561,7 @@ function frame(t, render) {
             if (n > 0) { hudCountdown.style.display = 'block'; hudCountdown.innerText = String(n); }
             else {
                 hudCountdown.style.display = 'none'; gameState = 'PLAY'; lastSpawn = t;
+                hazardTimer = 4000;
                 if (playMode === 'NORMAL' && levelCfg().lizards) {
                     // the ambush picks up right where the cutscene left off
                     if (levelCfg().survive) spawnOpeningLizards(); else lizardTimer = 4000;
@@ -1558,12 +1592,18 @@ function frame(t, render) {
                 if (boss) boss.update(frameTime);
                 if (gameState === 'PLAY' && !cfg.boss && t - lastSpawn > currentObsFreq && !levelCompleteTriggered) spawnWave(t);
                 if (gameState === 'PLAY' && cfg.lizards && !levelCompleteTriggered) spawnLizards(frameTime);
+                if (gameState === 'PLAY' && cfg.hazards && !levelCompleteTriggered) spawnHazards(frameTime);
             } else if (playMode === 'DEV') {
                 if (obstacles.length === 0 && t - lastSpawn > 500) {
                     lastSpawn = t;
                     const minL = window.isPortraitDevice ? 1 : 0;
                     if (currentDevEnemy === 'stalker') obstacles.push(new Lizard(false), new Lizard(true), new Lizard(false, SCREEN_WIDTH - 300));
                     else if (currentDevEnemy === 'truck') obstacles.push(new Truck());
+                    else if (currentDevEnemy === 'beam') obstacles.push(new SortingBeam());
+                    else if (currentDevEnemy === 'van') obstacles.push(new ExpressVan());
+                    else if (currentDevEnemy === 'watch') obstacles.push(new Lizard(false, undefined, { watch: true }), new Lizard(true));
+                    else if (currentDevEnemy === 'thrower') obstacles.push(new Lizard(false, SCREEN_WIDTH - 200), new Lizard(true, 60));
+                    else if (currentDevEnemy === 'dangler') obstacles.push(new Lizard(false, SCREEN_WIDTH - 400), new Lizard(false, SCREEN_WIDTH - 700), new Obstacle('drone', 2), new Obstacle('drone', 1));
                     else obstacles.push(new Obstacle('any', Math.floor(Math.random() * (3 - minL)) + minL, currentDevEnemy === 'drone4', false, currentDevEnemy));
                 }
             }
@@ -1592,6 +1632,16 @@ function frame(t, render) {
                     } else if (tutPhase === 1 && !obstacles.some(o => !o.markedForDeletion && !o.isFalling)) {
                         if (!obstacles.length) spawnBiteTarget();
                     }
+                } else if (currentTutType === 'allieghost' || currentTutType === 'allievan') {
+                    // a beam or van counts once it's gone past without touching her
+                    for (const o of obstacles) if (o.cleared && !o.counted) { o.counted = true; if (!o.hitHero) tutProgress++; }
+                    if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
+                        tutPhase = 'congrats';
+                        obstacles.forEach(o => o.remove()); obstacles = [];
+                        showTutorialMsg(doneCard('JOLLY GOOD!'));
+                    } else if (tutPhase === 1 && !obstacles.some(o => o.harmful && !o.counted)) {
+                        tutPhase = 2; tutWait = 900;
+                    } else if (tutPhase === 2 && (tutWait -= frameTime) <= 0) { tutPhase = 1; spawnAllieHazard(); }
                 } else if (currentTutType === 'bellajump') {
                     if (tutPhase === 1 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg(doneCard('YAAAS!')); }
                 } else if (currentTutType === 'bellashout') {
@@ -1613,7 +1663,7 @@ function frame(t, render) {
                     const cRect = corg.getRect(), oRect = o.getRect();
                     // Hercules' Chupacabra Bite: kills whatever it hits (not trucks)
                     // and every kill gives him a heart back
-                    if (corg.hero === 'hercules' && corg.isDashing && o.type !== 'truck' && !o.isFalling && colliderect(cRect, oRect)) {
+                    if (corg.hero === 'hercules' && corg.isDashing && o.type !== 'truck' && o.type !== 'van' && o.type !== 'beam' && !o.isFalling && colliderect(cRect, oRect)) {
                         o.kill();
                         sfx.bite();
                         if (currentHealth < maxHP()) { currentHealth++; updateHealthHUD(); }
@@ -1623,7 +1673,8 @@ function frame(t, render) {
                         if (playMode === 'TUTORIAL' && currentTutType === 'hercbite') { tutProgress++; tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal; }
                         return;
                     }
-                    if (colliderect(cRect, oRect)) {
+                    // Lady Allie ghosting: everything passes straight through her
+                    if (!corg.ghosting && colliderect(cRect, oRect)) {
                         if (o.type === 'drone' && !o.isFalling) {
                             const isLanding = corg.velocity > 0 && (cRect.y + cRect.h * 0.5) < (oRect.y + oRect.h * 0.5);
                             if (isLanding && !corg.isDashing) {
@@ -1643,6 +1694,7 @@ function frame(t, render) {
                             const onTop = corg.onTruck === o || (sy != null && corg.y + corg.h <= sy + 26);
                             if (!onTop && invulnTimer <= 0 && !corg.isDashing) hurtCorg(-8);
                         } else if ((o.type === 'mailman' || o.type === 'bike') && invulnTimer <= 0 && !corg.isDashing) hurtCorg(-8);
+                        else if (o.harmful && invulnTimer <= 0 && !corg.isDashing) { o.hitHero = true; hurtCorg(-8); }
                     }
                     if (playMode === 'TUTORIAL' && o.isFalling && !o.counted) {
                         if ((currentTutType === 'sploot' && o.fallReason === 'sploot') || (currentTutType === 'control' && o.fallReason === 'guided')) {
@@ -1726,6 +1778,8 @@ const LOAD_TIPS = [
     'Finish a level without getting hit for a GOLD medal.',
     'Sign in with Google to put your best times on the leaderboard.',
     'Every enemy Hercules takes out with his Chupacabra Bite gives him a heart back.',
+    'Stay out of the Night Watch lanterns, or the drones come for you.',
+    'Lady Allie can ghost through things that can\'t be dodged. Mind her breather afterwards.',
     'Screen shake, hit pause and volume are all in SETTINGS.',
 ];
 function setLoad(pct) { const f = $('load-fill'); if (f) f.style.width = pct + '%'; }
@@ -1763,12 +1817,12 @@ async function boot() {
     } else if (params.has('cut')) {
         hideMenus();
         const which = params.get('cut');
-        const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene }[which] || preLevel2Cutscene;
+        const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene }[which] || preLevel2Cutscene;
         startCodecSequence(script, initMenu);
         const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '4' : '0'), 10);
         for (let i = 0; i < skip; i++) advanceCodec();
     } else if (params.has('tut')) startGame('TUTORIAL', null, params.get('tut').split(','));
-    else if (params.has('train')) { const w = params.get('train'); if (w === 'bella') startBellaTraining(); else if (w === 'herc') startHercTraining(); else startTraining(); }
+    else if (params.has('train')) { const w = params.get('train'); if (w === 'bella') startBellaTraining(); else if (w === 'herc') startHercTraining(); else if (w === 'allie') startAllieTraining(); else startTraining(); }
     else if (params.has('settings')) openSettings('MENU');
     else if (params.has('credits')) startCredits();
     else if (params.has('board')) $('score-btn').click();

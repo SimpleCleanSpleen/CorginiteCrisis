@@ -44,6 +44,16 @@ export function tutCard(type) {
             'Carriers, bikes, lizards and low drones all go down in one bite.',
             '<b>Every kill gives him a heart back.</b> He also jumps twice, like Bella.',
         ], 'bite 3 targets.'),
+        allieghost: () => card('GHOSTING', [
+            `Press ${L.dash} and Lady Allie goes <b>ghostly</b>: for a moment nothing can touch her.`,
+            'Then she needs a breather before she can do it again, so <b>time it</b>.',
+            'A Sorting Beam is far too tall to jump. Ghost just as it reaches you.',
+        ], 'ghost through 3 Sorting Beams.'),
+        allievan: () => card('THE EXPRESS VAN', [
+            'Listen for the <b>HONK HONK</b>. The Express Van never stops, and its lizard tower reaches the sky.',
+            'You can\'t jump it and you can\'t outrun it. Ghost right before it hits.',
+            'She jumps twice, too. Very elegantly.',
+        ], 'ghost through 2 Express Vans.'),
     };
     return cards[type] ? cards[type]() : '';
 }

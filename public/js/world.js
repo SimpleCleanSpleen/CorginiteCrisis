@@ -183,6 +183,31 @@ export class World {
         }
     }
 
+    // put a particular landmark at world x in the landmark row, clearing whatever
+    // stood there (for cutscenes that happen at a known shop)
+    stageLandmark(id, x) {
+        const row = this.rows[1], proto = this.landmarks && this.landmarks[id];
+        if (!row || !proto) return null;
+        const w = proto.userData.width;
+        const keep = [];
+        for (const it of row.items) {
+            const l = it.position.x - it.userData.width / 2, r = l + it.userData.width;
+            if (r > x - w / 2 - 30 && l < x + w / 2 + 30) { this.root.remove(it); this.disposeItem(it); }
+            else keep.push(it);
+        }
+        const holder = new THREE.Group();
+        const g = proto.clone(true);
+        g.position.set(0, SIDEWALK_Y, 0);
+        holder.add(g);
+        holder.userData.width = w; holder.userData.tileId = id;
+        holder.position.set(x, 0, row.z);
+        this.root.add(holder);
+        keep.push(holder);
+        keep.sort((a, b) => a.position.x - b.position.x);
+        row.items = keep;
+        return holder;
+    }
+
     // ids of the named buildings currently standing in a row (i.e. on or near the screen)
     inRow(row) { return new Set(row ? row.items.map(o => o.userData.tileId).filter(Boolean) : []); }
 

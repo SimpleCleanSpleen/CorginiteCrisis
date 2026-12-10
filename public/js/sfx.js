@@ -104,6 +104,14 @@ export const sfx = {
     bossWarn() { tone('square', 880, 880, 0.08, 0.05); tone('square', 660, 660, 0.08, 0.05, 0.14); },
     bossRoar() { voice(110, 70, 0.9, 0.16, 380); noise(0.9, 'lowpass', 600, 0.14, 1, 0, 200); },
     // UI
+    // Lady Allie: a soft rising "ooOOoo" as she ghosts, and a little sigh back
+    ghost() { tone('sine', 420, 880, 0.35, 0.07); tone('triangle', 640, 1280, 0.3, 0.04, 0.05); noise(0.3, 'highpass', 5000, 0.04, 1, 0, 1500); },
+    unghost() { tone('sine', 700, 380, 0.18, 0.05); },
+    // Express Van horn, Night Watch alarm, Sorting Beam zap, a parcel thrown
+    honk() { tone('square', 330, 320, 0.22, 0.07); tone('square', 415, 400, 0.22, 0.05); tone('square', 330, 320, 0.22, 0.07, 0.3); tone('square', 415, 400, 0.22, 0.05, 0.3); },
+    alarm() { [0, 0.18, 0.36].forEach(t => tone('square', 1046, 784, 0.15, 0.05, t)); },
+    beam() { tone('sawtooth', 160, 220, 0.5, 0.05); noise(0.5, 'bandpass', 2400, 0.05, 3); },
+    toss() { noise(0.2, 'bandpass', 1800, 0.08, 1.5, 0, 600); },
     click() { tone('triangle', 900, 1200, 0.04, 0.04); },
     medal() { [0, 0.09, 0.18, 0.3].forEach((t, i) => tone('square', [784, 988, 1175, 1568][i], [784, 988, 1175, 1568][i], 0.14, 0.05, t)); },
     fanfare() { [[523, 0], [659, 0.12], [784, 0.24], [1047, 0.36], [784, 0.5], [1047, 0.62]].forEach(([f, t]) => tone('square', f, f, 0.14, 0.045, t)); },
