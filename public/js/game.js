@@ -16,10 +16,11 @@ import { tutCard, doneCard } from './tutorials.js';
 import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene } from './story.js';
 import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
-import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR } from './buildings3d.js';
+import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, buildWeeklyGalaxy } from './buildings3d.js';
+import { buildCruiseShip, buildContainerShip, buildBannerPlane, BANNER_LINES } from './vehicles3d.js';
 import { ActionScene } from './cutscene.js';
 import { buildBridgePreview, buildFerret } from './bridge3d.js';
-import { buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid } from './desert3d.js';
+import { buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid, buildGiza } from './desert3d.js';
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
@@ -645,6 +646,11 @@ function openViewer() {
             anunnaki: [() => buildAnunnaki(), () => buildAnunnaki()],
             temple: [() => buildTempleRuin()],
             pyramid: [() => buildPyramid(600, { cap: true, gold: true })],
+            giza: [() => buildGiza(0.4)],
+            galaxy: [() => buildWeeklyGalaxy()],
+            cruise: [() => buildCruiseShip()],
+            container: [() => buildContainerShip()],
+            plane: [() => buildBannerPlane(params.get('line') || undefined)],
         };
         const lm = LANDMARKS.find(L => L.id === solo);
         const list = sets[solo] || (lm ? [() => lm.build()] : sets.corgi);
@@ -654,7 +660,7 @@ function openViewer() {
             const holder = new THREE.Group();
             holder.add(m);
             const isDrone = solo === 'drones' || solo === 'newdrones';
-            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm || solo === 'sphinx' || solo === 'temple' || solo === 'pyramid' || solo === 'crystalboss' || solo === 'anunnaki') ? -330 : -150, 0);
+            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm || solo === 'sphinx' || solo === 'temple' || solo === 'pyramid' || solo === 'giza' || solo === 'galaxy' || solo === 'cruise' || solo === 'container' || solo === 'crystalboss' || solo === 'anunnaki') ? -330 : -150, 0);
             if (solo === 'corgi') m.scale.setScalar(2.2);
             if (solo === 'pickups') m.scale.setScalar(3);
             viewer.group.add(holder);
@@ -663,7 +669,8 @@ function openViewer() {
             if (solo === 'allie') m.scale.setScalar(2);
             viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'allie' ? (params.get('pose') || 'stand,walk,ghost').split(',')[i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : solo === 'ferret' ? ['idle', 'run', 'stretch'][i] : solo === 'crystalboss' ? ['idle', 'attack'][i] : solo === 'anunnaki' ? ['idle', 'cast'][i] : null });
             if (solo === 'ferret') { m.scale.setScalar(2.4); m.userData.span = 260; }
-            if (solo === 'hooded') m.rotation.y = Math.PI + 0.45;   // turned toward the camera like in game, so you can see into the hood
+            if (solo === 'hooded') m.rotation.y = Math.PI + 0.45;
+            if (solo === 'plane') { m.rotation.set(0.18, -0.5, 0.05); m.position.x = 250; }   // three-quarter view so the wings show   // turned toward the camera like in game, so you can see into the hood
         });
         world.root.visible = false;
         scene.background = new THREE.Color(0xE9DDBB);

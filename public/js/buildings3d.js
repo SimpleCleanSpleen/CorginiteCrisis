@@ -1651,6 +1651,156 @@ export function buildUncaGTower() {
     return addOutlines(g);
 }
 
+// ---- The Weekly Galaxy: Corgi Lane's newspaper, an art-deco tower with a
+// ringed planet on top. Not placed in the skyline yet (story building for the
+// bridge mission). Faces +z like the other buildings, ground at y=0.
+const WG = { stone: '#F1E2C4', stoneDk: '#DCC6A0', lit: '#F2C46A', litDk: '#E0A94E', teal: '#7FA89A', tealDk: '#5E8A7E', salmon: '#C97A62', gold: '#D9A85A', out: OUT };
+function wgEagle(c, cx, cy, s) {
+    c.fillStyle = WG.gold; c.strokeStyle = WG.out; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(cx, cy - 6 * s);
+    for (const d of [-1, 1]) { c.lineTo(cx + d * 26 * s, cy - 10 * s); c.lineTo(cx + d * 22 * s, cy - 2 * s); c.lineTo(cx + d * 30 * s, cy - 1 * s); c.lineTo(cx + d * 8 * s, cy + 8 * s); c.lineTo(cx, cy + 4 * s); }
+    c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.arc(cx, cy - 8 * s, 4 * s, 0, 7); c.fill(); c.stroke();
+}
+function wgFrieze(c, x, y, w, h) {
+    c.fillStyle = WG.salmon; c.fillRect(x, y, w, h);
+    c.strokeStyle = WG.out; c.lineWidth = 3; c.strokeRect(x, y, w, h);
+    wgEagle(c, x + w / 2, y + h / 2 + 2, h / 30);
+}
+// window bays: lit panes with teal spandrels between the floors
+function wgWindows(c, x, y, w, h, cols, floors) {
+    const bw = w / cols, fh = h / floors;
+    for (let i = 0; i < cols; i++) for (let f = 0; f < floors; f++) {
+        const wx = x + i * bw + bw * 0.14, wy = y + f * fh;
+        c.fillStyle = WG.tealDk; c.fillRect(wx, wy + fh * 0.72, bw * 0.72, fh * 0.28);
+        c.fillStyle = f % 4 === 1 && i % 2 ? WG.litDk : WG.lit; c.fillRect(wx, wy + fh * 0.06, bw * 0.72, fh * 0.62);
+        c.strokeStyle = WG.out; c.lineWidth = 2.5; c.strokeRect(wx, wy + fh * 0.06, bw * 0.72, fh * 0.62);
+        c.beginPath(); c.moveTo(wx + bw * 0.36, wy + fh * 0.06); c.lineTo(wx + bw * 0.36, wy + fh * 0.68); c.moveTo(wx, wy + fh * 0.37); c.lineTo(wx + bw * 0.72, wy + fh * 0.37); c.stroke();
+    }
+}
+function wgStone(c, w, h) {
+    c.fillStyle = WG.stone; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(141,70,69,0.25)'; c.lineWidth = 2;
+    for (let i = 0; i < 18; i++) { const x = Math.random() * w, y = Math.random() * h; c.strokeRect(x, y, 22, 10); }
+}
+export function buildWeeklyGalaxy() {
+    const g = new THREE.Group();
+    const W = 420, D = 260, BASE = 200, WING = 600, TOWER = 780, CROWN = 860;
+    const stone = toon(0xF1E2C4), stoneDk = toon(0xDCC6A0), gold = toon(0xD9A85A), teal = toon(0x7FA89A);
+    // ---- base: shops either side of the arched entrance
+    const baseTex = canvasTex(840, 400, (c, w, h) => {
+        wgStone(c, w, h);
+        for (const x0 of [20, 560]) {
+            wgFrieze(c, x0, 20, 260, 50);
+            wgWindows(c, x0 + 20, 84, 220, 80, 2, 1);
+            c.fillStyle = WG.teal; c.fillRect(x0, 180, 260, 44); c.strokeStyle = WG.out; c.lineWidth = 3; c.strokeRect(x0, 180, 260, 44);
+            c.fillStyle = WG.tealDk; for (let k = 0; k < 4; k++) { const dx = x0 + 32 + k * 64; c.beginPath(); c.moveTo(dx, 202); c.lineTo(dx + 14, 188); c.lineTo(dx + 28, 202); c.lineTo(dx + 14, 216); c.fill(); }
+            c.fillStyle = WG.lit; c.fillRect(x0 + 10, 240, 240, 150); c.strokeRect(x0 + 10, 240, 240, 150);
+            for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(x0 + 10 + k * 60, 240); c.lineTo(x0 + 10 + k * 60, 390); c.stroke(); }
+            c.beginPath(); c.moveTo(x0 + 10, 290); c.lineTo(x0 + 250, 290); c.stroke();
+        }
+        // the arch: gold sunburst glass over the doors
+        c.fillStyle = WG.stoneDk; c.fillRect(300, 70, 240, 330);
+        c.fillStyle = WG.lit; c.beginPath(); c.moveTo(330, 400); c.lineTo(330, 200); c.arc(420, 200, 90, Math.PI, 0); c.lineTo(510, 400); c.fill();
+        c.strokeStyle = WG.out; c.lineWidth = 4; c.stroke();
+        c.lineWidth = 2.5; for (let k = 0; k <= 8; k++) { const a = Math.PI + k * Math.PI / 8; c.beginPath(); c.moveTo(420, 230); c.lineTo(420 + Math.cos(a) * 90, 200 + Math.sin(a) * 90); c.stroke(); }
+        c.fillStyle = '#9A5A48'; c.fillRect(350, 300, 140, 100); c.strokeRect(350, 300, 140, 100);
+        c.fillStyle = WG.lit; for (const dx of [360, 425]) c.fillRect(dx, 312, 55, 80);
+        c.beginPath(); c.moveTo(420, 300); c.lineTo(420, 400); c.stroke();
+    });
+    panel(g, W, BASE, D, 0xF1E2C4, baseTex, 0, BASE / 2, -D / 2);
+    B(g, 0xDCC6A0, W + 14, 12, D + 14, 0, BASE + 6, -D / 2);
+    // marquee sign and canopy
+    const signTex = canvasTex(520, 90, (c, w, h) => { frame(c, w, h, '#F6EBD2', OUT, 8); text(c, 'THE WEEKLY GALAXY', w / 2, h / 2 + 3, w - 40, 60, '{s}px "Lilita One"', OUT); });
+    panel(g, 160, 28, 6, 0xD9A85A, signTex, 0, BASE - 16, 4);
+    const fan = Cy(g, gold, 24, 24, 5, 0, BASE + 10, 4, 12, ); fan.rotation.x = Math.PI / 2; fan.scale.set(1, 1, 1);
+    B(g, 0x7FA89A, 190, 12, 50, 0, 118, 24);
+    B(g, 0xD9A85A, 194, 4, 54, 0, 126, 24);
+    Co(g, gold, 16, 22, 0, 136, 48, 4).rotation.y = Math.PI / 4;
+    for (const s of [-1, 1]) Rod(g, 0x6B4B44, 1.5, [s * 80, 124, 48], [s * 70, 170, 2]);
+    // steps, lamps, planters and a newspaper box
+    for (let i = 0; i < 3; i++) B(g, 0xDCC6A0, 170 - i * 16, 6, 40 - i * 10, 0, 3 + i * 6, 22 - i * 5);
+    for (const s of [-1, 1]) {
+        const lamp = G(g, s * 92, 80, 6); B(lamp, 0x6B4B44, 4, 14, 8, 0, 0, 0); S(lamp, toon(0xFFE7A0, { emissive: 0xFFC860, emissiveIntensity: 0.5 }), 6, 9, 6, 0, -12, 6);
+        const pot = G(g, s * 100, 0, 30); Cy(pot, 0xB86A4A, 12, 9, 18, 0, 9, 0, 10); S(pot, 0x6E9F5A, 16, 12, 14, 0, 24, 0);
+    }
+    const nb = G(g, -140, 0, 34); B(nb, 0x6E8C9A, 22, 34, 18, 0, 17, 0); B(nb, 0xF6EBD2, 16, 10, 1, 0, 26, 9.5);
+    // ---- wings: window bays with eagle friezes, gold-tipped piers
+    const wingTex = canvasTex(260, 800, (c, w, h) => {
+        wgStone(c, w, h);
+        wgFrieze(c, 10, 14, 240, 48);
+        wgWindows(c, 30, 90, 200, 690, 2, 10);
+    });
+    for (const s of [-1, 1]) {
+        panel(g, 130, WING - BASE, D - 40, 0xF1E2C4, wingTex, s * 145, (WING + BASE) / 2, -D / 2 - 10);
+        B(g, 0xDCC6A0, 138, 10, D - 32, s * 145, WING + 5, -D / 2 - 10);
+        // a little penthouse on each wing
+        B(g, stone, 90, 60, 120, s * 150, WING + 40, -D / 2 - 30);
+    }
+    // ---- central tower with the big sign near the top
+    const towerTex = canvasTex(300, 1000, (c, w, h) => {
+        wgStone(c, w, h);
+        for (let k = 0; k < 3; k++) {                // salmon fan tiles over each bay
+            const x = 30 + k * 85;
+            c.fillStyle = WG.salmon; c.fillRect(x, 300, 70, 40); c.strokeStyle = WG.out; c.lineWidth = 2.5; c.strokeRect(x, 300, 70, 40);
+            for (let j = 0; j < 4; j++) { c.beginPath(); c.arc(x + 35, 340, 8 + j * 8, Math.PI, 0); c.stroke(); }
+        }
+        wgWindows(c, 20, 350, 260, 640, 3, 11);
+    });
+    panel(g, 190, TOWER - BASE, D - 60, 0xF1E2C4, towerTex, 0, (TOWER + BASE) / 2, -D / 2 + 6);
+    const bigSign = canvasTex(360, 300, (c, w, h) => {
+        frame(c, w, h, '#F6EBD2', '#D9A85A', 14);
+        c.strokeStyle = OUT; c.lineWidth = 4; c.strokeRect(14, 14, w - 28, h - 28);
+        text(c, 'THE', w / 2, 66, w - 120, 64, '{s}px "Lilita One"', '#C9624A', OUT, 5);
+        text(c, 'WEEKLY', w / 2, 146, w - 50, 92, '{s}px "Lilita One"', '#C9624A', OUT, 6);
+        text(c, 'GALAXY', w / 2, 236, w - 50, 92, '{s}px "Lilita One"', '#C9624A', OUT, 6);
+    });
+    panel(g, 150, 125, 8, 0xD9A85A, bigSign, 0, TOWER - 120, -20, 0.35);
+    // art-deco piers: tall fins with pointed gold tips
+    for (const [x, y0, y1, z] of [[-210, BASE, WING + 40, -26], [210, BASE, WING + 40, -26], [-95, BASE, TOWER + 30, -18], [95, BASE, TOWER + 30, -18], [-80, 0, BASE + 50, 8], [80, 0, BASE + 50, 8], [-205, 0, BASE + 24, 4], [205, 0, BASE + 24, 4]]) {
+        B(g, stoneDk, 18, y1 - y0, 14, x, (y0 + y1) / 2, z);
+        const tip = Co(g, gold, 11, 46, x, y1 + 23, z, 4); tip.rotation.y = Math.PI / 4;
+        B(g, gold, 20, 8, 16, x, y1 - 30, z);
+    }
+    // ---- stepped crown, pedestal and the ringed planet
+    B(g, stone, 150, CROWN - TOWER, 160, 0, (CROWN + TOWER) / 2, -D / 2 + 6);
+    windowGridWG(g, 3, 1, -40, TOWER + 40, 40, 40, 22, 40);
+    B(g, 0xDCC6A0, 160, 10, 170, 0, TOWER + 5, -D / 2 + 6);
+    B(g, stone, 90, 50, 100, 0, CROWN + 25, -D / 2 + 6);
+    B(g, teal, 60, 40, 60, 0, CROWN + 70, -D / 2 + 6);
+    for (const s of [-1, 1]) { const f = Co(g, gold, 12, 60, s * 30, CROWN + 80, -D / 2 + 40, 4); f.rotation.y = Math.PI / 4; }
+    Cy(g, gold, 22, 34, 30, 0, CROWN + 105, -D / 2 + 6, 16);
+    const planet = G(g, 0, CROWN + 190, -D / 2 + 6);
+    const globeTex = canvasTex(256, 128, (c, w, h) => {
+        c.fillStyle = '#D9A85A'; c.fillRect(0, 0, w, h);
+        c.fillStyle = 'rgba(141,70,69,0.18)'; for (let i = 0; i < 5; i++) c.fillRect(0, 18 + i * 22, w, 6);
+    });
+    planet.add(new THREE.Mesh(new THREE.SphereGeometry(70, 28, 18), toon(0xffffff, { map: globeTex, unique: true })));
+    const ring = Tor(planet, 0xE8C27A, 116, 7, 0, 0, 0); ring.rotation.set(Math.PI / 2 - 0.28, 0, -0.22); ring.scale.set(1, 1, 1);
+    const ring2 = Tor(planet, 0xC9924A, 102, 4, 0, 0, 0); ring2.rotation.copy(ring.rotation);
+    // banner wrapped around the front of the planet
+    const banTex = canvasTex(640, 96, (c, w, h) => { frame(c, w, h, '#E9E2D2', OUT, 6); text(c, 'THE WEEKLY GALAXY', w / 2, h / 2 + 3, w - 40, 64, '{s}px "Lilita One"', OUT); });
+    const ban = new THREE.Mesh(new THREE.CylinderGeometry(74, 74, 32, 32, 1, true, -1.15, 2.3), noOutline(toon(0xffffff, { map: banTex, unique: true })));
+    ban.rotation.z = 0.22; planet.add(ban);
+    for (const s of [-1, 1]) { const tail = B(planet, 0xE9E2D2, 30, 26, 3, s * 80, s * 17, 30); tail.rotation.z = 0.22; tail.rotation.y = -s * 0.75; }
+    // spire with an aircraft light
+    Cy(planet, 0x6B4B44, 2.5, 4, 70, 0, 100, 0, 8);
+    S(planet, toon(0xF26A5A, { emissive: 0xF24A3A, emissiveIntensity: 0.8 }), 5, 5, 5, 0, 138, 0);
+    // ---- roof clutter: water tower, satellite dishes, antennas
+    waterTower(g, 160, WING + 70, -D / 2 - 30, 1.1);
+    const dish = G(g, -165, WING + 76, -D / 2 - 10); dish.rotation.set(0.5, 0.6, 0.3);
+    Cy(dish, 0xC9C2B4, 28, 6, 10, 0, 16, 0, 16); Rod(dish, 0x6B4B44, 2, [0, 0, 0], [0, 16, 0]); Rod(dish, 0x6B4B44, 1.5, [0, 21, 0], [0, 40, 0]);
+    const dish2 = G(g, 62, CROWN, -124); dish2.rotation.set(0.4, -0.5, -0.4); dish2.scale.setScalar(0.7);
+    Cy(dish2, 0xC9C2B4, 28, 6, 10, 0, 16, 0, 16); Rod(dish2, 0x6B4B44, 2, [0, 0, 0], [0, 16, 0]);
+    for (const [x, y, h, z] of [[-62, CROWN, 60, -110], [-55, CROWN, 40, -150], [120, WING + 60, 50, -160]]) { Rod(g, 0x6B4B44, 1.6, [x, y, z], [x, y + h, z]); Rod(g, 0x6B4B44, 1.2, [x - 10, y + h * 0.7, z], [x + 10, y + h * 0.7, z]); }
+    g.userData.width = W + 40;
+    return addOutlines(g);
+}
+function windowGridWG(g, cols, rows, x0, y0, dx, dy, w, h) {
+    const tex = canvasTex(64, 128, (c, W, H) => { c.fillStyle = WG.lit; c.fillRect(0, 0, W, H); c.strokeStyle = WG.out; c.lineWidth = 6; c.strokeRect(3, 3, W - 6, H - 6); c.beginPath(); c.moveTo(W / 2, 0); c.lineTo(W / 2, H); c.stroke(); });
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) panel(g, w, h, 3, 0xDCC6A0, tex, x0 + c * dx, y0 + r * dy, -43);
+}
+
 export const BACKDROP_FRONT = [];   // every front-row shop is now a full landmark
 export const BACKDROP_MID = [
     { id: 'gotmilk', build: buildGotMilk },

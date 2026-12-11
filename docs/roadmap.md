@@ -9,12 +9,15 @@ added as each one is worked on.
    at The Weekly Galaxy, so you pick any dog but him (he'd just fly over the
    gaps). Broken bridge gaps,
    with the ferret or drone hopping to cross. Assets: `bridge3d.js`.
-   Coming from Gemini: cruise ships and container ships passing in the
-   background.
+   A cruise liner and a container ship sail past on the river behind it
+   (`buildCruiseShip()`, `buildContainerShip()` in `vehicles3d.js`; preview
+   `solo=cruise`, `solo=container`, or both in `solo=bridge`).
 3. **Desert**: ancient-Egypt style. Pyramids, the Sphinx, obelisks, palms,
    temple ruins and dunes. The lizards dress as Egyptians: pharaoh, priest,
    guard, scribe and porter. Assets: `desert3d.js` and `buildWalker(i, skin,
-   'egypt')` in `models.js`. Coming from Gemini: more desert buildings to model.
+   'egypt')` in `models.js`. The pyramids have chunky outlined block courses,
+   and `buildGiza()` groups the three Giza pyramids on one mound (the big one
+   keeps its broken casing cap); preview `solo=giza`.
    Preview: `?viewer=1&solo=desert` (also `solo=egypt`, `sphinx`, `temple`,
    `pyramid`).
    Out here the moped lizards ride **chariots** (a plumed horse, a red-and-gold
@@ -52,6 +55,19 @@ added as each one is worked on.
    and bucket" from the ancient carvings. Poses: idle (hovering), cast (arms up,
    a pentagram halo burning behind him) and roar.
    Preview: `?viewer=1&solo=anunnaki`.
+
+## Story buildings and extras
+- **The Weekly Galaxy**: Corgi Lane's newspaper, an art-deco tower with a
+  ringed planet on top wrapped in a banner. `buildWeeklyGalaxy()` in
+  `buildings3d.js`; preview `solo=galaxy`. Not in the city skyline yet: it's
+  meant for the city before the bridge.
+- **Banner plane**: a biplane flown by a dog in a leather cap and goggles,
+  towing a banner; only the propeller animates. `buildBannerPlane(line)` in
+  `vehicles3d.js`, `userData.setLine(text)` to change the words. Lines so far
+  (`BANNER_LINES`): SEND MORE SNACKS, SPLOOT RESPONSIBLY, LIZARDS ARE NOT
+  PEOPLE, MARRY ME, CORGI LANE?, DRONES ARE NOT BIRDS, HONK IF YOU LIKE MAIL.
+  Preview `solo=plane` (add `&line=YOUR TEXT` to try one), or watch it cross
+  the sky in `solo=bridge`, cycling lines each pass.
 
 ## Boss idea, level not chosen: the lizard tower
 The lizards stack and hold onto each other like gymnasts to form one giant

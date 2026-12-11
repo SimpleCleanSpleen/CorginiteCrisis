@@ -1,0 +1,297 @@
+// Ships for the river behind the bridge, and a banner plane for any sky.
+// Not wired into a level yet.
+//
+//  buildCruiseShip()          cream liner: portholes, cabin balconies, lifeboats,
+//                             twin funnels and a string of signal flags
+//  buildContainerShip()       red hull stacked with colorful containers
+//  buildBannerPlane(line)     a biplane towing a banner; the propeller spins.
+//                             userData.setLine(text) swaps the banner's words.
+//
+// All face +x (bow / nose), with the waterline (ships) or the plane's center at
+// y=0 after placement. Units are world units like the street.
+import * as THREE from 'three';
+import { toon, noOutline, G, S, B, Cy, Co, Tor, Rod, addOutlines, shade } from './toon.js';
+
+const OUT = '#8D4645';
+function canvasTex(w, h, draw) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+}
+function fitText(ctx, str, cx, cy, maxW, size, fill) {
+    let s = size;
+    ctx.font = `${s}px "Lilita One"`;
+    while (ctx.measureText(str).width > maxW && s > 8) { s -= 2; ctx.font = `${s}px "Lilita One"`; }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = fill; ctx.fillText(str, cx, cy);
+}
+// A box whose +z face carries a texture (the side facing the camera).
+function facePanel(parent, w, h, d, side, tex, x, y, z) {
+    const sm = toon(side), fm = toon(0xffffff, { map: tex, unique: true });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sm, sm, sm, sm, fm, sm]);
+    m.position.set(x, y, z); parent.add(m);
+    return m;
+}
+// A hull from a side profile (x along the ship, y up), extruded across the beam.
+// The near side gets a painted texture mapped straight from profile coordinates.
+function hull(parent, pts, beam, tex, x0, x1, h, sideColor) {
+    const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: beam, bevelEnabled: false, curveSegments: 10 });
+    geo.translate(0, 0, -beam / 2);
+    tex.repeat.set(1 / (x1 - x0), 1 / h); tex.offset.set(-x0 / (x1 - x0), 0);
+    const m = new THREE.Mesh(geo, [toon(0xffffff, { map: tex, unique: true }), toon(sideColor)]);
+    parent.add(m);
+    return m;
+}
+function curve(a, b, c, n) {      // quadratic bezier points from a via control b to c
+    n = n || 10;
+    const out = [];
+    for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t; out.push([u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]); }
+    return out;
+}
+
+// ------------------------------------------------------------------ CRUISE SHIP
+export function buildCruiseShip() {
+    const root = new THREE.Group();
+    const g = G(root, 0, -34, 0);                 // hull bottom sits 34 below the waterline
+    const CREAM = 0xF6EAD2, TEALC = '#6E9C94', BEAM = 170;
+    const hullTex = canvasTex(2048, 256, (c, w, h) => {
+        const X = (x) => (x + 680) / 1380 * w, Y = (y) => h - y / 190 * h;
+        c.fillStyle = '#F6EAD2'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#E8D7B8'; c.fillRect(0, Y(70), w, Y(0) - Y(70));          // shadowed lower hull
+        c.fillStyle = '#D9735E'; c.fillRect(0, Y(30), w, h);                     // red boot-top
+        c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(0, Y(30)); c.lineTo(w, Y(30)); c.stroke();
+        c.fillStyle = TEALC; c.fillRect(0, Y(150), w, 8);                        // teal stripe
+        for (let x = -470; x < 470; x += 46) {                                  // portholes
+            if (Math.abs(x + 60) < 30 || Math.abs(x - 240) < 20) continue;
+            c.fillStyle = TEALC; c.beginPath(); c.arc(X(x), Y(112), 9, 0, 7); c.fill(); c.lineWidth = 2.5; c.stroke();
+            if (Math.abs(x) < 400 && x % 92 === 0) { c.beginPath(); c.arc(X(x), Y(80), 5, 0, 7); c.fill(); c.stroke(); }
+        }
+        c.fillStyle = '#A0614E'; c.fillRect(X(560), Y(120), 20, 16); c.strokeRect(X(560), Y(120), 20, 16);   // anchor pocket
+    });
+    tex2(hullTex);
+    hull(g, [[-640, 0], [540, 0], ...curve([540, 0], [640, 10], [700, 190]), [-660, 190], ...curve([-660, 190], [-680, 120], [-640, 0]).slice(0, -1)], BEAM, hullTex, -680, 700, 190, CREAM);
+    // ---- superstructure decks
+    const deckTex = (w, kind) => canvasTex(1024, 128, (c, W, H) => {
+        c.fillStyle = '#F6EAD2'; c.fillRect(0, 0, W, H);
+        if (kind === 'balcony') {
+            c.fillStyle = '#F1D9A8'; c.fillRect(0, 20, W, 90);
+            for (let x = 20; x < W - 20; x += 44) {
+                const door = (x / 44 | 0) % 3 === 0;
+                c.fillStyle = door ? '#D9735E' : TEALC; c.fillRect(x, door ? 40 : 46, 18, door ? 52 : 26);
+                c.strokeStyle = OUT; c.lineWidth = 2; c.strokeRect(x, door ? 40 : 46, 18, door ? 52 : 26);
+            }
+            c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 74); c.lineTo(W, 74); c.stroke();
+            c.lineWidth = 1.5; for (let x = 0; x < W; x += 12) { c.beginPath(); c.moveTo(x, 74); c.lineTo(x, 110); c.stroke(); }
+            c.lineWidth = 3; c.beginPath(); c.moveTo(0, 110); c.lineTo(W, 110); c.stroke();
+        } else {
+            for (let x = 30; x < W - 20; x += 56) { c.fillStyle = TEALC; c.beginPath(); c.arc(x, 64, 14, 0, 7); c.fill(); c.strokeStyle = OUT; c.lineWidth = 2.5; c.stroke(); }
+        }
+        c.strokeStyle = OUT; c.lineWidth = 4; c.strokeRect(2, 2, W - 4, H - 4);
+    });
+    const deck = (x0, x1, y0, y1, d, kind) => {
+        facePanel(g, x1 - x0, y1 - y0, d, CREAM, deckTex(x1 - x0, kind), (x0 + x1) / 2, (y0 + y1) / 2, 0);
+        B(g, 0xE8D7B8, x1 - x0 + 16, 5, d + 12, (x0 + x1) / 2, y1 + 2, 0);
+    };
+    deck(-600, 300, 190, 250, BEAM - 30, 'port');
+    deck(-560, 280, 250, 310, BEAM - 40, 'balcony');
+    deck(-520, 250, 310, 370, BEAM - 50, 'balcony');
+    // lifeboats tucked along the lower deck
+    for (const x of [-360, -180, 0, 160]) {
+        const lb = G(g, x, 222, BEAM / 2 - 8);
+        B(lb, 0xE8D7B8, 120, 56, 6, 0, 2, -8);
+        S(lb, 0xE8865E, 50, 14, 12, 0, 0, 6);
+        S(lb, 0xF6EAD2, 44, 8, 10, 0, 10, 6);
+    }
+    // the bridge at the bow end, stepped back in tiers with big windows
+    const winTex = canvasTex(512, 128, (c, W, H) => {
+        c.fillStyle = '#F6EAD2'; c.fillRect(0, 0, W, H);
+        for (let x = 16; x < W - 16; x += 64) { c.fillStyle = '#8FBFB4'; c.fillRect(x, 30, 52, 60); c.strokeStyle = OUT; c.lineWidth = 3; c.strokeRect(x, 30, 52, 60); c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(x + 8, 34, 8, 52); }
+        c.strokeStyle = OUT; c.lineWidth = 4; c.strokeRect(2, 2, W - 4, H - 4);
+    });
+    facePanel(g, 170, 60, BEAM - 30, CREAM, winTex, 390, 220, 0);
+    facePanel(g, 150, 62, BEAM - 40, CREAM, winTex, 380, 281, 0);
+    facePanel(g, 170, 56, BEAM - 30, CREAM, winTex, 360, 340, 0);   // the wheelhouse with its wings
+    B(g, 0xE8D7B8, 190, 6, BEAM - 10, 360, 371, 0);
+    // sun deck rails and lounge chairs
+    for (let x = -500; x < 240; x += 20) Rod(g, 0xB89070, 1.2, [x, 372, BEAM / 2 - 30], [x, 388, BEAM / 2 - 30]);
+    Rod(g, 0xB89070, 1.6, [-500, 388, BEAM / 2 - 30], [240, 388, BEAM / 2 - 30]);
+    for (const x of [-120, -60, 60]) { const ch = B(g, 0xD9735E, 26, 5, 14, x, 380, 20); ch.rotation.z = 0.3; }
+    // twin funnels near the stern
+    for (const x of [-420, -270]) {
+        const f = G(g, x, 372, 0); f.rotation.z = 0.12;
+        Cy(f, 0xF3DDB0, 34, 44, 120, 0, 60, 0, 18);
+        Cy(f, 0xD9735E, 35.5, 36.5, 14, 0, 98, 0, 18);
+        Cy(f, 0x6E9C94, 34, 35, 16, 0, 113, 0, 18);
+        Cy(f, 0x4A3A3A, 30, 30, 3, 0, 121, 0, 18);
+    }
+    B(g, CREAM, 260, 44, BEAM - 60, -345, 392, 0);     // funnel casing deck
+    // mast, radar and radome
+    const mast = G(g, 300, 372, 0);
+    Rod(mast, 0xF3DDB0, 5, [0, 0, 0], [-16, 130, 0]);
+    Rod(mast, 0xF3DDB0, 3, [-12, 96, -30], [-12, 96, 30]);
+    Rod(mast, 0xF3DDB0, 2.5, [-14, 116, -20], [-14, 116, 20]);
+    S(g, 0xFFFFFF, 18, 18, 18, 220, 392, 0);
+    B(g, 0xF3DDB0, 40, 6, 6, 260, 386, 0);
+    // a string of signal flags: bow → mast top → stern
+    const top = [284, 502, 0], bow = [690, 200, 0], stern = [-650, 240, 0];
+    Rod(g, 0x6B4B44, 1.2, bow, top); Rod(g, 0x6B4B44, 1.2, top, stern);
+    Cy(g, 0x6B4B44, 2, 2, 50, 690, 215, 0, 6); Cy(g, 0x6B4B44, 2, 2, 60, -650, 220, 0, 6);
+    const FLAGS = [0xD9735E, 0xF3C46A, 0x6E9C94, 0xF6EAD2];
+    const flagShape = new THREE.Shape([new THREE.Vector2(-7, 0), new THREE.Vector2(7, 0), new THREE.Vector2(0, -16)]);
+    const flagGeo = new THREE.ShapeGeometry(flagShape);
+    const line = (a, b, n) => { for (let i = 1; i < n; i++) { const t = i / n; const f = new THREE.Mesh(flagGeo, toon(FLAGS[i % 4], { side: THREE.DoubleSide })); f.position.set(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 1); g.add(f); } };
+    line(bow, top, 9); line(top, stern, 20);
+    for (const [x, y] of [[690, 240], [-650, 250]]) { const pf = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(-30, 8), new THREE.Vector2(0, 16)])), toon(0xD9735E, { side: THREE.DoubleSide })); pf.position.set(x, y, 0); g.add(pf); }
+    addOutlines(root);
+    root.userData.width = 1400;
+    return root;
+}
+function tex2(t) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
+
+// ------------------------------------------------------------------ CONTAINER SHIP
+const BOX_COLORS = ['#C9624A', '#4F8A8C', '#E0A94E', '#6E9F7A', '#EFE3C8', '#D9735E', '#5E7FA0'];
+const boxMats = {};
+function boxMat(col) {
+    if (boxMats[col]) return boxMats[col];
+    const t = canvasTex(128, 64, (c, w, h) => {
+        c.fillStyle = col; c.fillRect(0, 0, w, h);
+        c.fillStyle = 'rgba(0,0,0,0.16)'; for (let x = 8; x < w - 6; x += 8) c.fillRect(x, 6, 3, h - 12);
+        c.strokeStyle = OUT; c.lineWidth = 5; c.strokeRect(2.5, 2.5, w - 5, h - 5);
+    });
+    const m = toon(0xffffff, { map: t, unique: true }); m.userData.cached = true;
+    return (boxMats[col] = m);
+}
+export function buildContainerShip() {
+    const root = new THREE.Group();
+    const g = G(root, 0, -40, 0);
+    const RED = 0xC9705A, BEAM = 190;
+    const hullTex = canvasTex(2048, 256, (c, w, h) => {
+        const Y = (y) => h - y / 170 * h;
+        c.fillStyle = '#C9705A'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#A85A4A'; c.fillRect(0, Y(48), w, h);
+        c.fillStyle = 'rgba(255,230,200,0.25)'; c.fillRect(0, Y(150), w, 6);
+        c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(0, Y(48)); c.lineTo(w, Y(48)); c.stroke();
+    });
+    tex2(hullTex);
+    hull(g, [[-720, 0], [640, 0], ...curve([640, 0], [740, 20], [790, 170]), [640, 170], [620, 136], [-700, 136], [-735, 150], ...curve([-735, 150], [-740, 60], [-720, 0]).slice(0, -1)], BEAM, hullTex, -740, 790, 170, RED);
+    B(g, 0x8D4E44, 1300, 6, BEAM - 10, -40, 136, 0);
+    // forecastle breakwater at the bow
+    const bw = B(g, 0xE8DCC8, 60, 26, BEAM - 50, 650, 183, 0); bw.rotation.z = 0.2;
+    // the containers, stacked in bays of uneven height
+    const rnd = (() => { let a = 7; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+    for (let bay = 0; bay < 14; bay++) {
+        const x = -500 + bay * 80;
+        const tiers = bay === 13 ? 2 : 3 + (rnd() < 0.5 ? 1 : 0);
+        for (let t = 0; t < tiers; t++) {
+            const col = BOX_COLORS[Math.floor(rnd() * BOX_COLORS.length)];
+            const m = new THREE.Mesh(new THREE.BoxGeometry(77, 36, BEAM - 30), boxMat(col));
+            m.position.set(x, 156 + t * 37, 0); g.add(m);
+        }
+    }
+    // white superstructure at the stern
+    const winTex = canvasTex(256, 512, (c, w, h) => {
+        c.fillStyle = '#F3E9D6'; c.fillRect(0, 0, w, h);
+        for (let y = 60; y < h - 40; y += 70) for (let x = 40; x < w - 30; x += 56) { c.fillStyle = '#6E9C94'; c.fillRect(x, y, 20, 26); c.strokeStyle = OUT; c.lineWidth = 3; c.strokeRect(x, y, 20, 26); }
+        c.strokeStyle = OUT; c.lineWidth = 6; c.strokeRect(3, 3, w - 6, h - 6);
+    });
+    facePanel(g, 130, 240, BEAM - 30, 0xF3E9D6, winTex, -610, 256, 0);
+    const bridgeTex = canvasTex(512, 96, (c, w, h) => {
+        c.fillStyle = '#F3E9D6'; c.fillRect(0, 0, w, h);
+        for (let x = 30; x < w - 30; x += 60) { c.fillStyle = '#8FBFB4'; c.fillRect(x, 26, 44, 44); c.strokeStyle = OUT; c.lineWidth = 3; c.strokeRect(x, 26, 44, 44); }
+        c.strokeStyle = OUT; c.lineWidth = 5; c.strokeRect(2, 2, w - 4, h - 4);
+    });
+    facePanel(g, 200, 50, BEAM - 20, 0xF3E9D6, bridgeTex, -590, 400, 0);   // the bridge, wider than the block
+    B(g, 0xE8DCC8, 210, 6, BEAM, -590, 428, 0);
+    for (let i = 0; i < 3; i++) { B(g, 0xE8DCC8, 40 - i * 4, 4, BEAM + 10, -690 - i * 4, 190 + i * 46, 0); for (let x = -705; x < -670; x += 10) Rod(g, 0xB89070, 1, [x - i * 4, 192 + i * 46, BEAM / 2 + 4], [x - i * 4, 206 + i * 46, BEAM / 2 + 4]); }
+    // funnel and mast
+    const fn = G(g, -660, 430, 0);
+    B(fn, RED, 40, 70, 60, 0, 35, 0);
+    B(fn, 0x4A3A3A, 42, 10, 62, 0, 74, 0);
+    for (const z of [-14, 14]) Cy(fn, 0x4A3A3A, 6, 6, 16, 0, 84, z, 8);
+    Rod(g, 0xF3E9D6, 4, [-580, 428, 0], [-580, 530, 0]);
+    Rod(g, 0xF3E9D6, 2.5, [-580, 500, -30], [-580, 500, 30]);
+    B(g, 0xF3E9D6, 50, 5, 8, -580, 512, 0);
+    S(g, 0xFFFFFF, 10, 10, 10, -540, 440, 0);
+    Cy(g, 0x6B4B44, 1.5, 1.5, 50, -520, 455, 0, 6);
+    addOutlines(root);
+    root.userData.width = 1550;
+    return root;
+}
+
+// ------------------------------------------------------------------ BANNER PLANE
+export const BANNER_LINES = ['SEND MORE SNACKS', 'SPLOOT RESPONSIBLY', 'LIZARDS ARE NOT PEOPLE', 'MARRY ME, CORGI LANE?', 'DRONES ARE NOT BIRDS', 'HONK IF YOU LIKE MAIL'];
+function bannerTex(line) {
+    return canvasTex(1024, 200, (c, w, h) => {
+        c.fillStyle = '#F6EAD2'; c.fillRect(0, 0, w, h);
+        c.fillStyle = 'rgba(200,160,120,0.25)'; for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(80 + i * 170, i % 2 ? 30 : h - 30, 60, 10, 0.1, 0, 7); c.fill(); }
+        c.strokeStyle = OUT; c.lineWidth = 8; c.strokeRect(4, 4, w - 8, h - 8);
+        fitText(c, line, w / 2, h / 2 + 6, w - 90, 130, OUT);
+    });
+}
+export function buildBannerPlane(line) {
+    const root = new THREE.Group();
+    const p = G(root);
+    const TEALP = 0x6E9C94, SAL = 0xD9735E, CREAM = 0xF6EAD2;
+    // fuselage: a tapered tube from the cowling back to the tail
+    const fus = Cy(p, TEALP, 24, 9, 170, -10, 0, 0, 16); fus.rotation.z = Math.PI / 2;
+    const stripe = Cy(p, CREAM, 24.5, 9.5, 120, -20, 0, 0, 16); stripe.rotation.z = Math.PI / 2; stripe.scale.set(1, 1, 0.3); stripe.position.y = 3;
+    const cowl = Cy(p, SAL, 27, 25, 30, 86, 0, 0, 18); cowl.rotation.z = Math.PI / 2;
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; S(p, 0x5E4A44, 6, 6, 6, 100, Math.cos(a) * 15, Math.sin(a) * 15); }
+    const spin = Co(p, CREAM, 9, 16, 108, 0, 0, 12); spin.rotation.z = -Math.PI / 2;
+    // propeller (spins)
+    const prop = G(p, 104, 0, 0);
+    for (const s of [-1, 1]) { const bl = S(prop, 0xE8C99A, 3, 38, 8, 0, s * 36, 0); bl.rotation.x = s * 0.3; }
+    const blur = new THREE.Mesh(new THREE.CircleGeometry(74, 32), noOutline(new THREE.MeshBasicMaterial({ color: 0xF6EAD2, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })));
+    blur.rotation.y = Math.PI / 2; blur.position.x = 106; p.add(blur);
+    // wings: upper and lower, salmon, with struts and bracing wires
+    B(p, SAL, 66, 6, 330, 14, 52, 0);
+    B(p, SAL, 60, 6, 290, 6, -20, 0);
+    for (const z of [-120, 120]) {
+        Rod(p, SAL, 2.2, [30, -18, z], [30, 50, z]); Rod(p, SAL, 2.2, [-10, -18, z], [-10, 50, z]);
+        Rod(p, 0x6B4B44, 0.8, [30, -18, z], [-10, 50, z]); Rod(p, 0x6B4B44, 0.8, [-10, -18, z], [30, 50, z]);
+    }
+    for (const z of [-18, 18]) { Rod(p, SAL, 2, [30, 20, z * 0.6], [24, 50, z]); Rod(p, SAL, 2, [-4, 20, z * 0.6], [-4, 50, z]); }
+    // tail: fin and stabilizer
+    const fin = B(p, SAL, 34, 44, 4, -92, 26, 0); fin.rotation.z = -0.35;
+    B(p, TEALP, 32, 4, 100, -92, 4, 0);
+    // landing gear
+    for (const z of [-26, 26]) { Rod(p, TEALP, 2.4, [40, -18, z * 0.5], [36, -50, z]); Rod(p, TEALP, 2, [10, -18, z * 0.5], [36, -50, z]); const wh = Tor(p, 0x4A3A3A, 12, 4, 36, -50, z); S(p, 0xE8C99A, 5, 5, 3, 36, -50, z); wh.userData.wheel = true; }
+    S(p, 0x4A3A3A, 5, 5, 5, -96, -12, 0);
+    // the pilot: a dog in a leather cap, goggles and a scarf
+    const pilot = G(p, -58, 22, 0); pilot.scale.setScalar(1.35); pilot.rotation.y = -0.6;   // he looks out at us
+    S(pilot, 0xD98A4A, 13, 13, 12, 0, 6, 0);
+    S(pilot, 0xF6EAD2, 9, 6, 7, 11, 2, 0);
+    S(pilot, 0x2A1E1E, 3, 2.4, 3, 19, 4, 0);
+    S(pilot, 0x7A4A2E, 14, 9, 13, -1, 12, 0);              // leather cap
+    for (const z of [-11, 11]) { const ear = S(pilot, 0x7A4A2E, 4, 9, 3, -4, 6, z); ear.rotation.x = z > 0 ? 0.4 : -0.4; }
+    for (const z of [-5, 5]) { const gg = Tor(pilot, 0x6B4B44, 4, 1.4, 9, 13, z); gg.rotation.y = Math.PI / 2; S(pilot, 0xBFE0E0, 3.2, 3.2, 1, 9.5, 13, z); }
+    const scarf = B(pilot, CREAM, 30, 6, 5, -20, -2, 6); scarf.rotation.z = 0.2;
+    S(pilot, CREAM, 10, 4, 10, 0, -4, 0);
+    const shield = B(p, 0xBFE0E0, 3, 9, 16, -26, 19, 0); shield.rotation.z = -0.4;
+    Tor(p, 0x5E4A44, 14, 3, -58, 16, 0).rotation.x = Math.PI / 2;      // cockpit rim
+    // tow line and banner, two-sided so the words read from either side
+    const bx0 = -300, bw = 520, bh = 100;
+    Rod(p, 0x6B4B44, 1, [-104, 4, 0], [bx0, bh / 2 - 4, 0]);
+    Rod(p, 0x6B4B44, 1, [-104, 4, 0], [bx0, -bh / 2 + 4, 0]);
+    Cy(p, 0x7A4A2E, 2.5, 2.5, bh + 10, bx0, 0, 0, 8);
+    const geo = new THREE.PlaneGeometry(bw, bh, 24, 1);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i); pos.setZ(i, Math.sin((x + bw / 2) / bw * Math.PI * 2.2) * 9 * ((x + bw / 2) / bw)); }
+    geo.computeVertexNormals();
+    const front = new THREE.Mesh(geo, noOutline(toon(0xffffff, { map: bannerTex(line || BANNER_LINES[0]), unique: true })));
+    front.position.x = bx0 - bw / 2;
+    p.add(front);
+    const back = new THREE.Mesh(geo, front.material.clone());
+    back.material.side = THREE.BackSide;
+    back.material.map = bannerTex(line || BANNER_LINES[0]); back.material.map.wrapS = THREE.RepeatWrapping; back.material.map.repeat.x = -1;
+    back.position.copy(front.position); p.add(back);
+    root.userData.setLine = (str) => {
+        for (const m of [front, back]) { const old = m.material.map; m.material.map = bannerTex(str); if (m === back) { m.material.map.wrapS = THREE.RepeatWrapping; m.material.map.repeat.x = -1; } m.material.needsUpdate = true; old.dispose(); }
+    };
+    addOutlines(root);
+    root.userData.width = 960;
+    root.userData.update = (dt) => { prop.rotation.x += dt * 40; };
+    return root;
+}

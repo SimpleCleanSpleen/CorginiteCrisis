@@ -1,7 +1,8 @@
 // Desert biome assets (not wired into a level yet): the road out past the
 // river bridge into an ancient-Egypt desert.
 //
-//  buildPyramid(size, opts)   stepped-course pyramid; opts.cap: white casing cap,
+//  buildPyramid(size, opts)   block-course pyramid; opts.cap: casing cap,
+//  buildGiza(scale)           the three Giza pyramids on a sand mound,
 //                             opts.gold: gold capstone
 //  buildSphinx()              the great Sphinx, lying in its pit
 //  buildObelisk(h)            with carved glyphs (a corgi and a lizard among them)
@@ -34,9 +35,10 @@ function canvasTex(key, w, h, draw, repeat) {
     return (texCache[key] = t);
 }
 const matCache = {};
-function texMat(key, tex, color) {
+function texMat(key, tex, color, vcol) {
     if (matCache[key]) return matCache[key];
     const m = toon(color || 0xffffff, { map: tex, unique: true });
+    if (vcol) m.vertexColors = true;
     m.userData.cached = true;
     return (matCache[key] = m);
 }
@@ -114,31 +116,113 @@ function skyTex() {
 
 // ------------------------------------------------------------------ pieces
 function flatGeo(geo) { const g = geo.toNonIndexed(); g.computeVertexNormals(); return g; }
+// Big cartoon blocks in horizontal courses, outlined in the game's brown.
+function blockTex() {
+    return canvasTex('blocks', 256, 256, (ctx, w, h) => {
+        const r = rng(11);
+        ctx.fillStyle = '#A0614E'; ctx.fillRect(0, 0, w, h);
+        const rows = 6, rh = h / rows;
+        for (let i = 0; i < rows; i++) {
+            const y = i * rh, off = i % 2 ? 0 : 0.5;
+            for (let k = -1; k < 3; k++) {
+                const bw = w / 2.4, x = (k + off) * bw + (r() - 0.5) * 18;
+                const c = 212 + r() * 22;
+                ctx.fillStyle = `rgb(${c},${c * 0.79 | 0},${c * 0.55 | 0})`;
+                ctx.beginPath(); ctx.roundRect(x + 1.5, y + 1.5, bw - 3, rh - 3, 5); ctx.fill();
+                ctx.fillStyle = 'rgba(255,245,220,0.35)';               // sunlit top edge
+                ctx.fillRect(x + 8, y + 5, bw - 16, 4);
+                ctx.fillStyle = 'rgba(141,70,69,0.18)';                  // a chip or two
+                for (let j = 0; j < 2; j++) { ctx.beginPath(); ctx.ellipse(x + 15 + r() * (bw - 30), y + 12 + r() * (rh - 24), 5, 3, 0, 0, 7); ctx.fill(); }
+            }
+        }
+    });
+}
+// The smooth casing still clinging to the top of the big one, with a broken lower edge.
+function casingTex() {
+    return canvasTex('casing', 256, 256, (ctx, w, h) => {
+        const r = rng(3);
+        ctx.clearRect(0, 0, w, h);
+        // canvas y=0 is the top of the texture = the apex end (v=1)
+        const pts = [];
+        for (let x = 0; x <= w; x += 16) pts.push([x, h * 0.78 + (r() - 0.5) * 34]);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(w, 0);
+        for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+        ctx.fillStyle = '#F2DDB0'; ctx.fill();
+        ctx.strokeStyle = '#8D4645'; ctx.lineWidth = 5; ctx.beginPath();
+        pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+        ctx.fillStyle = '#D9BE8C'; ctx.beginPath();                        // a broken ledge under the edge
+        pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y + 9) : ctx.moveTo(x, y + 9));
+        for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][1] + 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(141,70,69,0.35)'; ctx.lineWidth = 2;           // a few faint joints
+        for (let i = 0; i < 10; i++) { const x = r() * w, y = r() * h * 0.6 + 20; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 18, y); ctx.lineTo(x + 18, y + 8); ctx.stroke(); }
+    }, false);
+}
+// Four triangular faces with flat UVs: u runs along the base, v up the face,
+// so courses stay level. uRep/vRep are texture repeats across a face.
+function pyramidGeo(base, h, uRep, vRep) {
+    const pos = [], uv = [], col = [];
+    const b = base / 2;
+    for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+        const rot = (x, z) => [x * c + z * s, -x * s + z * c];
+        const [ax, az] = rot(-b, b), [bx, bz] = rot(b, b);
+        pos.push(ax, 0, az, bx, 0, bz, 0, h, 0);
+        uv.push(0, 0, uRep, 0, uRep / 2, vRep);
+        const k = [1, 0.8, 0.8, 0.8][i];                  // the faces turned from the sun are shadier
+        col.push(k, k, k, k, k, k, k, k, k);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    return g;
+}
 export function buildPyramid(size, opts) {
     opts = opts || {};
     const root = new THREE.Group();
     const h = size * 0.64;
-    const tex = courseTex().clone(); tex.needsUpdate = true;
-    tex.repeat.set(4, Math.round(h / 40));
-    const mat = toon(0xffffff, { map: tex, unique: true });
-    const body = new THREE.Mesh(flatGeo(new THREE.ConeGeometry(size / Math.SQRT2, h, 4, 1)), mat);
-    body.rotation.y = Math.PI / 4; body.position.y = h / 2;
-    root.add(body);
-    if (opts.cap) {   // the polished white casing that's left near the top
-        const c = new THREE.Mesh(flatGeo(new THREE.ConeGeometry(size / Math.SQRT2 * 0.2, h * 0.2, 4, 1)), toon(0xF4E7C8));
-        c.rotation.y = Math.PI / 4; c.position.y = h * 0.9 + 1; c.scale.setScalar(1.01);
-        root.add(c);
+    const body = Grp(root);
+    body.rotation.y = Math.PI / 4 - 0.22;              // a corner toward us: one sunny face, one shady
+    const blk = blockTex();
+    const rows = Math.max(6, Math.round(h / 42));
+    body.add(new THREE.Mesh(pyramidGeo(size, h, size / 110, rows / 6), texMat('pyrblock', blk, 0xffffff, true)));
+    if (opts.cap) {   // the polished casing left near the top
+        const k = 0.36;
+        const cap = new THREE.Mesh(pyramidGeo(size * k * 1.012, h * k * 1.012, 1, 1),
+            noOutline(toon(0xffffff, { map: casingTex(), transparent: true, alphaTest: 0.5, unique: true })));
+        cap.material.vertexColors = true;
+        cap.position.y = h * (1 - k) - h * k * 0.006;
+        cap.userData.noHull = true;
+        body.add(cap);
     }
     if (opts.gold) {
-        const c = new THREE.Mesh(flatGeo(new THREE.ConeGeometry(size / Math.SQRT2 * 0.07, h * 0.07, 4, 1)), toon(GOLD, { emissive: GOLD, emissiveIntensity: 0.25 }));
-        c.rotation.y = Math.PI / 4; c.position.y = h * 0.965 + 2;
-        root.add(c);
+        const k = 0.07;
+        const c = new THREE.Mesh(pyramidGeo(size * k * 1.02, h * k * 1.02, 1, 1), toon(GOLD, { emissive: GOLD, emissiveIntensity: 0.25 }));
+        c.position.y = h * (1 - k) - 1;
+        body.add(c);
     }
     // sand piled around the base
-    const drift = S(root, SAND, size * 0.62, size * 0.05, size * 0.62, 0, 0, 0);
+    const drift = S(root, SAND, size * 0.66, size * 0.05, size * 0.5, 0, 0, size * 0.05);
     drift.userData.noHull = true;
     addOutlines(root);
     root.userData.width = size * 1.2;
+    return root;
+}
+// The three pyramids of Giza on one sand mound: the big one in the middle
+// still wears its casing cap.
+export function buildGiza(scale) {
+    scale = scale || 1;
+    const root = new THREE.Group();
+    const p = (size, x, z, o) => { const m = buildPyramid(size * scale, o); m.position.set(x * scale, 0, z * scale); root.add(m); };
+    p(1500, 0, -500, { cap: true });
+    p(1000, 820, -900);
+    p(1050, -700, 0);
+    const mound = S(root, SAND, 1500 * scale, 50 * scale, 700 * scale, 0, 0, -350 * scale);
+    mound.userData.noHull = true;
+    root.userData.width = 3000 * scale;
     return root;
 }
 
@@ -340,7 +424,7 @@ export function buildDesertPreview(dog, scene) {
         if (first) { const shift = W / 2 - 500; for (const m of items) m.position.x = ((m.position.x + W / 2 + shift) % Wt + Wt) % Wt - W / 2; }
         rows.push({ items, W: Wt });
     };
-    row(-6200, [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildDune(2400, 260)], [100, 900], [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildPyramid(800)]);
+    row(-6200, [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildDune(2400, 260)], [100, 900], [() => buildGiza(), () => buildPyramid(1100, { gold: true })]);
     row(-3600, [() => buildPyramid(700), () => buildDune(1400, 180), () => buildDune(1000, 140), () => buildPalm(320, 30)], [80, 500]);
     row(-1700, [() => buildTempleRuin(), () => buildDune(900, 110), () => buildPalm(340, -40), () => buildObelisk(600)], [150, 600], [() => buildSphinx(), () => buildPalm(340, -30), () => buildTempleRuin()]);
     row(-480, [() => buildPalm(280 + r() * 80, (r() - 0.5) * 80), () => buildObelisk(440), () => buildColumn(260, true), () => buildColumn(300, false)], [180, 520]);

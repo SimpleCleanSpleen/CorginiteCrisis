@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { toon, noOutline, G as Grp, S, B, Cy, Co, Cap, Rod, addOutlines, shade } from './toon.js';
 import { GROUND_Y } from './world.js';
 import { sfx } from './sfx.js';
+import { buildCruiseShip, buildContainerShip, buildBannerPlane, BANNER_LINES } from './vehicles3d.js';
 
 export const BRIDGE = {
     span: 800,                 // length of one tile
@@ -359,14 +360,18 @@ export function buildRiver() {
     for (let i = 0; i < 7; i++) { const b = boat(i % 2 === 0); b.position.z = -2600 - r() * 4000; b.rotation.y = r() < 0.5 ? 0 : Math.PI; place(b, -wrapW / 2 + r() * wrapW); }
     for (let i = 0; i < 9; i++) { const b = buoy(); b.position.z = -1400 - r() * 3000; place(b, -wrapW / 2 + r() * wrapW); }
     addOutlines(root);
+    // big ships sailing past: a cruise liner heading left, a container ship heading right
+    const cruise = buildCruiseShip(); cruise.position.set(0, BRIDGE.water, -3300); cruise.rotation.y = Math.PI; cruise.userData.sail = -70; place(cruise, 1500);
+    const boxes = buildContainerShip(); boxes.position.set(0, BRIDGE.water, -4300); boxes.userData.sail = 50; place(boxes, -3500);
     let t = 0;
     root.userData.update = (dtSec, scroll) => {
         t += dtSec;
         wm.map.offset.x += (scroll || 0) / 300 + dtSec * 0.02;    // the current flows left too
         wm.map.offset.y = Math.sin(t * 0.6) * 0.03;
         for (const g of items) {
-            g.position.x -= scroll || 0;
+            g.position.x -= (scroll || 0) - (g.userData.sail || 0) * dtSec;
             if (g.position.x < -wrapW / 2) g.position.x += wrapW;
+            if (g.position.x > wrapW / 2) g.position.x -= wrapW;
             if (g.userData.bob !== undefined) { g.position.y = BRIDGE.water + Math.sin(t * 1.6 + g.userData.bob) * 5; g.rotation.z = Math.sin(t * 1.3 + g.userData.bob) * 0.04; }
         }
     };
@@ -594,6 +599,11 @@ export function buildBridgePreview(dog, renderer) {
         group.add(s); spans.push(s);
     };
     while (cursor < BRIDGE.span * 3) add();
+    // a banner plane crossing the sky now and then, with a new line each pass
+    const plane = buildBannerPlane(BANNER_LINES[0]);
+    plane.rotation.set(0.12, -0.45, 0.04);
+    group.add(plane);
+    const fly = { x: -1700, n: 0 };
     const ferret = buildFerret();
     ferret.scale.setScalar(1);
     group.add(ferret);
@@ -617,6 +627,10 @@ export function buildBridgePreview(dog, renderer) {
             if (spans[0].position.x < -BRIDGE.span * 2.5) { const s = spans.shift(); group.remove(s); s.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); }
             while (cursor < BRIDGE.span * 3) add();
             river.userData.update(dtSec, dx);
+            fly.x += 260 * dtSec;
+            if (fly.x > 2600) { fly.x = -2000; fly.n++; plane.userData.setLine(BANNER_LINES[fly.n % BANNER_LINES.length]); }
+            plane.position.set(fly.x, 330 + Math.sin(fly.x / 300) * 20, -1500);
+            plane.userData.update(dtSec);
             dog.userData.update && dog.userData.update(dtSec, 'walk');
             const onFerret = fs.mode === 'bridge' && dogX > ferret.position.x - 20 && dogX < ferret.position.x + ferret.userData.span + 20;
             dog.position.y += ((onFerret ? GROUND_Y + FERRET.backTop : GROUND_Y) - dog.position.y) * Math.min(1, dtSec * 20);
