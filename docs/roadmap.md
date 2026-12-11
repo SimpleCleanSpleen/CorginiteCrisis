@@ -1,11 +1,11 @@
 # Story and biome roadmap (after level 10)
 
-Planned order. None of these levels exist yet; design notes and assets are
-added as each one is worked on.
+Planned order. Items 1 and 2 are built (level 11); the rest are design notes
+and assets so far.
 
-1. **Squiggly Quagmire joins**: the ferret assist is introduced (see
-   `bridge-mission.md`).
-2. **River bridge**: the edge of the city. Super Corg is away saving Corgi Lane
+1. **Squiggly Quagmire joins** (built): Bella's bestie from the shelter, introduced
+   in the scene after level 10 (see `bridge-mission.md`).
+2. **River bridge** (built, level 11 "Bridge Out"): the edge of the city. Super Corg is away saving Corgi Lane
    at The Weekly Galaxy, so you pick any dog but him (he'd just fly over the
    gaps). Broken bridge gaps,
    with the ferret or drone hopping to cross. Assets: `bridge3d.js`.
@@ -59,15 +59,18 @@ added as each one is worked on.
 ## Story buildings and extras
 - **The Weekly Galaxy**: Corgi Lane's newspaper, an art-deco tower with a
   ringed planet on top wrapped in a banner. `buildWeeklyGalaxy()` in
-  `buildings3d.js`; preview `solo=galaxy`. Not in the city skyline yet: it's
-  meant for the city before the bridge.
+  `buildings3d.js`; preview `solo=galaxy`. It appears in the cutscene after
+  level 10, not in the scrolling skyline.
 - **Banner plane**: a biplane flown by a dog in a leather cap and goggles,
   towing a banner; only the propeller animates. `buildBannerPlane(line)` in
   `vehicles3d.js`, `userData.setLine(text)` to change the words. Lines so far
-  (`BANNER_LINES`): SEND MORE SNACKS, SPLOOT RESPONSIBLY, LIZARDS ARE NOT
-  PEOPLE, MARRY ME, CORGI LANE?, DRONES ARE NOT BIRDS, HONK IF YOU LIKE MAIL.
-  Preview `solo=plane` (add `&line=YOUR TEXT` to try one), or watch it cross
-  the sky in `solo=bridge`, cycling lines each pass.
+  (`BANNER_LINES`): SEND MORE SNACKS, SPLOOT RESPONSIBLY, LIZARD PEOPLE ARE
+  NOT REAL, MARRY ME, CORGI LANE?, DRONES ARE NOT BIRDS, HONK IF YOU LIKE MAIL.
+  It flies over every level now, every 20–30 s, with a random line each pass
+  (`pickBannerLine()` skips the last three shown). Preview `solo=plane` (add
+  `&line=YOUR TEXT` to try one).
+- **Corgi Lane**: `buildCorgi({ lane: true })`, the corgi minus cape and mask,
+  with a black wig and lipstick; preview `solo=lane`.
 
 ## Boss idea, level not chosen: the lizard tower
 The lizards stack and hold onto each other like gymnasts to form one giant

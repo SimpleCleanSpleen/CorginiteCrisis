@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GRAVITY, FLAP_STRENGTH, BACKGROUND_SCROLL_SPEED, heroStats } from './config.js';
+import { AIR_GRIP } from './bridgeplay.js';
 import { buildCorgi, buildBella, buildHercules, buildAllie } from './models.js';
 import { noOutline } from './toon.js';
 import { sfx } from './sfx.js';
@@ -95,6 +96,7 @@ export class Hero {
         this.fitModel();
     }
     fitModel() { this.model.scale.setScalar(this.w / this.stats.modelW); }
+    overHole() { return !!(G.overHole && G.overHole(this.x + this.w / 2)); }
     isGrounded() { return this.y >= SCREEN_HEIGHT - this.h - 30 - 1; }
     flap() {
         if (this.isDashing || G.gameState === 'WALK_IN' || G.gameState === 'CUTSCENE') return;
@@ -120,6 +122,8 @@ export class Hero {
     update(frameTime) {
         const keys = G.keys, dt = G.dt, playing = G.gameState === 'PLAY';
         if (G.invulnTimer > 0) G.invulnTimer -= frameTime;
+        // fell through a hole in the bridge: just drop (the level puts us back)
+        if (this.pit) { this.velocity += GRAVITY * dt; this.y += this.velocity * dt; this.pose = 'fall'; this.ridingDrone = null; this.isDashing = false; return; }
         // grabbed by the boss's pilot: he moves us (see boss.js)
         if (this.held) { this.velocity = 0; this.ridingDrone = null; this.isDashing = false; this.knockVx = 0; this.pose = 'fall'; return; }
         // face whichever way the player last pushed
@@ -155,7 +159,7 @@ export class Hero {
             if (keys.shift && this.dashCooldown <= 0 && !this.isDashing && playing) {
                 this.startDash(210, 2.3);
                 this.dashCooldown = 620;
-                this.velocity = Math.min(this.velocity, 0);
+                if (!this.overHole()) this.velocity = Math.min(this.velocity, 0);
                 sfx.lunge();
                 if (Math.random() < 0.4) spawnGrumble(this);
             }
@@ -165,9 +169,10 @@ export class Hero {
             sfx.dash();
         }
         if (this.isDashing) {
-            this.x += this.dashSpeed * dt;
+            // over a hole in the bridge a dash can't carry you across (or hold you up)
+            if (this.overHole()) { this.x += this.dashSpeed * AIR_GRIP * dt; this.velocity += GRAVITY * dt; this.y += this.velocity * dt; }
+            else { this.x += this.dashSpeed * dt; this.velocity = 0; }
             this.dashTimer -= frameTime;
-            this.velocity = 0;
             if (this.hero === 'corgi' && this.dashTimer % 40 < 20) this.afterImages.push({ x: this.x, y: this.y, life: 0.8, ghost: null });
             if (this.hero === 'hercules' && Math.random() < 0.5) spawnParticles(this.x + this.w / 2 - this.facing * this.w * 0.4, this.y + this.h * 0.8, ['#E8D3A8', '#CF9579'], 1);
             const hitEdge = this.facing > 0 ? this.x >= G.SCREEN_WIDTH - this.w : this.x <= 0;
@@ -175,7 +180,7 @@ export class Hero {
         } else if (this.ridingDrone) {
             if (this.dashCooldown > 0) this.dashCooldown -= frameTime;
             const d = this.ridingDrone;
-            const speed = d.speedMult === 0 ? G.currentObsSpeed * dt : G.currentObsSpeed * d.speedMult * dt;
+            const speed = d.fixedSpeed != null ? d.fixedSpeed * dt : d.speedMult === 0 ? G.currentObsSpeed * dt : G.currentObsSpeed * d.speedMult * dt;
             if (keys.down && !d.isFalling && playing) {
                 d.isGuidedDescending = true;
                 d.guideDir = 0;
@@ -240,7 +245,8 @@ export class Hero {
         }
         const isGrounded = this.y >= bottomLimit - 1 || !!this.onTruck;
         if (playing && !this.isDashing && !this.ridingDrone) {
-            const moveSpeed = this.stats.speed * dt;
+            // the wind through a hole in the bridge: hardly any air steering over it
+            const moveSpeed = this.stats.speed * dt * (!isGrounded && this.overHole() ? AIR_GRIP : 1);
             const driftSpeed = BACKGROUND_SCROLL_SPEED * 0.2 * dt;
             if (keys.left) this.x -= moveSpeed;
             else if (keys.right) this.x += moveSpeed;

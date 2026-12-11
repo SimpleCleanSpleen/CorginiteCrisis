@@ -221,7 +221,16 @@ export function buildContainerShip() {
 }
 
 // ------------------------------------------------------------------ BANNER PLANE
-export const BANNER_LINES = ['SEND MORE SNACKS', 'SPLOOT RESPONSIBLY', 'LIZARDS ARE NOT PEOPLE', 'MARRY ME, CORGI LANE?', 'DRONES ARE NOT BIRDS', 'HONK IF YOU LIKE MAIL'];
+// a random line each pass, never one of the last few shown (like the landmark rotation)
+const recentLines = [];
+export function pickBannerLine() {
+    const pool = BANNER_LINES.filter(l => !recentLines.includes(l));
+    const line = pool[Math.floor(Math.random() * pool.length)];
+    recentLines.push(line);
+    if (recentLines.length > 3) recentLines.shift();
+    return line;
+}
+export const BANNER_LINES = ['SEND MORE SNACKS', 'SPLOOT RESPONSIBLY', 'LIZARD PEOPLE ARE NOT REAL', 'MARRY ME, CORGI LANE?', 'DRONES ARE NOT BIRDS', 'HONK IF YOU LIKE MAIL'];
 function bannerTex(line) {
     return canvasTex(1024, 200, (c, w, h) => {
         c.fillStyle = '#F6EAD2'; c.fillRect(0, 0, w, h);

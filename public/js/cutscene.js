@@ -6,8 +6,11 @@
 //  C  (after level 3):  Super Corg breaks Barky Bella out of a mail-truck crate.
 //  D  (after level 6):  in the mothership's wreck, a mail sack wiggles... out pops
 //                       Hercules, a very grumpy old chihuahua.
+//  F  (after level 10): a drone swarm corners Corgi Lane on top of The Weekly
+//                       Galaxy, and Super Corg flies off to save her.
 import * as THREE from 'three';
-import { buildWalker, buildTennisBall, buildMailTruck, bubbleTexture, LIZARD_SKINS } from './models.js';
+import { buildWalker, buildTennisBall, buildMailTruck, bubbleTexture, LIZARD_SKINS, buildCorgi, buildDrone } from './models.js';
+import { buildWeeklyGalaxy } from './buildings3d.js';
 import { GROUND_Y } from './world.js';
 import { noOutline, disposeModel, G, B, Cy, addOutlines } from './toon.js';
 import { sfx } from './sfx.js';
@@ -47,6 +50,7 @@ export class ActionScene {
         else if (this.part === 'B') this.setupB();
         else if (this.part === 'C') this.setupC();
         else if (this.part === 'E') this.setupE();
+        else if (this.part === 'F') this.setupF();
         else this.setupD();
     }
 
@@ -218,6 +222,71 @@ export class ActionScene {
         a.setCameraTarget(new THREE.Vector3(60, -200, a.D * 0.6), new THREE.Vector3(80, -300, -160));
     }
 
+    // ---------------------------------------------------------------- part F: Corgi Lane in trouble
+    setupF() {
+        const a = this.api;
+        this.length = 13;
+        a.setTheme('day');
+        this.captions = [
+            [0.2, 'High atop The Weekly Galaxy, a drone swarm has star reporter Corgi Lane cornered.'],
+            [3.6, 'Down on the street, one ear goes up.'],
+            [6.2, 'Super Corg takes to the sky!'],
+            [10.0, 'This is a job for Super Corg. The rest of the team has a bridge to cross.'],
+        ];
+        const BX = 330;
+        const tower = buildWeeklyGalaxy();
+        const holder = a.stageBuilt ? a.stageBuilt(tower, BX, 640) : null;
+        if (!holder) { tower.position.set(BX, GROUND_Y, -500); this.group.add(tower); }
+        const BZ = holder ? holder.position.z : -500;
+        // Corgi Lane up on the crown, pacing
+        const lane = buildCorgi({ lane: true });
+        lane.scale.setScalar(0.85);
+        this.group.add(lane);
+        this.lane = { m: lane, x: BX, y: GROUND_Y + 10 + 860, z: BZ - 60, face: -1 };
+        // the swarm, circling her
+        this.swarm = [];
+        ['a', 'b', 'f', 'g', 'c'].forEach((v, i) => {
+            const d = buildDrone(v, { w: 110 });
+            this.group.add(d);
+            this.swarm.push({ m: d, ang: i * Math.PI * 2 / 5, r: 260, y: GROUND_Y + 1000 + (i % 2) * 60, alive: true });
+        });
+        this.swarmC = { x: BX, z: BZ - 60 };
+        // the team on the street
+        this.corg.x = -150;
+        this.corg.face = 1;
+        a.bellaModel.visible = true;
+        this.bella = { x: -380, y: GROUND_Y, vx: 0, vy: 0, air: false, state: 'stand', flip: 0, caged: false };
+        a.hercModel.visible = true;
+        this.herc = { x: -540, y: GROUND_Y, vx: 0, vy: 0, air: false, state: 'stand', face: 1, hidden: false };
+        a.allieModel.visible = true;
+        this.allie = { x: -700, y: GROUND_Y, z: 30, face: 1, state: 'stand', hidden: false };
+        const top = new THREE.Vector3(BX, GROUND_Y + 1000, BZ);
+        this.beats = [
+            [0.6, () => this.say('HELP!', BX - 40, 1010, null, BZ + 40)],
+            [2.0, () => this.say('Shoo! SHOO!', BX - 40, 1010, null, BZ + 40)],
+            [3.4, () => a.setCameraTarget(new THREE.Vector3(-300, -170, a.D * 0.62), new THREE.Vector3(-300, -270, 0))],
+            [4.0, () => { this.corg.face = 1; this.say('Bork?', -150, 180); }],
+            [4.9, () => this.say('Go get her, hero!', -380, 210)],
+            [5.7, () => this.say('Hmph. Show-off.', -540, 150, 'grump')],
+            [6.2, () => {
+                const c = this.corg;
+                c.flight = { t: 0, dur: 3.2, p0: new THREE.Vector3(c.x, GROUND_Y, 30), p1: new THREE.Vector3(c.x + 80, GROUND_Y + 760, -100), p2: new THREE.Vector3(BX - 120, this.lane.y + 6, this.lane.z) };
+                sfx.jump(); sfx.dash();
+                this.followCorg = true;
+            }],
+            [9.4, () => {
+                this.followCorg = false;
+                a.setCameraTarget(new THREE.Vector3(BX - 140, top.y + 40, top.z + 1150), new THREE.Vector3(BX, top.y + 20, top.z));
+                sfx.bite(); a.shake(8);
+                for (const d of this.swarm) d.flee = true;
+                this.lane.face = -1;
+            }],
+            [10.2, () => this.say('My hero!', BX + 40, 1010, null, BZ + 40)],
+            [11.4, () => this.say('Bork!', BX - 150, 990, null, BZ + 40)],
+        ];
+        a.setCameraTarget(new THREE.Vector3(BX - 140, top.y + 30, top.z + 1250), new THREE.Vector3(BX, top.y + 20, top.z));
+    }
+
     // ---------------------------------------------------------------- part D: meeting Hercules
     setupD() {
         const a = this.api;
@@ -323,9 +392,9 @@ export class ActionScene {
         return m;
     }
 
-    say(word, x, y, style) {
+    say(word, x, y, style, z) {
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, style), transparent: true, depthWrite: false }));
-        sp.position.set(x, GROUND_Y + y, 60);
+        sp.position.set(x, GROUND_Y + y, z != null ? z : 60);
         sp.scale.set(1, 1, 1);
         this.group.add(sp);
         this.sprites.push({ sp, t: 0, style });
@@ -446,7 +515,17 @@ export class ActionScene {
 
         // corgi
         const c = this.corg, cm = this.api.corgModel;
-        if (c.walkTo != null && !c.air) {
+        if (c.flight) {
+            // a superhero arc (part F)
+            const f = c.flight;
+            f.t += dt;
+            const k = Math.min(1, f.t / f.dur), e = 1 - Math.pow(1 - k, 2);
+            const p = f.p0.clone().multiplyScalar((1 - e) * (1 - e)).addScaledVector(f.p1, 2 * e * (1 - e)).addScaledVector(f.p2, e * e);
+            c.x = p.x; c.y = p.y; c.z = p.z; c.state = k < 0.9 ? 'jump' : 'stand'; c.face = 1;
+            if (Math.random() < 0.5) this.api.spawnParticles(c.x - 30, c.y + 40, c.z, [0xF7E3A9, 0xFFFFFF], 1, 2);
+            if (this.followCorg) this.api.setCameraTarget(new THREE.Vector3(c.x - 120, c.y + 60, c.z + 900), new THREE.Vector3(c.x + 60, c.y + 40, c.z));
+            if (k >= 1) c.flight = null;
+        } else if (c.walkTo != null && !c.air) {
             const d = c.walkTo - c.x;
             if (Math.abs(d) > 4) { c.x += Math.sign(d) * 380 * dt; c.state = 'walk'; c.face = Math.sign(d); }
             else { c.walkTo = null; c.state = 'stand'; }
@@ -470,7 +549,7 @@ export class ActionScene {
             if (c.biteT <= 0) c.state = 'stand';
         }
         cm.visible = !c.hidden;
-        cm.position.set(c.x, c.y, 30);
+        cm.position.set(c.x, c.y, c.z != null ? c.z : 30);
         cm.rotation.set(0, c.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
         cm.userData.update(dt, c.state);
 
@@ -547,6 +626,25 @@ export class ActionScene {
             if (this.sprites.length && this.sprites[this.sprites.length - 1].style === 'allie' && this.sprites[this.sprites.length - 1].t < 0.5 && al.state !== 'ghost') am.userData.update(dt, 'walk');
             else am.userData.update(dt, al.path ? 'ghost' : al.state);
             if (am.userData.ghostly) ghostFlicker(this.t);
+        }
+        // Corgi Lane and the swarm (part F)
+        if (this.lane) {
+            const L = this.lane;
+            const pacing = !this.swarm[0].flee;
+            const px = L.x + (pacing ? Math.sin(this.t * 1.6) * 30 : 0);
+            if (pacing) L.face = Math.cos(this.t * 1.6) > 0 ? 1 : -1;
+            L.m.position.set(px, L.y, L.z);
+            L.m.rotation.set(0, L.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
+            L.m.userData.update(dt, pacing ? 'walk' : 'stand');
+            for (const d of this.swarm) {
+                d.ang += dt * (d.flee ? 0.4 : 1.1);
+                if (d.flee) { d.r += 900 * dt; d.y += 260 * dt; }
+                const x = this.swarmC.x + Math.cos(d.ang) * d.r, z = this.swarmC.z + Math.sin(d.ang) * d.r * 0.55;
+                d.m.position.set(x, d.y + Math.sin(this.t * 3 + d.ang) * 14, z);
+                d.m.rotation.y = -d.ang + Math.PI / 2;
+                d.m.rotation.z = Math.sin(this.t * 4 + d.ang) * 0.12;
+                if (d.flee && d.r > 3000) d.m.visible = false;
+            }
         }
         if (this.sack && this.sackWiggle && this.sack.g.visible) {
             const w = this.sackWiggle;

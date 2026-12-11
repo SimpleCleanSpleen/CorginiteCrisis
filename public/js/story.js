@@ -4,6 +4,10 @@ export const BARK = { type: 'dialogue', speaker: 'AGENT BARKLEE', image: 'assets
 export const BELLA = { type: 'dialogue', speaker: 'BARKY BELLA', image: 'PORTRAIT:bella' };
 export const HERC = { type: 'dialogue', speaker: 'HERCULES', image: 'PORTRAIT:hercules' };
 export const ALLIE = { type: 'dialogue', speaker: 'LADY ALLIE', image: 'PORTRAIT:allie' };
+// Squiggly the ferret never says words: just squiggles (and squeaks, see sfx.squiggly)
+export const SQUIGGLY = { type: 'dialogue', speaker: 'SQUIGGLY', image: 'FERRET' };
+export const LANE = { type: 'dialogue', speaker: 'CORGI LANE', image: 'PORTRAIT:lane' };
+const squig = (text, mood) => Object.assign({}, SQUIGGLY, { text, mood });
 export const say = (who, text) => Object.assign({}, who, { text });
 // Before level 2: Barklee's briefing, cut off by the ambush (level 2 IS the ambush)
 export const preLevel2Cutscene = [
@@ -89,5 +93,28 @@ export const postLevel10Cutscene = [
     say(HERC, "Don't get mushy."),
     say(BELLA, "Group photo! Allie, can you even show up in photos?"),
     say(ALLIE, "Darling, I am ALWAYS photogenic."),
-    say(BARK, "Super Corg, Barky Bella, Hercules, Lady Allie: the goodest dogs on the street. Barklee out."),
+    say(BARK, "Hold that photo. Emergency on every channel: a drone swarm just hit the roof of The Weekly Galaxy, and they've got Corgi Lane cornered up there."),
+    { type: 'action3d', part: 'F' },
+    say(BARK, "Super Corg's got the tower. That leaves the mail, and every route out of the city crosses the Old River Bridge. The scales just blew holes in it."),
+    say(HERC, "So we jump the holes."),
+    say(BARK, "Not these holes, old timer. They're too wide for any of you, double jump or no double jump."),
+    say(BELLA, "Ugh, fine. Good thing I know a guy. SQUIGGLY!"),
+    squig("∿∿~! ~∿∿∿~ ∿!!", 'go'),
+    say(ALLIE, "Goodness. Is that a... sock?"),
+    say(BELLA, "He's a FERRET, and he's my bestie. We did time in the same shelter. He can stretch across basically anything."),
+    squig("~∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿~", 'stretch'),
+    say(HERC, "...I hate that."),
+    say(BELLA, "He rides along. Hit a hole you can't jump and call him, and he'll BE the bridge. He needs a breather after each one, though. And drones hover in some holes, so hop on those."),
+    squig("∿~ ∿~ ∿!", 'happy'),
+    say(BARK, "Decide who's crossing. Barklee out."),
+];
+// After level 11: across the river, and good news from the tower
+export const postLevel11Cutscene = [
+    squig("∿∿∿~! ∿~!", 'happy'),
+    say(BARK, "The mail's across the river. Good work, all of you. And the ferret."),
+    say(BARK, "Super Corg checked in from The Weekly Galaxy. The swarm is scrap, and Corgi Lane is safe."),
+    say(LANE, "Super Corg, darling! Front page, tomorrow morning. And maybe dinner?"),
+    say(BELLA, "Oop. Somebody's blushing under that mask."),
+    say(HERC, "Don't get mushy."),
+    say(BARK, "Rest up while you can. The scales aren't done with us. Barklee out."),
 ];

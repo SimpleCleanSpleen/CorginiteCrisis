@@ -152,7 +152,8 @@ export class Obstacle {
     }
 
     update(obsArray, frameTime) {
-        const speed = G.currentObsSpeed * this.speedMult;
+        // fixedSpeed: keeps pace with the scenery (the stepping-stone drones in bridge holes)
+        const speed = this.fixedSpeed != null ? this.fixedSpeed : G.currentObsSpeed * this.speedMult;
         if (this.isGuidedDescending && !this.isFalling) {
             this.guidedTimer = (this.guidedTimer || 0) + (frameTime || 16.67);
             this.y += 2.5 * G.dt;
@@ -173,7 +174,8 @@ export class Obstacle {
             }
         } else if (!this.isFalling) {
             let mult = 1;
-            if (G.gameState === 'MENU' || G.gameState === 'SCORE_MENU' || G.gameState === 'WALK_IN') mult = this.movingRight ? 0.4 : 0.3;
+            if (this.fixedSpeed != null) mult = 1;
+            else if (G.gameState === 'MENU' || G.gameState === 'SCORE_MENU' || G.gameState === 'WALK_IN') mult = this.movingRight ? 0.4 : 0.3;
             else if (G.gameState === 'ZOOM_OUT') mult = 3;
             this.x += (this.movingRight ? 1 : -1) * speed * mult * G.dt;
         }

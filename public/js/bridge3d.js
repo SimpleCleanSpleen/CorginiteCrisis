@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { toon, noOutline, G as Grp, S, B, Cy, Co, Cap, Rod, addOutlines, shade } from './toon.js';
 import { GROUND_Y } from './world.js';
 import { sfx } from './sfx.js';
-import { buildCruiseShip, buildContainerShip, buildBannerPlane, BANNER_LINES } from './vehicles3d.js';
+import { buildCruiseShip, buildContainerShip, buildBannerPlane, pickBannerLine } from './vehicles3d.js';
 
 export const BRIDGE = {
     span: 800,                 // length of one tile
@@ -600,7 +600,7 @@ export function buildBridgePreview(dog, renderer) {
     };
     while (cursor < BRIDGE.span * 3) add();
     // a banner plane crossing the sky now and then, with a new line each pass
-    const plane = buildBannerPlane(BANNER_LINES[0]);
+    const plane = buildBannerPlane(pickBannerLine());
     plane.rotation.set(0.12, -0.45, 0.04);
     group.add(plane);
     const fly = { x: -1700, n: 0 };
@@ -628,7 +628,7 @@ export function buildBridgePreview(dog, renderer) {
             while (cursor < BRIDGE.span * 3) add();
             river.userData.update(dtSec, dx);
             fly.x += 260 * dtSec;
-            if (fly.x > 2600) { fly.x = -2000; fly.n++; plane.userData.setLine(BANNER_LINES[fly.n % BANNER_LINES.length]); }
+            if (fly.x > 2600) { fly.x = -2000; fly.n++; plane.userData.setLine(pickBannerLine()); }
             plane.position.set(fly.x, 330 + Math.sin(fly.x / 300) * 20, -1500);
             plane.userData.update(dtSec);
             dog.userData.update && dog.userData.update(dtSec, 'walk');

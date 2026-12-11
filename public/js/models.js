@@ -22,7 +22,10 @@ function fitBottom(root, rig, maxW, maxH) {
 }
 
 // ---------------------------------------------------------------- CORGI
-export function buildCorgi() {
+// opts.lane: Corgi Lane, star reporter for The Weekly Galaxy. Same corgi,
+// no cape or mask, a big black wig, red lipstick and pearls.
+export function buildCorgi(opts) {
+    const lane = !!(opts && opts.lane);
     const root = new THREE.Group();
     const rig = G(root);
     const O = PAL.corgOrange, CR = PAL.corgCream;
@@ -41,17 +44,49 @@ export function buildCorgi() {
     S(head, PAL.nose, 4.5, 4, 4.5, 37, -4, 0);
     S(head, 0x7A3B3B, 10, 4, 7, 22, -13, 0);
     const tongue = S(head, PAL.tongue, 6, 2.4, 4.5, 24, -16, 0);
-    // superhero mask
-    S(head, PAL.cape, 23.6, 8, 22.7, 3, 6, 0);
     const maskTails = [];
-    for (const s of [-1, 1]) {
-        S(head, 0xFFF6E0, 4.4, 4.4, 2.6, 15, 6, s * 17.6);
-        S(head, PAL.dark, 2.4, 2.8, 1.6, 17.5, 6, s * 19.4);
-        const tg = G(head, -22, 8, s * 3);
-        B(tg, PAL.cape, 14, 4, 1.6, -7, 0, 0);
-        maskTails.push(tg);
+    if (!lane) {
+        // superhero mask
+        S(head, PAL.cape, 23.6, 8, 22.7, 3, 6, 0);
+        for (const s of [-1, 1]) {
+            S(head, 0xFFF6E0, 4.4, 4.4, 2.6, 15, 6, s * 17.6);
+            S(head, PAL.dark, 2.4, 2.8, 1.6, 17.5, 6, s * 19.4);
+            const tg = G(head, -22, 8, s * 3);
+            B(tg, PAL.cape, 14, 4, 1.6, -7, 0, 0);
+            maskTails.push(tg);
+        }
+        S(head, PAL.cape, 5, 5, 5, -21, 8, 0);
+    } else {
+        // eyes with big lashes and blue eyeshadow
+        for (const s of [-1, 1]) {
+            S(head, 0x8FC3E8, 5, 3.2, 2.4, 14, 8.8, s * 17.3);
+            S(head, 0xFFF6E0, 4.4, 4.4, 2.6, 15, 6, s * 17.6);
+            S(head, PAL.dark, 2.4, 2.8, 1.6, 17.5, 6, s * 19.4);
+            for (let i = 0; i < 3; i++) {
+                const l = B(head, PAL.dark, 1.2, 6, 1, 12 + i * 3.2, 11.5, s * 19.6);
+                l.rotation.z = -0.5 + i * 0.35;
+            }
+        }
+        // red lipstick, a bit overdone
+        S(head, 0xD0283E, 12, 3.4, 8.4, 24, -11.4, 0);
+        S(head, 0xE8435A, 9, 2.6, 7, 25, -14.6, 0);
+        // the wig: a big black bouffant with a flip at the ends
+        const WIG = 0x3B3236, WIG_DK = 0x272123;
+        const wig = G(head, -4, 16, 0);
+        S(wig, WIG, 26, 18, 25, 0, 6, 0);
+        S(wig, WIG, 20, 15, 20, 5, 16, 0);
+        S(wig, WIG_DK, 9, 7, 8, 18, 10, 0);
+        for (const s of [-1, 1]) {
+            S(wig, WIG, 13, 26, 10, -8, -12, s * 20);
+            S(wig, WIG_DK, 10, 7, 9, -6, -34, s * 22).rotation.x = s * 0.5;
+            S(wig, WIG, 12, 11, 10, 10, 4, s * 18);
+        }
+        S(wig, WIG, 18, 24, 16, -18, -6, 0);
+        // a pink bow on top
+        const bow = G(wig, 2, 26, 0);
+        for (const s of [-1, 1]) { const lb = Co(bow, 0xF08AB0, 6, 13, 0, 0, s * 6, 8); lb.rotation.x = s * Math.PI / 2; }
+        S(bow, 0xE06A98, 3.4, 3.4, 3.4, 0, 0, 0);
     }
-    S(head, PAL.cape, 5, 5, 5, -21, 8, 0);
     const ears = [];
     for (const s of [-1, 1]) {
         const eg = G(head, -2, 15, s * 10);
@@ -59,10 +94,12 @@ export function buildCorgi() {
         const e = Co(eg, O, 10, 30, 0, 14, 0, 14); e.scale.z = 0.55;
         const ei = Co(eg, CR, 6, 19, 1.5, 11, 0, 12); ei.scale.z = 0.4;
         ears.push(eg);
+        if (lane) eg.visible = false;   // tucked under the wig
     }
     // collar + tag
-    const collar = Tor(body, PAL.cape, 15, 2.6, 44, 12, 0); collar.rotation.y = Math.PI / 2; collar.rotation.x = 0.35;
+    const collar = Tor(body, lane ? 0xFFF8EE : PAL.cape, 15, lane ? 3.4 : 2.6, 44, 12, 0); collar.rotation.y = Math.PI / 2; collar.rotation.x = 0.35;
     const tag = Cy(body, 0xEBD188, 4.5, 4.5, 2, 52, -4, 0); tag.rotation.z = Math.PI / 2;
+    if (lane) tag.visible = false;
 
     const legs = [];
     for (const [lx, lz, front] of [[38, 13, 1], [38, -13, 1], [-38, 13, 0], [-38, -13, 0]]) {
@@ -80,7 +117,7 @@ export function buildCorgi() {
     const capeMat = toon(PAL.cape, { side: THREE.DoubleSide, unique: true });
     capeMat.userData.outlineParameters = { thickness: 0.004 };
     const cape = new THREE.Mesh(capeGeo, capeMat);
-    body.add(cape);
+    if (!lane) body.add(cape);
     const capeUV = capeGeo.attributes.uv;
 
     fitBottom(root, rig, 150, 106);
@@ -160,7 +197,7 @@ export function buildCorgi() {
         tongue.position.y = -16 + Math.sin(t * 16) * 0.8;
         tongue.rotation.z = Math.sin(t * 9) * 0.15;
         tag.rotation.x = Math.sin(t * 8) * 0.3;
-        updateCape(t);
+        if (!lane) updateCape(t);
     };
     root.userData.update(0.016, 'stand');
     addOutlines(root);

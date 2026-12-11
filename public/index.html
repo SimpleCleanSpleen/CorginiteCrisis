@@ -76,11 +76,9 @@
     <div id="start-menu" class="menu-overlay">
         <div class="menu-title">CorginiteCrisis<span class="title-3d">3D</span></div>
         <button class="ui-box menu-btn primary play-btn" id="start-btn">PLAY<span class="btn-sub" id="play-sub">Training</span></button>
-        <div class="menu-grid three">
+        <div class="menu-grid two">
             <button class="ui-box menu-btn" id="level-select-btn">LEVELS</button>
-            <button class="ui-box menu-btn" id="tut-start-btn">TRAINING</button>
             <button class="ui-box menu-btn" id="score-btn">LEADERBOARD</button>
-            <button class="ui-box menu-btn" id="controls-start-btn">CONTROLS</button>
             <button class="ui-box menu-btn" id="settings-btn">SETTINGS</button>
             <a class="ui-box menu-btn" id="classic-btn" href="https://corginitecrisis.quest/classic/">CLASSIC 2D</a>
         </div>
@@ -100,6 +98,16 @@
             <div class="level-grid" id="level-grid"></div>
             <div class="medal-key"><span class="medal-dot gold"></span>no hits <span class="medal-dot silver"></span>1 hit <span class="medal-dot bronze"></span>cleared · finishing slower than par drops a medal one step</div>
             <button class="ui-box menu-btn" id="level-back-btn">◀ BACK</button>
+        </div>
+    </div>
+
+    <!-- choose your dog (the bridge levels: anyone but Super Corg) -->
+    <div id="pick-menu" class="menu-overlay" style="display: none;">
+        <div class="panel wide">
+            <div class="panel-title">CHOOSE YOUR DOG</div>
+            <div class="pick-sub" id="pick-sub">Who's crossing the bridge?</div>
+            <div class="pick-grid" id="pick-grid"></div>
+            <button class="ui-box menu-btn" id="pick-back-btn">◀ MAIN MENU</button>
         </div>
     </div>
 
@@ -124,6 +132,7 @@
             <div class="set-row"><label>Hit pause <small>(a tiny freeze when things hit)</small></label><div class="seg" id="set-hitpause"><button class="menu-btn seg-btn" data-v="1">ON</button><button class="menu-btn seg-btn" data-v="0">OFF</button></div></div>
             <div class="set-row"><label>Reduce motion <small>(no shake, flashes or camera swoops)</small></label><div class="seg" id="set-motion"><button class="menu-btn seg-btn" data-v="1">ON</button><button class="menu-btn seg-btn" data-v="0">OFF</button></div></div>
             <div class="set-row fs-row"><label>Fullscreen</label><button class="ui-box menu-btn small fs-btn" id="fs-btn">FULLSCREEN</button></div>
+            <div class="set-row"><label>Controls <small>(keyboard, touch and controllers)</small></label><button class="ui-box menu-btn small" id="controls-set-btn">CONTROLS</button></div>
             <button class="ui-box menu-btn" id="settings-back-btn">◀ BACK</button>
         </div>
     </div>
@@ -135,10 +144,7 @@
             <button class="ui-box menu-btn primary" id="resume-btn">RESUME</button>
             <button class="ui-box menu-btn" id="restart-btn">RESTART LEVEL</button>
             <button class="ui-box menu-btn" id="objective-btn">OBJECTIVE</button>
-            <div class="menu-row">
-                <button class="ui-box menu-btn small" id="controls-pause-btn">CONTROLS</button>
-                <button class="ui-box menu-btn small" id="settings-pause-btn">SETTINGS</button>
-            </div>
+            <button class="ui-box menu-btn" id="settings-pause-btn">SETTINGS</button>
             <button class="ui-box menu-btn" id="quit-btn">MAIN MENU</button>
         </div>
     </div>
@@ -238,7 +244,8 @@
                 <button class="ui-box menu-btn dev-cut-btn" data-cut="post7">After L7<span>lanterns at night</span></button>
                 <button class="ui-box menu-btn dev-cut-btn" data-cut="post8">After L8<span>meet Lady Allie</span></button>
                 <button class="ui-box menu-btn dev-cut-btn" data-cut="post9">After L9<span>the long night</span></button>
-                <button class="ui-box menu-btn dev-cut-btn" data-cut="post10">After L10<span>the ending</span></button>
+                <button class="ui-box menu-btn dev-cut-btn" data-cut="post10">After L10<span>Corgi Lane + Squiggly</span></button>
+                <button class="ui-box menu-btn dev-cut-btn" data-cut="post11">After L11<span>across the river</span></button>
                 <button class="ui-box menu-btn dev-cut-btn" data-cut="credits">Credits<span>roll + cast</span></button>
             </div>
             <div class="menu-row">

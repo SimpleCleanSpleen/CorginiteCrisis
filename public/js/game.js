@@ -13,13 +13,15 @@ import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, m
 import { Obstacle, Lizard, Truck, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
 import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard } from './tutorials.js';
-import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene } from './story.js';
+import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene } from './story.js';
+import { BridgeRun } from './bridgeplay.js';
+import { getItem, setItem } from './storage.js';
 import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, buildWeeklyGalaxy } from './buildings3d.js';
-import { buildCruiseShip, buildContainerShip, buildBannerPlane, BANNER_LINES } from './vehicles3d.js';
+import { buildCruiseShip, buildContainerShip, buildBannerPlane } from './vehicles3d.js';
 import { ActionScene } from './cutscene.js';
-import { buildBridgePreview, buildFerret } from './bridge3d.js';
+import { buildBridgePreview, buildFerret, ferretPortrait } from './bridge3d.js';
 import { buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid, buildGiza } from './desert3d.js';
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
@@ -55,6 +57,7 @@ const codecMenu = $('codec-menu');
 const hudScore = $('hud-score'), hudLevelInd = $('hud-level-indicator'), tutorialProgressHUD = $('tutorial-progress');
 const hudHealth = $('hud-health'), hudCountdown = $('hud-countdown'), hudGameover = $('hud-gameover'), tutorialMsgBox = $('tutorial-msg-box');
 const viewerHud = $('viewer-hud');
+const pickMenu = $('pick-menu');
 const settingsMenu = $('settings-menu'), resultsMenu = $('results-menu'), bossHud = $('boss-hud'), bannerEl = $('hud-banner');
 
 // ------------------------------------------------------------------ renderer
@@ -180,8 +183,12 @@ const corgModel = heroModels.corgi, bellaModel = heroModels.bella, hercModel = h
 let heroOverride = params.get('hero');
 let trainingMode = null; // 'basic' = training before level 1, 'bella' = Bella's drills before level 4, 'herc' = Hercules' drills before level 7, 'allie' = Allie's drills before level 9
 const tutHeroFor = (type) => (type && type.startsWith('bella')) ? 'bella' : (type && type.startsWith('herc')) ? 'hercules' : (type && type.startsWith('allie')) ? 'allie' : 'corgi';
+// the dog chosen for "pick your dog" levels (the bridge)
+let pickedHero = getItem('cc3d_pick');
+if (!['bella', 'hercules', 'allie'].includes(pickedHero)) pickedHero = 'bella';
 function currentHero() {
     if (heroOverride) return heroOverride;
+    if (playMode === 'NORMAL' && LEVELS[currentLevel] && LEVELS[currentLevel].pick) return pickedHero;
     if (playMode === 'TUTORIAL') return tutHeroFor(currentTutType || (tutorialQueue && tutorialQueue[0]));
     return (playMode === 'NORMAL' && LEVELS[currentLevel] && LEVELS[currentLevel].hero) || 'corgi';
 }
@@ -205,11 +212,12 @@ function clearEntities() {
     clearParticles();
 }
 
-const allMenus = [startMenu, levelMenu, scoreMenu, pauseMenu, controlsMenu, objectiveMenu, devMenu, tutorialMenu, codecMenu, settingsMenu, resultsMenu];
+const allMenus = [startMenu, levelMenu, scoreMenu, pauseMenu, controlsMenu, objectiveMenu, devMenu, tutorialMenu, codecMenu, settingsMenu, resultsMenu, pickMenu];
 function hideMenus() { allMenus.forEach(m => m.style.display = 'none'); }
 
 function initMenu() {
     trainingMode = null;
+    endBridge();
     clearEntities();
     stopAction();
     hideMenus();
@@ -263,6 +271,7 @@ function startGame(mode, devEnemy, tutList, startLevel) {
     world.setTheme(playMode === 'NORMAL' ? levelCfg().theme : 'day');
     music.play(playMode === 'NORMAL' ? levelTrack() : 'day');
     if (playMode === 'NORMAL' && levelCfg().boss) spawnBoss();
+    setupBridge();
     // camera swoops out from a close-up while the corgi walks in
     resetCamera();
     if (!settings.reduceMotion) {
@@ -284,6 +293,7 @@ function quickRestart() {
     surviveLeft = (levelCfg().survive || 0) * 1000;
     if (playMode === 'NORMAL' && levelCfg().lizards) spawnOpeningLizards();
     if (playMode === 'NORMAL' && levelCfg().boss) spawnBoss();
+    setupBridge();
     levelCompleteTriggered = false;
     runTime = 0; runHits = 0;
     currentHealth = maxHP();
@@ -294,6 +304,94 @@ function quickRestart() {
     gameState = 'PLAY';
     lastTime = performance.now();
     lastSpawn = lastTime;
+}
+
+// ------------------------------------------------------------------ the bridge (level 11)
+let bridge = null;
+function endBridge() {
+    if (bridge) { bridge.dispose(); bridge = null; }
+    G.overHole = null;
+    world.showCity(true);
+}
+function setupBridge() {
+    endBridge();
+    if (playMode !== 'NORMAL' || !levelCfg().bridge) return;
+    world.showCity(false);
+    bridge = new BridgeRun(scene, renderer, { onGap: spawnStepDrones });
+    G.overHole = (x) => bridge && bridge.overHole(x);
+}
+// usually a drone hovers in a hole to hop on (sometimes two, sometimes none:
+// that's what Squiggly is for)
+function spawnStepDrones(a, b) {
+    const r = Math.random();
+    const mid = (a + b) / 2;
+    const add = (cx, y) => {
+        const o = new Obstacle('drone', 2, false, false, 'drone1a');
+        o.x = cx - o.w / 2; o.y = y;
+        o.fixedSpeed = BACKGROUND_SCROLL_SPEED * 1.15;
+        o.step = true; o.wobbleAmp = 5;
+        obstacles.push(o);
+    };
+    if (r < 0.85) add(mid, 650);
+    if (r < 0.3) add(mid + (Math.random() < 0.5 ? -1 : 1) * 230, 440);
+}
+function callFerret() { if (bridge && gameState === 'PLAY') bridge.call(); }
+// fell through a hole: down into the river, then back on the deck past it, a heart lighter
+function updatePit(frameTime) {
+    if (!bridge || !corg) return;
+    if (!corg.pit) {
+        if (!corg.isGrounded() || corg.ridingDrone || corg.onTruck) return;
+        const g = bridge.gapAt(corg.x + corg.w / 2, 20);
+        if (!g) return;
+        corg.pit = { t: 0, g };
+        corg.velocity = 3;
+        corg.isDashing = false;
+        invulnTimer = 99999;
+        sfx.squiggly('chat');
+        return;
+    }
+    corg.pit.t += frameTime;
+    if (corg.pit.t < 1000) return;
+    const g = corg.pit.g;
+    corg.pit = null;
+    currentHealth--; runHits++;
+    updateHealthHUD();
+    sfx.hurt();
+    G.shake(6);
+    if (currentHealth <= 0) { invulnTimer = 0; gameState = 'GAMEOVER'; return; }
+    corg.x = bridge.gaps.includes(g) ? bridge.landingX(g, corg.w) : 100;
+    corg.y = 80; corg.velocity = 0;
+    invulnTimer = 2000;
+}
+function showHeroPick(level) {
+    clearEntities();
+    endBridge();
+    if (corg) corg.hide();
+    hideMenus();
+    hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none';
+    gameState = 'PICK';
+    const grid = $('pick-grid');
+    grid.innerHTML = '';
+    const dogs = [
+        ['bella', 'Barky Bella', 'Flipping double jump. SHIFT to shout things out of the sky.'],
+        ['hercules', 'Hercules', 'Tiny and fast. Chupacabra Bite gives hearts back.'],
+        ['allie', 'Lady Allie', 'Double jump. SHIFT to ghost straight through trouble.'],
+    ];
+    for (const [h, name, what] of dogs) {
+        const b = document.createElement('button');
+        b.className = 'ui-box menu-btn pick-card' + (h === pickedHero ? ' active' : '');
+        b.innerHTML = `<img alt="" src="${heroPortrait(h)}"><span class="pk-name">${name}</span><span class="pk-hp">${'♥'.repeat(heroStats(h).maxHP)}</span><span class="pk-what">${what}</span>`;
+        b.setAttribute('aria-label', 'Play as ' + name);
+        b.onclick = () => { pickedHero = h; setItem('cc3d_pick', h); sfx.click(); pickMenu.style.display = 'none'; startGame('NORMAL', null, [], level); };
+        grid.appendChild(b);
+    }
+    const busy = document.createElement('button');
+    busy.className = 'ui-box menu-btn pick-card busy';
+    busy.innerHTML = `<img alt="" src="${heroPortrait('corgi')}"><span class="pk-name">Super Corg</span><span class="pk-hp">&nbsp;</span><span class="pk-what">Busy rescuing Corgi Lane!</span>`;
+    busy.tabIndex = -1;
+    grid.appendChild(busy);
+    $('pick-sub').textContent = 'Level ' + level + ': ' + LEVELS[level].name + ' · who\'s crossing the bridge?';
+    pickMenu.style.display = 'flex';
 }
 
 // RESTART from the pause menu: the whole level again, or the current drill
@@ -338,6 +436,7 @@ const captionEl = $('cine-caption'), letterboxEl = $('letterbox'), staticEl = $(
 const actionApi = {
     scene: actors, corgModel, bellaModel, hercModel, allieModel, D,
     stageLandmark: (id, x) => world.stageLandmark(id, x),
+    stageBuilt: (g, x, w) => world.stageBuilt(g, x, w),
     setTheme: (th) => world.setTheme(th),
     spawnParticles: (x, y, z, cols, n, sp, chunky) => spawnParticlesWorld(x, y, z, cols, n, sp, chunky),
     setCameraTarget: (p, l) => setCameraTarget(p, l, 2.2),
@@ -384,16 +483,20 @@ function renderCodecFrame() {
     requestAnimationFrame(fitCodecText);
     const img = $('codec-img');
     img.className = 'codec-portrait';
-    img.src = frame.image.startsWith('PORTRAIT:') ? heroPortrait(frame.image.slice(9)) : frame.image;
-    $('codec-name').style.color = frame.speaker === 'HERCULES' ? '#D9A35C' : frame.speaker === 'BARKY BELLA' ? '#E86A9A' : frame.speaker === 'LADY ALLIE' ? '#A99AF0' : '#679481';
+    img.src = frame.image === 'FERRET' ? ferretFace() : frame.image.startsWith('PORTRAIT:') ? heroPortrait(frame.image.slice(9)) : frame.image;
+    $('codec-name').style.color = frame.speaker === 'HERCULES' ? '#D9A35C' : frame.speaker === 'BARKY BELLA' ? '#E86A9A' : frame.speaker === 'LADY ALLIE' ? '#A99AF0' : frame.speaker === 'SQUIGGLY' ? '#C98A4E' : frame.speaker === 'CORGI LANE' ? '#E0587A' : '#679481';
+    if (frame.speaker === 'SQUIGGLY') sfx.squiggly(frame.mood || 'chat');
 }
 
 // Render a hero's codec portrait from their 3D model (once each). The camera
 // is framed for Bella and scaled to the other dogs' height.
 const portraitURLs = {};
+let ferretURL = null, laneModel = null;
+function ferretFace() { return ferretURL || (ferretURL = ferretPortrait(renderer, 360)); }
 function heroPortrait(hero) {
     if (portraitURLs[hero]) return portraitURLs[hero];
-    const model = heroModels[hero] || bellaModel;
+    if (hero === 'lane' && !laneModel) laneModel = buildCorgi({ lane: true });
+    const model = hero === 'lane' ? laneModel : heroModels[hero] || bellaModel;
     const size = 360;
     const rt = new THREE.WebGLRenderTarget(size, size);
     rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -637,6 +740,7 @@ function openViewer() {
             newdrones: ['f', 'g', 'h', 'i', 'j'].map(v => () => buildDrone(v)),
             truck: [() => buildMailTruck(false)],
             ferret: [() => buildFerret(), () => buildFerret(), () => buildFerret()],
+            lane: [() => buildCorgi({ lane: true }), () => buildCorgi()],
             egypt: WALKERS.map((_, i) => () => buildWalker(i, i, 'egypt')),
             sphinx: [() => buildSphinx()],
             chariot: [0, 1, 2].map(i => () => buildChariot(i, i)),
@@ -654,14 +758,14 @@ function openViewer() {
         };
         const lm = LANDMARKS.find(L => L.id === solo);
         const list = sets[solo] || (lm ? [() => lm.build()] : sets.corgi);
-        const sp = solo === 'crystalboss' || solo === 'anunnaki' ? 760 : solo === 'chariot' ? 420 : solo === 'camel' ? 340 : solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
+        const sp = solo === 'lane' ? 420 : solo === 'crystalboss' || solo === 'anunnaki' ? 760 : solo === 'chariot' ? 420 : solo === 'camel' ? 340 : solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
         list.forEach((make, i) => {
             const m = make();
             const holder = new THREE.Group();
             holder.add(m);
             const isDrone = solo === 'drones' || solo === 'newdrones';
             holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm || solo === 'sphinx' || solo === 'temple' || solo === 'pyramid' || solo === 'giza' || solo === 'galaxy' || solo === 'cruise' || solo === 'container' || solo === 'crystalboss' || solo === 'anunnaki') ? -330 : -150, 0);
-            if (solo === 'corgi') m.scale.setScalar(2.2);
+            if (solo === 'corgi' || solo === 'lane') m.scale.setScalar(2.2);
             if (solo === 'pickups') m.scale.setScalar(3);
             viewer.group.add(holder);
             if (solo === 'bella') m.scale.setScalar(2);
@@ -756,39 +860,78 @@ function updatePlayButton() {
 function playMain() {
     if (!account.trainingDone) { startTraining(); return; }
     const n = account.maxLevelBeaten >= TOTAL_LEVELS ? 1 : nextLevelToPlay();
-    startGame('NORMAL', null, [], n);
+    playLevel(n);
 }
 function updateDevButtonVisibility() {
     updateBellaTutButtons();
     $('dev-start-btn').style.display = (account.isDev || params.has('dev')) ? 'block' : 'none'; // dev account only
 }
-const HERO_LABEL = { corgi: 'Super Corg', bella: 'Barky Bella', hercules: 'Hercules', allie: 'Lady Allie' };
+const HERO_LABEL = { corgi: 'Super Corg', bella: 'Barky Bella', hercules: 'Hercules', allie: 'Lady Allie', pick: 'Pick your dog' };
+// Level select: one row per chapter, with each new dog's drills between levels (3.5, 6.5, 8.5)
+const CHAPTERS = [
+    { name: 'SUPER CORG', sub: 'The street', items: ['train', 1, 2, 3] },
+    { name: 'BARKY BELLA', sub: 'Sorting district', items: ['bella', 4, 5, 6] },
+    { name: 'HERCULES', sub: 'Old town', items: ['herc', 7, 8] },
+    { name: 'LADY ALLIE', sub: 'The long night', items: ['allie', 9, 10] },
+    { name: 'THE BRIDGE', sub: 'The river', items: [11] },
+];
+const DRILLS = {
+    bella: { num: '3.5', name: "Bella's Drills", hero: 'Barky Bella', after: 3, start: () => startBellaTraining() },
+    herc: { num: '6.5', name: "Hercules' Drills", hero: 'Hercules', after: 6, start: () => startHercTraining() },
+    allie: { num: '8.5', name: "Allie's Drills", hero: 'Lady Allie', after: 8, start: () => startAllieTraining() },
+};
 function updateLevelSelectUI() {
     const grid = $('level-grid');
     grid.innerHTML = '';
-    const card = (cls, html, fn) => {
-        const btn = document.createElement('button');
-        btn.className = 'ui-box menu-btn level-card ' + cls;
-        btn.innerHTML = html;
-        if (fn) btn.onclick = fn;
-        grid.appendChild(btn);
-        return btn;
-    };
-    card('train', `<span class="lc-num">TRAINING</span><span class="lc-name">Learn to fly</span><span class="lc-hero">Super Corg</span>`
-        + `<span class="lc-best">${account.trainingDone ? '✓ Done' : 'Start here!'}</span>`, startTraining);
-    for (let i = 1; i <= TOTAL_LEVELS; i++) {
-        const L = LEVELS[i];
-        // the dev account always has every level unlocked
-        const open = account.isDev || (i === 1 ? account.trainingDone : i <= account.maxLevelBeaten + 1);
-        const best = bestFor(i);
-        const bestTxt = best ? (L.survive ? best.hits + (best.hits === 1 ? ' hit' : ' hits') : fmtTime(best.time)) : (open ? 'Not cleared yet' : '');
-        const medal = best ? best.medal : 'none';
-        const html = `<span class="lc-num">${i}</span>${L.boss ? '<span class="lc-tag">BOSS</span>' : L.survive ? '<span class="lc-tag">SURVIVE</span>' : ''}`
-            + `<span class="lc-name">${open ? L.name : '???'}</span><span class="lc-hero">${open ? HERO_LABEL[L.hero || 'corgi'] : 'Locked'}</span>`
-            + `<span class="lc-best">${open ? `<span class="medal-dot ${medal}" style="margin-left:0"></span>${bestTxt}` : ''}</span>`;
-        const c = card((L.boss ? 'boss ' : '') + (open ? '' : 'locked'), html, open ? () => startGame('NORMAL', null, [], i) : null);
-        c.setAttribute('aria-label', `Level ${i}: ${L.name}${open ? '' : ' (locked)'}`);
+    for (const ch of CHAPTERS) {
+        if (ch.items.some(i => typeof i === 'number' && i > TOTAL_LEVELS)) continue;
+        const row = document.createElement('div');
+        row.className = 'lc-row';
+        row.innerHTML = `<div class="lc-chapter"><span>${ch.name}</span><small>${ch.sub}</small></div>`;
+        const cards = document.createElement('div');
+        cards.className = 'lc-cards';
+        row.appendChild(cards);
+        grid.appendChild(row);
+        const card = (cls, html, fn, label) => {
+            const btn = document.createElement('button');
+            btn.className = 'ui-box menu-btn level-card ' + cls;
+            btn.innerHTML = html;
+            if (fn) btn.onclick = fn;
+            if (label) btn.setAttribute('aria-label', label);
+            cards.appendChild(btn);
+            return btn;
+        };
+        for (const it of ch.items) {
+            if (it === 'train') {
+                card('train', `<span class="lc-top"><span class="lc-num">★</span><span class="lc-tag">DRILLS</span></span><span class="lc-name">Training</span><span class="lc-hero">Super Corg</span>`
+                    + `<span class="lc-best">${account.trainingDone ? '✓ Done' : 'Start here!'}</span>`, startTraining, 'Training');
+                continue;
+            }
+            if (DRILLS[it]) {
+                const d = DRILLS[it];
+                const open = account.isDev || account.maxLevelBeaten >= d.after;
+                card('train ' + (open ? '' : 'locked'), `<span class="lc-top"><span class="lc-num">${d.num}</span><span class="lc-tag">DRILLS</span></span>`
+                    + `<span class="lc-name">${open ? d.name : '???'}</span><span class="lc-hero">${open ? d.hero : 'Locked'}</span><span class="lc-best">${open ? 'Practice' : ''}</span>`,
+                    open ? d.start : null, d.num + ': ' + d.name + (open ? '' : ' (locked)'));
+                continue;
+            }
+            const i = it, L = LEVELS[i];
+            // the dev account always has every level unlocked
+            const open = account.isDev || (i === 1 ? account.trainingDone : i <= account.maxLevelBeaten + 1);
+            const best = bestFor(i);
+            const bestTxt = best ? (L.survive ? best.hits + (best.hits === 1 ? ' hit' : ' hits') : fmtTime(best.time)) : (open ? 'Not cleared' : '');
+            const medal = best ? best.medal : 'none';
+            const html = `<span class="lc-top"><span class="lc-num">${i}</span>${L.boss ? '<span class="lc-tag">BOSS</span>' : L.survive ? '<span class="lc-tag">SURVIVE</span>' : ''}</span>`
+                + `<span class="lc-name">${open ? L.name : '???'}</span><span class="lc-hero">${open ? HERO_LABEL[L.pick ? 'pick' : (L.hero || 'corgi')] : 'Locked'}</span>`
+                + `<span class="lc-best">${open ? `<span class="medal-dot ${medal}" style="margin-left:0"></span>${bestTxt}` : ''}</span>`;
+            card((L.boss ? 'boss ' : '') + (open ? '' : 'locked'), html, open ? () => playLevel(i) : null, `Level ${i}: ${L.name}${open ? '' : ' (locked)'}`);
+        }
     }
+}
+// levels where you choose your dog go through the picker first
+function playLevel(n) {
+    if (LEVELS[n] && LEVELS[n].pick && !heroOverride) showHeroPick(n);
+    else startGame('NORMAL', null, [], n);
 }
 onAccountChange((acc) => {
     const loginBtn = $('login-btn');
@@ -816,6 +959,7 @@ function startAllieTraining() { trainingMode = 'allie'; startGame('TUTORIAL', nu
 // PLAY: training first if it hasn't been cleared yet
 addBtnListener('start-btn', playMain);
 addBtnListener('level-select-btn', () => { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); });
+addBtnListener('pick-back-btn', initMenu);
 addBtnListener('level-back-btn', () => { levelMenu.style.display = 'none'; startMenu.style.display = 'flex'; });
 // Sign-in opens a Google popup, and phones only allow popups from a real tap (click),
 // not from touchstart, so this button skips the touchstart shortcut the others use.
@@ -825,7 +969,7 @@ addBtnListener('dev-back-btn', () => { devMenu.style.display = 'none'; if (previ
 // dev page: play any story scene (or the credits), then come back here
 const backToDev = () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; };
 const DEV_CUTS = { pre2: preLevel2Cutscene, post2: postLevel2Cutscene, post3: postLevel3Cutscene, post4: postLevel4Cutscene,
-    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene, post8: postLevel8Cutscene, post9: postLevel9Cutscene, post10: postLevel10Cutscene };
+    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene, post8: postLevel8Cutscene, post9: postLevel9Cutscene, post10: postLevel10Cutscene, post11: postLevel11Cutscene };
 document.querySelectorAll('.dev-cut-btn').forEach(btn => addBtnListener(null, null, btn, () => {
     devMenu.style.display = 'none';
     const which = btn.dataset.cut;
@@ -844,7 +988,6 @@ document.querySelectorAll('.dev-enemy-btn').forEach(btn => {
     btn.addEventListener('click', fn);
     btn.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false });
 });
-addBtnListener('tut-start-btn', () => { updateBellaTutButtons(); startMenu.style.display = 'none'; tutorialMenu.style.display = 'flex'; previousMenuState = 'MENU'; });
 addBtnListener('tut-back-btn', () => { tutorialMenu.style.display = 'none'; if (previousMenuState === 'PAUSE') pauseMenu.style.display = 'flex'; else startMenu.style.display = 'flex'; });
 document.querySelectorAll('.tut-btn').forEach(btn => {
     const fn = () => {
@@ -899,15 +1042,14 @@ function showControlsTab(tab) {
 }
 function openControls(from) {
     previousMenuState = from;
-    (from === 'PAUSE' ? pauseMenu : startMenu).style.display = 'none';
+    (from === 'PAUSE' ? pauseMenu : from === 'SETTINGS' ? settingsMenu : startMenu).style.display = 'none';
     controlsMenu.style.display = 'flex';
     gameState = 'CONTROLS';
     showControlsTab(lastDevice());
 }
 document.querySelectorAll('.ctl-tab').forEach(b => addBtnListener(null, null, b, () => showControlsTab(b.dataset.tab)));
-addBtnListener('controls-start-btn', () => openControls('MENU'));
-addBtnListener('controls-pause-btn', () => openControls('PAUSE'));
-addBtnListener('controls-back-btn', () => { controlsMenu.style.display = 'none'; if (previousMenuState === 'PAUSE') { pauseMenu.style.display = 'flex'; gameState = 'PAUSE'; } else { startMenu.style.display = 'flex'; gameState = 'MENU'; } });
+addBtnListener('controls-set-btn', () => openControls('SETTINGS'));
+addBtnListener('controls-back-btn', () => { controlsMenu.style.display = 'none'; if (previousMenuState === 'SETTINGS') { settingsMenu.style.display = 'flex'; gameState = 'SETTINGS'; } else if (previousMenuState === 'PAUSE') { pauseMenu.style.display = 'flex'; gameState = 'PAUSE'; } else { startMenu.style.display = 'flex'; gameState = 'MENU'; } });
 addBtnListener('resume-btn', () => { pauseMenu.style.display = 'none'; gameState = 'PLAY'; lastTime = performance.now(); });
 addBtnListener('restart-btn', restartLevel);
 // ------------------------------------------------------------------ settings screen
@@ -951,8 +1093,10 @@ addBtnListener('objective-btn', () => {
     $('objective-text').innerText = playMode !== 'NORMAL' ? 'PRACTICE: ' + (tutObjective() || 'have fun')
         : cfg.boss ? 'TAKE DOWN THE POSTMASTER GENERAL\'S MOTHERSHIP'
         : cfg.survive ? 'SURVIVE THE LIZARD ATTACK FOR ' + cfg.survive + ' SECONDS'
+        : cfg.bridge ? 'GET ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL ACROSS THE BROKEN BRIDGE'
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
-    const tips = playMode !== 'NORMAL' ? [] : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
+    const tips = playMode !== 'NORMAL' ? [] : cfg.bridge ? ['The holes are too wide to jump. Hop on a drone in the middle, or...', 'Press E (or LB / L1, or tap his picture) and Squiggly stretches across the next hole.', 'Squiggly needs 15 seconds to catch his breath between holes.', 'Fall in and you lose a heart.']
+        : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
         : cfg.hero === 'allie' ? ['Press SHIFT to ghost: nothing can touch you for a moment, then it needs a breather.', 'Sorting Beams and Express Vans can\'t be dodged. Ghost through them.', 'Jump twice for a double jump.']
         : cfg.hero === 'hercules' ? ['Jump twice for a double jump.', 'Chupacabra Bite carriers, lizards and low drones.', 'Every bite kill gives you a heart back.', 'Stay out of the lantern light!']
         : cfg.hero === 'bella' ? ['Jump twice for a flipping double jump.', 'Shout to knock things out, left or right.'] : cfg.survive ? ['Sploot drones onto the lizards below.', 'Grab bones to heal.'] : ['Sploot drones or ride them down to clear the way.', 'Grab bones to heal.'];
@@ -1064,6 +1208,7 @@ function goBack() {
     else if (devMenu.style.display === 'flex') $('dev-back-btn').click();
     else if (tutorialMenu.style.display === 'flex') $('tut-back-btn').click();
     else if (levelMenu.style.display === 'flex') $('level-back-btn').click();
+    else if (pickMenu.style.display === 'flex') $('pick-back-btn').click();
 }
 window.addEventListener('keydown', (e) => {
     noteDevice('keyboard');
@@ -1078,6 +1223,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
     if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = true;
+    if ((e.code === 'KeyE' || e.code === 'Slash') && !e.repeat) callFerret();
     if (e.code === 'KeyW' || e.code === 'Space' || e.code === 'ArrowUp') {
         keys.jump = true;
         if (e.repeat) return;
@@ -1124,7 +1270,7 @@ function padSetFocus(el) {
 function activeMenuEl() {
     if (hudGameover.style.display === 'flex') return hudGameover;
     if (viewerHud.style.display === 'block') return viewerHud;
-    return [resultsMenu, settingsMenu, controlsMenu, objectiveMenu, pauseMenu, devMenu, tutorialMenu, levelMenu, scoreMenu, startMenu].find(m => m.style.display === 'flex') || null;
+    return [resultsMenu, controlsMenu, settingsMenu, objectiveMenu, pauseMenu, devMenu, tutorialMenu, pickMenu, levelMenu, scoreMenu, startMenu].find(m => m.style.display === 'flex') || null;
 }
 function padFocusables(container) {
     return [...container.querySelectorAll('.menu-btn, .ctl-tab, .set-range')].filter(el =>
@@ -1192,6 +1338,7 @@ function pollGamepad(frameTime) {
         keys.left = left; keys.right = right; keys.down = down; keys.jump = pressed[0];
         keys.shift = pressed[2] || pressed[5] || pressed[7];
         if (edge(0) && gameState === 'PLAY') corg.flap();
+        if (edge(4)) callFerret();
         if (edge(9)) goBack();
         return;
     }
@@ -1237,8 +1384,11 @@ function runBot() {
     if (gameState === 'TUTORIAL_TEXT' && frameCount % 30 === 0) { dismissTutorialMsg(); return; }
     if (gameState === 'CUTSCENE' && !action && frameCount % 30 === 0) { advanceCodec(); return; }
     if (gameState === 'RESULTS' && frameCount % 30 === 0) { resultsMenu.style.display = 'none'; afterResults(); return; }
+    if (gameState === 'PICK' && frameCount % 30 === 0) { const b = document.querySelector('#pick-grid .pick-card:not(.busy)'); if (b) b.click(); return; }
     if (gameState !== 'PLAY' || !corg) return;
     if (params.has('god')) currentHealth = maxHP();
+    // test hook: call Squiggly whenever a hole is coming up
+    if (params.has('ferret') && bridge && bridge.gaps.some(g => !g.bridged && bridge.p0(g) > corg.x && bridge.p0(g) < corg.x + 500)) bridge.call();
     if (params.has('ontruck')) { // test hook: drop onto the nearest truck and ride it
         const t = obstacles.find(o => o.type === 'truck' && o.x < SCREEN_WIDTH - 300);
         if (t && !corg.onTruck && !corg.dropped) { corg.x = t.x + t.w / 2 + (parseFloat(params.get('ontruck')) || 0); corg.y = 100; corg.velocity = 0; corg.dropped = true; }
@@ -1271,6 +1421,7 @@ function spawnWave(t) {
     const canSpawnBike = score >= 8 || currentLevel > 1;
     const canSpawnBigDrone = score >= 3 || currentLevel > 1;
     const cfg = playMode === 'NORMAL' ? levelCfg() : {};
+    if (cfg.bridge) avail = avail.filter(l => l !== 3);   // nothing drives across a broken bridge
     if (avail.includes(3)) {
         const truckOnScreen = obstacles.some(o => o.type === 'truck' && !o.markedForDeletion);
         if (cfg.trucks && !truckOnScreen && Math.random() < 0.4) obstacles.push(new Truck());
@@ -1485,14 +1636,17 @@ function afterResults() {
     const go = () => startGame('NORMAL', null, [], level + 1);
     const scripts = { 1: [preLevel2Cutscene, go], 2: [postLevel2Cutscene, go], 3: [postLevel3Cutscene, startBellaTraining],
         4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, go],
-        8: [postLevel8Cutscene, startAllieTraining], 9: [postLevel9Cutscene, go], 10: [postLevel10Cutscene, () => startCredits()] };
+        8: [postLevel8Cutscene, startAllieTraining], 9: [postLevel9Cutscene, go], 10: [postLevel10Cutscene, () => showHeroPick(11)],
+        11: [postLevel11Cutscene, () => startCredits()] };
     const [script, next] = scripts[level] || [[], initMenu];
     clearEntities();
+    endBridge();
     corg.hide();
     startCodecSequence(script, next);
 }
 
 function hurtCorg(knock) {
+    if (corg && corg.pit) return;      // already on the way down
     if (corg && corg.ghosting) return;   // nothing touches a ghost
     currentHealth--;
     runHits++;
@@ -1535,7 +1689,7 @@ function frame(t, render) {
         const dtSec = frameTime / 1000;
         const paused = gameState === 'PAUSE' || gameState === 'CONTROLS' || gameState === 'OBJECTIVE' || gameState === 'TUTORIAL_TEXT' || gameState === 'RESULTS'
             || (gameState === 'SETTINGS' && settingsFrom === 'PAUSE');
-        const gamePaused = gameState === 'PAUSE' || gameState === 'OBJECTIVE' || (gameState === 'CONTROLS' && previousMenuState === 'PAUSE') || (gameState === 'SETTINGS' && settingsFrom === 'PAUSE');
+        const gamePaused = gameState === 'PAUSE' || gameState === 'OBJECTIVE' || (gameState === 'CONTROLS' && (previousMenuState === 'PAUSE' || (previousMenuState === 'SETTINGS' && settingsFrom === 'PAUSE'))) || (gameState === 'SETTINGS' && settingsFrom === 'PAUSE');
         if (gamePaused && !music.paused) music.pause();
         else if (!gamePaused && music.paused) music.resume();
         updateNextBtn();
@@ -1576,7 +1730,10 @@ function frame(t, render) {
             hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none';
         }
 
-        if (gameState !== 'CUTSCENE' && gameState !== 'VIEWER') world.update(BACKGROUND_SCROLL_SPEED * 1.15, dt, dtSec);
+        if (gameState !== 'CUTSCENE' && gameState !== 'VIEWER') {
+            world.update(BACKGROUND_SCROLL_SPEED * 1.15, dt, dtSec);
+            if (bridge) bridge.update(BACKGROUND_SCROLL_SPEED * 1.15 * dt, dtSec, corg);
+        }
         else if (action) world.update(0, dt, dtSec);
 
         if (gameState === 'PLAY' && playMode === 'NORMAL') {
@@ -1646,6 +1803,7 @@ function frame(t, render) {
             if (credits) credits.update(dtSec);
         } else if (gameState === 'PLAY') {
             corg.update(frameTime);
+            updatePit(frameTime);
             if (playMode === 'NORMAL') {
                 const cfg = levelCfg();
                 if (cfg.survive) {
@@ -1741,7 +1899,7 @@ function frame(t, render) {
                     const cRect = corg.getRect(), oRect = o.getRect();
                     // Hercules' Chupacabra Bite: kills whatever it hits (not trucks)
                     // and every kill gives him a heart back
-                    if (corg.hero === 'hercules' && corg.isDashing && o.type !== 'truck' && o.type !== 'van' && o.type !== 'beam' && !o.isFalling && colliderect(cRect, oRect)) {
+                    if (corg.hero === 'hercules' && corg.isDashing && !o.step && o.type !== 'truck' && o.type !== 'van' && o.type !== 'beam' && !o.isFalling && colliderect(cRect, oRect)) {
                         o.kill();
                         sfx.bite();
                         if (currentHealth < maxHP()) { currentHealth++; updateHealthHUD(); }
@@ -1766,7 +1924,7 @@ function frame(t, render) {
                                     G.hitStop(70);
                                     invulnTimer = 500; corg.velocity = FLAP_STRENGTH * 0.7;
                                 } else { corg.ridingDrone = o; corg.velocity = 0; }
-                            } else if (corg.ridingDrone !== o && invulnTimer <= 0 && !corg.isDashing && !(playMode === 'NORMAL' && levelCfg().boss)) hurtCorg(-5); // boss drones are stepping stones
+                            } else if (corg.ridingDrone !== o && !o.step && invulnTimer <= 0 && !corg.isDashing && !(playMode === 'NORMAL' && levelCfg().boss)) hurtCorg(-5); // boss drones are stepping stones
                         } else if (o.type === 'truck') {
                             const sy = truckSurface(o, corg.x + corg.w / 2);
                             const onTop = corg.onTruck === o || (sy != null && corg.y + corg.h <= sy + 26);
@@ -1895,7 +2053,7 @@ async function boot() {
     } else if (params.has('cut')) {
         hideMenus();
         const which = params.get('cut');
-        const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene }[which] || preLevel2Cutscene;
+        const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene, J: postLevel11Cutscene }[which] || preLevel2Cutscene;
         startCodecSequence(script, initMenu);
         const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '4' : '0'), 10);
         for (let i = 0; i < skip; i++) advanceCodec();
@@ -1905,6 +2063,7 @@ async function boot() {
     else if (params.has('credits')) startCredits();
     else if (params.has('board')) $('score-btn').click();
     else if (params.has('ctl')) { noteDevice(params.get('ctl')); openControls('MENU'); }
+    else if (params.has('pick')) showHeroPick(11);
     else if (params.has('levels')) { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); }
     else if (params.has('devenemy')) startGame('DEV', params.get('devenemy'));
     if (params.has('sim')) {
@@ -1914,7 +2073,7 @@ async function boot() {
         for (let i = 0; i < n; i++) { ft += 16.67; frame(ft, false); }
         if (params.has('setscore')) score = parseInt(params.get('setscore'), 10);
     }
-    if (LOCAL_TESTING) window.__corg = { get obstacles() { return obstacles; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, scene: typeof scene !== 'undefined' ? scene : null };
+    if (LOCAL_TESTING) window.__corg = { get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, scene: typeof scene !== 'undefined' ? scene : null };
     if (!params.has('sim')) lastTime = performance.now();
     requestAnimationFrame(loop);
 }

@@ -1,9 +1,45 @@
-# River bridge mission: design notes (not built yet)
+# River bridge mission (level 11, "Bridge Out")
 
-The assets exist in `public/js/bridge3d.js`. To see them in motion, open the dev
-preview: `?viewer=1&solo=bridge` (bridge, river, gaps and the ferret bridging
-them) or `?viewer=1&solo=ferret` (ferret close-up: idle, run, stretch).
-None of it is reachable from the game's menus yet.
+Built and playable as **level 11**. The gameplay lives in
+`public/js/bridgeplay.js`, the assets in `public/js/bridge3d.js`. Dev views:
+`?viewer=1&solo=bridge` (preview), `?play=11` (the level), `?pick=1` (the dog
+picker), `?cut=I` (the level 10 → 11 cutscene).
+
+## As built
+- **Story flow:** level 10, then the codec scene, then action scene F (a drone swarm
+  corners Corgi Lane on The Weekly Galaxy, and Super Corg flies up to save her).
+  After that, Bella introduces her shelter bestie Squiggly, then the dog picker,
+  then level 11. After level 11 a short codec scene plays (Corgi Lane is safe),
+  then the credits.
+- **Corgi Lane:** `buildCorgi({ lane: true })`. The corgi without cape or mask,
+  plus a black bouffant wig, lashes, red lipstick, a pearl collar and a pink bow.
+- **Dog picker:** Bella, Hercules or Allie; Super Corg is greyed out ("Busy
+  rescuing Corgi Lane!"). The choice is remembered. Levels with `pick: true` in
+  `LEVELS` go through it.
+- **Holes:**
+  - 640–700 units wide.
+  - Over a hole, air steering drops to 15% (`AIR_GRIP`: the wind through the
+    break), and Herc's bite neither holds him up nor carries him forward. With
+    that, no dog's double jump gets across: the best case falls about 30–50
+    units short.
+  - Holes are random, at most 2 per 15 s of deck and at least 1300 units apart.
+    There are none during the walk-in.
+- **Stepping-stone drones:**
+  - 85% of holes get a low drone in the middle (about 200 above the deck: one
+    jump up). 30% also get a higher second one.
+  - They keep pace with the deck, never hurt, and can't be bitten.
+- **Falling in:** the dog drops for a second, loses a heart, then drops back onto
+  the deck past the hole and blinks for 2 s.
+- **Squiggly:**
+  - Called with E or /, LB / L1, or a tap on his portrait (under the hearts).
+  - He stretches across the hole the dog is over or the next one on screen. If
+    there's none, he chitters and the cooldown isn't spent.
+  - The 15 s cooldown starts when he's called. He lets go once the dog is well
+    past.
+  - He can span any width the level makes.
+- **Banner plane:** flies over every level (city and bridge) every 20–30 s, with
+  a random line each pass, never one of the last three.
+- **No ground traffic** on the bridge: only drones and mail.
 
 ## Assets
 

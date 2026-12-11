@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { toon, noOutline, G, S, B, Cy, Co, shade, addOutlines } from './toon.js';
 import { skyTex, roadTex, sidewalkTex, facadeTex, releaseFacade, FACADE_COUNT, glowTex } from './textures.js';
 import { buildStreetLamp, buildMailbox, buildHydrant, buildTree, buildBench } from './models.js';
+import { buildBannerPlane, pickBannerLine } from './vehicles3d.js';
 import { LANDMARKS, FONTS, glowMats, animated, preloadImages, nightOnly, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR } from './buildings3d.js';
 
 export const GROUND_Y = -420;      // world y of the street the characters stand on
@@ -18,12 +19,14 @@ export class World {
         this.scene = scene;
         this.camera = camera;
         this.root = G(scene);
+        this.city = G(this.root);   // street, sidewalk and building rows (hidden on the bridge)
         this.theme = 'day';
         this.themeMats = [];   // materials that change with day/night
         this.rows = [];
         this.lastTiles = [];
         this.lamps = [];
         this.SW = 1600;
+        this.planeWait = rand(6, 14);   // seconds until the banner plane's first pass
         this.buildGround();
         this.buildSky();
         this.lights();
@@ -116,13 +119,13 @@ export class World {
         const road = new THREE.Mesh(new THREE.PlaneGeometry(9000, 560), roadMat);
         road.rotation.x = -Math.PI / 2;
         road.position.set(0, GROUND_Y, 20);
-        this.root.add(road);
+        this.city.add(road);
         // curb
         const curbMat = noOutline(toon(0xA86259, { unique: true }));
         this.themeMats.push({ mat: curbMat, day: 0xA86259, night: 0x5A4466 });
         const curb = new THREE.Mesh(new THREE.BoxGeometry(9000, 12, 14), curbMat);
         curb.position.set(0, GROUND_Y + 5, -262);
-        this.root.add(curb);
+        this.city.add(curb);
         // sidewalk
         const st = sidewalkTex();
         st.repeat.set(9000 / 130, 1);
@@ -132,14 +135,14 @@ export class World {
         const sw = new THREE.Mesh(new THREE.PlaneGeometry(9000, 200), swMat);
         sw.rotation.x = -Math.PI / 2;
         sw.position.set(0, SIDEWALK_Y, -368);
-        this.root.add(sw);
+        this.city.add(sw);
         // far ground
         const farMat = noOutline(toon(0xD6A787, { unique: true }));
         this.themeMats.push({ mat: farMat, day: 0xD6A787, night: 0x3E3A5E });
         const far = new THREE.Mesh(new THREE.PlaneGeometry(30000, 9000), farMat);
         far.rotation.x = -Math.PI / 2;
         far.position.set(0, SIDEWALK_Y - 1, -468 - 4500);
-        this.root.add(far);
+        this.city.add(far);
     }
 
     // visible half-width of the play field at depth z
@@ -177,7 +180,7 @@ export class World {
             const x = row.cursor + gap;
             obj.position.x = x + obj.userData.width / 2;
             obj.position.z = row.z + (obj.userData.zOff || 0);
-            this.root.add(obj);
+            this.city.add(obj);
             row.items.push(obj);
             row.cursor = x + obj.userData.width;
         }
@@ -185,6 +188,25 @@ export class World {
 
     // put a particular landmark at world x in the landmark row, clearing whatever
     // stood there (for cutscenes that happen at a known shop)
+    // put a one-off building (built by a cutscene) in the landmark row at x
+    stageBuilt(g, x, w) {
+        const row = this.rows[1];
+        if (!row) return null;
+        for (const it of row.items.slice()) {
+            const l = it.position.x - it.userData.width / 2, r = l + it.userData.width;
+            if (r > x - w / 2 - 30 && l < x + w / 2 + 30) { this.city.remove(it); this.disposeItem(it); row.items.splice(row.items.indexOf(it), 1); }
+        }
+        const holder = new THREE.Group();
+        g.position.set(0, SIDEWALK_Y, 0);
+        holder.add(g);
+        holder.userData.width = w;
+        holder.position.set(x, 0, row.z);
+        this.city.add(holder);
+        row.items.push(holder);
+        row.items.sort((a, b) => a.position.x - b.position.x);
+        return holder;
+    }
+
     stageLandmark(id, x) {
         const row = this.rows[1], proto = this.landmarks && this.landmarks[id];
         if (!row || !proto) return null;
@@ -192,7 +214,7 @@ export class World {
         const keep = [];
         for (const it of row.items) {
             const l = it.position.x - it.userData.width / 2, r = l + it.userData.width;
-            if (r > x - w / 2 - 30 && l < x + w / 2 + 30) { this.root.remove(it); this.disposeItem(it); }
+            if (r > x - w / 2 - 30 && l < x + w / 2 + 30) { this.city.remove(it); this.disposeItem(it); }
             else keep.push(it);
         }
         const holder = new THREE.Group();
@@ -201,7 +223,7 @@ export class World {
         holder.add(g);
         holder.userData.width = w; holder.userData.tileId = id;
         holder.position.set(x, 0, row.z);
-        this.root.add(holder);
+        this.city.add(holder);
         keep.push(holder);
         keep.sort((a, b) => a.position.x - b.position.x);
         row.items = keep;
@@ -357,6 +379,8 @@ export class World {
         }
     }
 
+    showCity(on) { this.city.visible = on; }
+
     resize(SW) {
         this.SW = SW;
         for (const row of this.rows) this.fillRow(row);
@@ -373,7 +397,7 @@ export class World {
             row.cursor -= dx;
             while (row.items.length && row.items[0].position.x + row.items[0].userData.width / 2 < -hw) {
                 const it = row.items.shift();
-                this.root.remove(it);
+                this.city.remove(it);
                 this.disposeItem(it);
             }
             this.fillRow(row);
@@ -384,6 +408,30 @@ export class World {
             c.position.x -= c.userData.speed * dtFrames;
             if (c.position.x < -6000) c.position.x = 6000;
         }
+        this.updatePlane(dtSec || 0.016);
+    }
+
+    // a banner plane crosses the sky every so often, with a random line each pass
+    updatePlane(dt) {
+        const Z = -1400, edge = this.halfWidthAt(Z) + 700;
+        if (!this.plane) {
+            if ((this.planeWait -= dt) > 0) return;
+            this.plane = buildBannerPlane(pickBannerLine());
+            this.plane.rotation.set(0.12, -0.45, 0.04);
+            this.root.add(this.plane);
+            this.planeX = -edge;
+        }
+        const p = this.plane;
+        if (!p.visible) {
+            if ((this.planeWait -= dt) > 0) return;
+            p.userData.setLine(pickBannerLine());
+            p.visible = true;
+            this.planeX = -edge;
+        }
+        this.planeX += 240 * dt;
+        p.position.set(this.planeX, 430 + Math.sin(this.planeX / 300) * 20, Z);
+        p.userData.update(dt);
+        if (this.planeX > edge + 600) { p.visible = false; this.planeWait = rand(18, 32); }
     }
 
     disposeItem(it) {

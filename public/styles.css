@@ -432,6 +432,7 @@ canvas {
 .reduce-motion .panel { animation: none; }
 .menu-grid { display: grid; gap: 12px 16px; margin: 8px 0; }
 .menu-grid.three { grid-template-columns: repeat(3, 250px); }
+.menu-grid.two { grid-template-columns: repeat(2, 280px); }
 .menu-grid .menu-btn { margin: 0; width: 100%; }
 .menu-row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 .menu-foot { margin-top: 10px; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 20px; color: #F7E3A9; text-shadow: 2px 2px 0 #8D4645; min-height: 24px; }
@@ -444,17 +445,23 @@ canvas {
 .reduce-motion .play-btn { animation: none; }
 
 /* level select cards */
-.level-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; width: 100%; margin: 6px 0 8px; }
-.level-card.menu-btn { margin: 0; padding: 10px 12px 12px; min-height: 150px; justify-content: flex-start; align-items: stretch; text-align: left; position: relative; }
-.level-card .lc-num { font-size: 40px; line-height: 1; }
-.level-card .lc-name { font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 19px; letter-spacing: 0; margin-top: 2px; }
-.level-card .lc-hero { font-family: 'Fredoka', sans-serif; font-weight: 500; font-size: 15px; letter-spacing: 0; opacity: 0.85; }
-.level-card .lc-best { margin-top: auto; display: flex; align-items: center; gap: 8px; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 17px; letter-spacing: 0; }
+.level-grid { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 4px 0 6px; }
+.lc-row { display: flex; align-items: stretch; gap: 10px; }
+.lc-chapter { width: 150px; flex: none; display: flex; flex-direction: column; justify-content: center; text-align: right; padding-right: 6px;
+    font-family: 'Lilita One', sans-serif; font-size: 22px; letter-spacing: 1px; color: #8D4645; border-right: 4px solid #D9B98A; line-height: 1.05; }
+.lc-chapter small { font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0; opacity: 0.75; }
+.lc-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; flex: 1; }
+.level-card.menu-btn { margin: 0; padding: 6px 10px 7px; min-height: 0; justify-content: flex-start; align-items: stretch; text-align: left; position: relative; }
+.level-card .lc-top { display: flex; align-items: center; gap: 8px; }
+.level-card .lc-num { font-size: 28px; line-height: 1; }
+.level-card .lc-name { font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 17px; letter-spacing: 0; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.level-card .lc-hero { font-family: 'Fredoka', sans-serif; font-weight: 500; font-size: 13px; letter-spacing: 0; opacity: 0.85; }
+.level-card .lc-best { margin-top: 2px; display: flex; align-items: center; gap: 6px; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0; min-height: 20px; }
 .level-card.locked { opacity: 0.55; pointer-events: none; filter: grayscale(0.6); }
-.level-card.locked .lc-num::after { content: ' 🔒'; font-size: 26px; }
+.level-card.locked .lc-num::after { content: ' 🔒'; font-size: 18px; }
 .level-card.boss { background: #F3C9A6; }
 .level-card.train { background: #E4EEDC; }
-.level-card .lc-tag { position: absolute; top: 8px; right: 10px; font-size: 15px; background: #8D4645; color: #F7E3A9; border-radius: 6px; padding: 1px 7px; }
+.level-card .lc-tag { margin-left: auto; font-size: 13px; background: #8D4645; color: #F7E3A9; border-radius: 6px; padding: 1px 7px; }
 .medal-dot { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 3px solid #8D4645; vertical-align: middle; margin: 0 4px 0 10px; }
 .medal-dot.gold, .medal-big.gold { background: radial-gradient(circle at 35% 35%, #FFF3B0, #E8B83A 60%, #B8862A); }
 .medal-dot.silver, .medal-big.silver { background: radial-gradient(circle at 35% 35%, #FFFFFF, #C9CCD2 60%, #8E949C); }
@@ -566,9 +573,11 @@ canvas {
 
 /* phones: bigger touch targets */
 #ui-root[data-size="phone"] .menu-grid.three { grid-template-columns: repeat(3, 300px); }
+#ui-root[data-size="phone"] .menu-grid.two { grid-template-columns: repeat(2, 340px); }
 #ui-root[data-size="phone"] .play-btn { font-size: 60px; }
 #ui-root[data-size="phone"] .panel-title { font-size: 52px; }
-#ui-root[data-size="phone"] .level-card.menu-btn { min-height: 128px; }
+#ui-root[data-size="phone"] .level-card.menu-btn { min-height: 0; padding: 6px 10px; }
+#ui-root[data-size="phone"] .level-card .lc-name { font-size: 20px; }
 #ui-root[data-size="phone"] .set-row label { font-size: 26px; }
 #ui-root[data-size="phone"] .lb-table { font-size: 24px; }
 #ui-root[data-size="phone"] .seg .seg-btn { font-size: 26px; padding: 6px 18px; margin: 0; }
@@ -615,3 +624,14 @@ canvas {
 .dev-grid-cuts { grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .dev-grid-cuts .menu-btn { font-size: 20px; padding: 6px 8px; line-height: 1.1; }
 .dev-grid-cuts .menu-btn span { display: block; font-family: 'Fredoka', sans-serif; font-size: 14px; opacity: 0.8; }
+
+/* choose your dog */
+.pick-sub { font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 22px; color: #8D4645; margin: -4px 0 10px; }
+.pick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; width: 100%; margin: 4px 0 10px; }
+.pick-card.menu-btn { margin: 0; padding: 10px 10px 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pick-card img { width: 190px; height: 190px; border-radius: 14px; border: 4px solid #8D4645; background: #0E1A12; object-fit: cover; }
+.pick-card .pk-name { font-size: 30px; line-height: 1.1; }
+.pick-card .pk-what { font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: 0; line-height: 1.25; text-align: center; min-height: 40px; }
+.pick-card .pk-hp { font-size: 18px; letter-spacing: 1px; color: #C9445A; }
+.pick-card.busy { opacity: 0.6; filter: grayscale(0.7); pointer-events: none; }
+.pick-card.busy .pk-what { color: #8D4645; }
