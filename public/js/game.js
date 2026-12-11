@@ -20,6 +20,7 @@ import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR } from './buildin
 import { ActionScene } from './cutscene.js';
 import { buildBridgePreview, buildFerret } from './bridge3d.js';
 import { buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid } from './desert3d.js';
+import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
@@ -601,11 +602,11 @@ function openViewer() {
     viewer = { group: new THREE.Group(), items: [], yaw: 0, t: 0 };
     actors.add(viewer.group);
     const solo = params.get('solo');
-    if (solo === 'bridge' || solo === 'desert') {
+    if (solo === 'bridge' || solo === 'desert' || solo === 'cave' || solo === 'hell') {
         // the river-bridge / desert biome assets in motion (not playable levels yet)
         const dog = buildCorgi();
         dog.scale.setScalar(corg.model ? corg.model.scale.x : 0.85);
-        viewer.custom = solo === 'bridge' ? buildBridgePreview(dog, renderer) : buildDesertPreview(dog, scene);
+        viewer.custom = solo === 'bridge' ? buildBridgePreview(dog, renderer) : solo === 'cave' ? buildCavePreview(dog, scene) : solo === 'hell' ? buildHellPreview(dog, scene) : buildDesertPreview(dog, scene);
         viewer.group.add(viewer.custom.group);
         world.root.visible = false;
         viewerHud.style.display = 'block';
@@ -637,25 +638,28 @@ function openViewer() {
             ferret: [() => buildFerret(), () => buildFerret(), () => buildFerret()],
             egypt: WALKERS.map((_, i) => () => buildWalker(i, i, 'egypt')),
             sphinx: [() => buildSphinx()],
+            hooded: WALKERS.map((_, i) => () => buildWalker(i, i, 'hooded')),
+            crystalboss: [() => buildCrystalBoss(), () => buildCrystalBoss()],
+            anunnaki: [() => buildAnunnaki(), () => buildAnunnaki()],
             temple: [() => buildTempleRuin()],
             pyramid: [() => buildPyramid(600, { cap: true, gold: true })],
         };
         const lm = LANDMARKS.find(L => L.id === solo);
         const list = sets[solo] || (lm ? [() => lm.build()] : sets.corgi);
-        const sp = solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
+        const sp = solo === 'crystalboss' || solo === 'anunnaki' ? 760 : solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
         list.forEach((make, i) => {
             const m = make();
             const holder = new THREE.Group();
             holder.add(m);
             const isDrone = solo === 'drones' || solo === 'newdrones';
-            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm || solo === 'sphinx' || solo === 'temple' || solo === 'pyramid') ? -330 : -150, 0);
+            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm || solo === 'sphinx' || solo === 'temple' || solo === 'pyramid' || solo === 'crystalboss' || solo === 'anunnaki') ? -330 : -150, 0);
             if (solo === 'corgi') m.scale.setScalar(2.2);
             if (solo === 'pickups') m.scale.setScalar(3);
             viewer.group.add(holder);
             if (solo === 'bella') m.scale.setScalar(2);
             if (solo === 'herc') m.scale.setScalar(2.4);
             if (solo === 'allie') m.scale.setScalar(2);
-            viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'allie' ? (params.get('pose') || 'stand,walk,ghost').split(',')[i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : solo === 'ferret' ? ['idle', 'run', 'stretch'][i] : null });
+            viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'allie' ? (params.get('pose') || 'stand,walk,ghost').split(',')[i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : solo === 'ferret' ? ['idle', 'run', 'stretch'][i] : solo === 'crystalboss' ? ['idle', 'attack'][i] : solo === 'anunnaki' ? ['idle', 'cast'][i] : null });
             if (solo === 'ferret') { m.scale.setScalar(2.4); m.userData.span = 260; }
         });
         world.root.visible = false;

@@ -63,6 +63,9 @@ more of the deck and the holes show. The mission should do the same.
 ### Story beats needed
 1. **Ferret intro**: a level (or a cutscene plus a short drill) before the bridge,
    where the dogs meet Squiggly Quagmire and he joins.
+   He has no real personality and never says actual words, like Kenny or Groot.
+   His dialogue box shows squiggles and chitter noises, never text, but every
+   other character answers as if he'd said something perfectly clear.
 2. **Super Corg busy** (decided): a swarm of drones goes after Corgi Lane on the
    roof of a new building, **The Weekly Galaxy**, and Super Corg flies off to save
    her. He's a boy-scout hero type, so dropping everything to protect someone
@@ -85,5 +88,4 @@ more of the deck and the holes show. The mission should do the same.
   end cleanly, all mixed to about the same loudness as the current songs.
 
 ## Open questions
-- Squiggly Quagmire's personality and voice for his dialogue.
 - Which level number the bridge is.

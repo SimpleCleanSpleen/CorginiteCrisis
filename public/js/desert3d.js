@@ -323,22 +323,26 @@ export function buildDesertPreview(dog, scene) {
     const half = (z) => 800 * (D - z) / D + 600;
     const r = rng(3);
     const rows = [];
-    const row = (z, makers, gap) => {
+    // `first` makers are placed first, and the row is then rotated so they start on screen
+    const row = (z, makers, gap, first) => {
         const items = [];
         const W = half(z) * 2;
-        let x = -W / 2;
+        let x = -W / 2, n = 0;
         while (x < W / 2) {
-            const m = makers[Math.floor(r() * makers.length)]();
+            const m = first && n < first.length ? first[n]() : makers[Math.floor(r() * makers.length)]();
+            n++;
             x += m.userData.width / 2 + gap[0] + r() * (gap[1] - gap[0]);
             m.position.set(x, GROUND_Y, z + (r() - 0.5) * 120);
             x += m.userData.width / 2;
             group.add(m); items.push(m);
         }
-        rows.push({ items, W: Math.max(W, x + W / 2) });
+        const Wt = Math.max(W, x + W / 2);
+        if (first) { const shift = W / 2 - 500; for (const m of items) m.position.x = ((m.position.x + W / 2 + shift) % Wt + Wt) % Wt - W / 2; }
+        rows.push({ items, W: Wt });
     };
-    row(-6200, [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildDune(2400, 260)], [100, 900]);
+    row(-6200, [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildDune(2400, 260)], [100, 900], [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildPyramid(800)]);
     row(-3600, [() => buildPyramid(700), () => buildDune(1400, 180), () => buildDune(1000, 140), () => buildPalm(320, 30)], [80, 500]);
-    row(-1700, [() => buildSphinx(), () => buildTempleRuin(), () => buildDune(900, 110), () => buildPalm(340, -40), () => buildObelisk(600)], [150, 600]);
+    row(-1700, [() => buildTempleRuin(), () => buildDune(900, 110), () => buildPalm(340, -40), () => buildObelisk(600)], [150, 600], [() => buildSphinx(), () => buildPalm(340, -30), () => buildTempleRuin()]);
     row(-480, [() => buildPalm(280 + r() * 80, (r() - 0.5) * 80), () => buildObelisk(440), () => buildColumn(260, true), () => buildColumn(300, false)], [180, 520]);
     // lizards in Egyptian dress walking the road
     const walkers = [];

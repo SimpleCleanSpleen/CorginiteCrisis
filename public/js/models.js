@@ -590,16 +590,24 @@ export function buildHuman(o, opts) {
 }
 
 // A walking mail carrier sized to the gameplay box (w x h), facing left.
-// costume 'egypt' dresses a lizard for the desert levels (see dressEgyptian).
+// costume 'egypt' dresses a lizard for the desert levels (see dressEgyptian),
+// 'hooded' for the descent into hell (see dressHooded).
 export function buildWalker(idx, lizardIdx, costume) {
     let o = WALKERS[idx % WALKERS.length];
     const root = new THREE.Group();
-    const lz = lizardIdx != null ? LIZARD_SKINS[lizardIdx % LIZARD_SKINS.length] : null;
+    let lz = lizardIdx != null ? LIZARD_SKINS[lizardIdx % LIZARD_SKINS.length] : null;
     const egypt = costume === 'egypt' && lz;
+    const hooded = costume === 'hooded' && lz;
+    if (hooded) {
+        const robe = HOOD_ROBES[idx % HOOD_ROBES.length];
+        lz = Object.assign({}, lz, { eye: 0xFF4A2A });                     // eyes glow red under the hood
+        o = Object.assign({}, o, { shirt: robe, pants: robe, sleeve: 'long', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0, slim: false });
+    }
     // bare scales under the costume: no uniform, bag, tie or cap
     if (egypt) o = Object.assign({}, o, { shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: o.belly ? 1.1 : 0 });
     const human = buildHuman(o, { pose: 'walk', lizard: lz, keepHat: !egypt && lz && idx % 2 === 0 });
     if (egypt) dressEgyptian(human, EGYPT_OUTFITS[idx % EGYPT_OUTFITS.length], o.slim ? 19 : 22);
+    if (hooded) dressHooded(human, HOOD_ROLES[idx % HOOD_ROLES.length], o.shirt, 22);
     const holder = G(root);
     holder.add(human);
     fitBottom(root, holder, 150, 182);
@@ -704,6 +712,93 @@ function dressEgyptian(human, kind, torsoR) {
         Cy(pot, 0xE8D3A8, 11.2, 11.2, 3, 0, 10, 0, 14);
         Tor(pot, EG.linen, 8, 2.5, 0, 0, 0).rotation.x = Math.PI / 2;    // the cloth pad
     }
+}
+
+// ---------------------------------------------------------------- HOODED CULTISTS
+// The lizards of the descent into hell: long dark robes, deep pointed hoods with
+// red eyes glowing inside, a rope belt and a pentagram amulet.
+//   leader  - red-trimmed robe, horned hood, staff topped with a burning orb
+//   candle  - carries a black candle
+//   book    - carries a grimoire
+//   censer  - swings a smoking incense burner
+//   chanter - carries a candle too (hands busy, mouth going)
+export const HOOD_ROLES = ['leader', 'candle', 'book', 'censer', 'chanter'];
+const HOOD_ROBES = [0x2E1A2E, 0x3A1418, 0x22263A, 0x2A2022, 0x30183A];
+let pentaMat = null;
+const planeGeo = new THREE.PlaneGeometry(1, 1); planeGeo.userData.shared = true;
+export function pentagramTex(color, glow) {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const ctx = c.getContext('2d');
+    if (glow) { const g = ctx.createRadialGradient(128, 128, 60, 128, 128, 128); g.addColorStop(0, 'rgba(255,60,30,0.25)'); g.addColorStop(1, 'rgba(255,60,30,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256); }
+    ctx.strokeStyle = color; ctx.lineWidth = 10; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.arc(128, 128, 110, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(128, 128, 96, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 9; ctx.beginPath();
+    for (let i = 0; i <= 5; i++) { const a = -Math.PI / 2 + i * (Math.PI * 4 / 5); const x = 128 + Math.cos(a) * 96, y = 128 + Math.sin(a) * 96; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+}
+function dressHooded(human, role, robe, torsoR) {
+    const { hips, torso, head, arms } = human.userData.parts;
+    const trim = role === 'leader' ? 0xB8322A : shade(robe, 1.5);
+    // the robe falls from the waist almost to the ground
+    Cy(hips, robe, torsoR + 2, torsoR + 17, 76, 0, -30, 0, 18);
+    Cy(hips, trim, torsoR + 17.4, torsoR + 17.4, 5, 0, -66, 0, 18);
+    const belt = Tor(hips, 0x9B7A4E, torsoR + 2.5, 2, 0, 5, 0); belt.rotation.x = Math.PI / 2;
+    const tie = B(hips, 0x9B7A4E, 3, 26, 3, torsoR + 2, -8, 6); tie.rotation.z = 0.1;
+    // big sleeves flaring at the wrist
+    for (const { el } of arms) Cy(el, robe, 7, 11, 16, 0, -18, 0, 12);
+    // the hood: a deep cowl set back so the snout and eyes poke out, with a point behind
+    S(head, robe, 21, 25, 22, -9, 9, 0);
+    const point = Co(head, robe, 13, 34, -16, 36, 0, 10); point.rotation.z = 0.7;     // the peak, flopping back
+    // a short cape over the shoulders that the hood falls onto
+    Cy(torso, robe, 14, torsoR + 13, 30, 0, 60, 0, 18);
+    Cy(torso, trim, torsoR + 13.4, torsoR + 13.4, 3, 0, 45.5, 0, 18);
+    const rim = Tor(head, trim, 17, 2.2, 3, 7, 0); rim.rotation.y = Math.PI / 2; rim.scale.set(1, 1.15, 1);
+    if (role === 'leader') for (const s of [-1, 1]) { const h = Co(head, 0x1A1214, 4.5, 22, -6, 26, s * 12, 8); h.rotation.x = s * -0.5; h.rotation.z = 0.3; }
+    // pentagram amulet on the chest
+    if (!pentaMat) { pentaMat = noOutline(new THREE.MeshBasicMaterial({ map: pentagramTex('#E8B84A'), transparent: true, depthWrite: false })); pentaMat.userData.cached = true; }
+    const am = new THREE.Mesh(planeGeo, pentaMat);
+    am.scale.set(14, 14, 1); am.position.set(torsoR + 1.5, 46, 0); am.rotation.y = Math.PI / 2;
+    torso.add(am);
+    Rod(torso, 0x9B7A4E, 0.8, [torsoR - 2, 66, -7], [torsoR + 1, 53, 0]);
+    Rod(torso, 0x9B7A4E, 0.8, [torsoR - 2, 66, 7], [torsoR + 1, 53, 0]);
+    const prop = G(arms[0].el, 0, -24, 0);
+    const flame = (p, x, y, z, k) => {
+        const f = S(p, toon(0xFFB347, { emissive: 0xFF8A2A, emissiveIntensity: 1.2 }), 3 * k, 6 * k, 3 * k, x, y, z);
+        f.userData.noHull = true; human.userData.flames = (human.userData.flames || []).concat(f);
+    };
+    if (role === 'leader') {
+        Cy(prop, 0x1A1214, 2.2, 2.2, 140, 0, 30, 0, 8);
+        for (let i = 0; i < 4; i++) { const c = Co(prop, 0x1A1214, 2, 12, Math.cos(i * 1.57) * 6, 104, Math.sin(i * 1.57) * 6, 6); c.rotation.z = Math.cos(i * 1.57) * -0.5; c.rotation.x = Math.sin(i * 1.57) * 0.5; }
+        const orb = S(prop, toon(0xFF6A3A, { emissive: 0xFF3A1A, emissiveIntensity: 1.4 }), 8, 8, 8, 0, 112, 0);
+        human.userData.orb = orb;
+    } else if (role === 'candle' || role === 'chanter') {
+        Cy(prop, 0x1E1A1E, 3, 3.4, 18, 4, 4, 0, 10);
+        Cy(prop, 0x6E5A3A, 6, 6, 2, 4, -5, 0, 12);
+        flame(prop, 4, 18, 0, 1);
+    } else if (role === 'book') {
+        const bk = G(prop, 6, 0, 0); bk.rotation.z = -0.4;
+        B(bk, 0x4A1A1A, 22, 4, 30, 0, 0, 0);
+        B(bk, 0xE8D8B0, 20, 3.2, 28, 0.8, 0, 0);
+        const pm = new THREE.Mesh(planeGeo, pentaMat); pm.scale.set(14, 14, 1); pm.rotation.x = -Math.PI / 2; pm.position.y = 2.2; bk.add(pm);
+    } else if (role === 'censer') {
+        const ch = G(prop, 0, 0, 0); human.userData.censer = ch;
+        Rod(ch, 0x9B7A4E, 0.6, [0, 0, 0], [0, -30, 0]);
+        S(ch, 0x9B7A4E, 8, 7, 8, 0, -36, 0);
+        Co(ch, 0x9B7A4E, 7, 8, 0, -28, 0, 10);
+        for (let i = 0; i < 3; i++) { const sm = S(ch, 0x8E8296, 4 + i * 2, 4 + i * 2, 4 + i * 2, i * 3, -24 + i * 9, 0); sm.userData.noHull = true; sm.userData.smoke = i; }
+    }
+    // flicker / swing on top of the usual animation
+    const base = human.userData.update;
+    human.userData.update = function (dt, state) {
+        base(dt, state);
+        const t = (human.userData.ht = (human.userData.ht || 0) + dt);
+        if (human.userData.flames) for (const f of human.userData.flames) f.scale.y = 6 * (0.85 + Math.sin(t * 23) * 0.1 + Math.sin(t * 37) * 0.08);
+        if (human.userData.orb) human.userData.orb.material.emissiveIntensity = 1.2 + Math.sin(t * 5) * 0.4;
+        if (human.userData.censer) human.userData.censer.rotation.z = Math.sin(t * 3) * 0.5;
+    };
 }
 
 // ---------------------------------------------------------------- BIKE (moped)

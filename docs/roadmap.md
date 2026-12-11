@@ -17,11 +17,32 @@ added as each one is worked on.
    Preview: `?viewer=1&solo=desert` (also `solo=egypt`, `sphinx`, `temple`,
    `pyramid`).
 4. **Cave**: the end of the desert leads into a cave with a dark blue and purple
-   upside-down city. Boss: a crystal boss.
+   upside-down city. Boss: a crystal boss. Assets in `underworld3d.js`:
+   - city buildings hanging roof-down from the cave roof, with neon windows,
+     upside-down water towers, blinking antennas and neon signs
+   - glowing crystal clusters, stalactites, stalagmites, a vein-lit rock floor
+     and floating motes
+   - the crystal boss: a faceted violet crystal lizard with a pulsing pink heart,
+     shard claws, a crystal crown and orbiting crystals. Poses: idle, attack, hurt.
+   Preview: `?viewer=1&solo=cave`, `solo=crystalboss`.
 5. **Descent into hell**: through the cave and down. Lizards in dark hooded
-   robes, glowing pentagrams on the ground.
+   robes, glowing pentagrams on the ground. Assets in `underworld3d.js`:
+   - a basalt road with glowing cracks, a cliff edge over a lava lake, and rock
+     spires
+   - obsidian pillars with burning braziers, glowing pentagram ritual circles
+     ringed with candles, and rising embers
+   - a burning ziggurat on the horizon: the final boss's temple
+   - hooded lizards via `buildWalker(i, skin, 'hooded')`: leader (horned hood,
+     staff with a burning orb), candle bearer, grimoire, censer and chanter, all
+     with red eyes glowing under the hood
+   Preview: `?viewer=1&solo=hell`, `solo=hooded`.
 6. **Final boss**: a Satan-like figure who turns out to be an Anunnaki god: a
-   reptilian alien.
+   reptilian alien. `buildAnunnaki()` has crimson scales, devil horns, the tiered
+   horned crown of the Mesopotamian gods, a braided beard, raised feathered
+   wings, a glowing third eye and an arrow-tipped tail. He carries the "pine cone
+   and bucket" from the ancient carvings. Poses: idle (hovering), cast (arms up,
+   a pentagram halo burning behind him) and roar.
+   Preview: `?viewer=1&solo=anunnaki`.
 
 ## Music
 Each dog gets a day-mission song by Luna. Night missions keep "Reptiles". Short
@@ -30,4 +51,5 @@ per-character riffs play during dialogue. See `bridge-mission.md`.
 ## Characters
 - Super Corg: a boy-scout, Superman-type hero.
 - Corgi Lane: works at The Weekly Galaxy and gets targeted by the drone swarm.
-- Squiggly Quagmire: the ferret assist.
+- Squiggly Quagmire: the ferret assist. No personality and no words: his lines
+  are squiggles and chitters, and everyone understands him anyway.
