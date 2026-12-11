@@ -26,7 +26,8 @@ self.addEventListener('fetch', (e) => {
     if (!sameOrigin && !isFont) return;
     const isCode = sameOrigin && (req.mode === 'navigate' || /\.(html|js|css|json)$/.test(url.pathname) || url.pathname === '/') && !url.pathname.startsWith('/vendor/');
     if (isCode) {
-        e.respondWith(fetch(req).then(res => {
+        // no-cache: always check with the server, never the browser's HTTP cache
+        e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => {
             if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
             return res;
         }).catch(() => caches.match(req).then(r => r || (req.mode === 'navigate' ? caches.match('index.html') : Response.error()))));

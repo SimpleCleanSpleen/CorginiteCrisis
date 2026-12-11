@@ -57,7 +57,8 @@ const codecMenu = $('codec-menu');
 const hudScore = $('hud-score'), hudLevelInd = $('hud-level-indicator'), tutorialProgressHUD = $('tutorial-progress');
 const hudHealth = $('hud-health'), hudCountdown = $('hud-countdown'), hudGameover = $('hud-gameover'), tutorialMsgBox = $('tutorial-msg-box');
 const viewerHud = $('viewer-hud');
-const pickMenu = $('pick-menu');
+// (a stand-in if a cached older page is missing it, so the game still boots)
+const pickMenu = $('pick-menu') || document.createElement('div');
 const settingsMenu = $('settings-menu'), resultsMenu = $('results-menu'), bossHud = $('boss-hud'), bannerEl = $('hud-banner');
 
 // ------------------------------------------------------------------ renderer
