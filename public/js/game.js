@@ -570,8 +570,13 @@ function spawnTutorialDrone() {
 }
 
 // ground-bomb drill: a tennis-ball dummy holding still in the middle of the street
+let lastDummyX = 0;
 function spawnDummy() {
-    obstacles.push(new TennisDummy(SCREEN_WIDTH * 0.52, () => {
+    // a new spot each time, well away from the last one
+    let x;
+    do x = SCREEN_WIDTH * (0.3 + Math.random() * 0.5); while (Math.abs(x - lastDummyX) < SCREEN_WIDTH * 0.15);
+    lastDummyX = x;
+    obstacles.push(new TennisDummy(x, () => {
         if (playMode !== 'TUTORIAL' || currentTutType !== 'groundbomb') return;
         tutProgress++; tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
     }));

@@ -676,6 +676,16 @@ export class Truck {
     remove() { G.actors.remove(this.pivot); disposeModel(this.pivot); G.actors.remove(this.shadow); }
 }
 
+// The Express Van and a firing Sorting Beam flatten any other enemy in their way.
+function plowThrough(hazard, obsArray) {
+    const r = hazard.getRect();
+    for (const o of obsArray || G.obstacles) {
+        if (o === hazard || o.markedForDeletion || o.type === 'van' || o.type === 'beam') continue;
+        if (o.type === 'drone' && o.isFalling) continue;
+        if (colliderect(r, o.getRect())) o.kill();
+    }
+}
+
 // ------------------------------------------------------------------ EXPRESS VAN (Allie's levels)
 // A lizard-driven van that never stops, with a tower of lizards on its roof all
 // the way to the top of the screen: no way over it, no way round it. Ghost through.
@@ -714,9 +724,10 @@ export class ExpressVan {
         G.actors.add(this.warn);
         sfx.honk();
     }
-    update() {
+    update(obsArray) {
         this.x -= G.currentObsSpeed * this.speedMult * G.dt;
         if (!this.cleared && G.corg && this.x + this.w < G.corg.x) this.cleared = true;
+        if (this.x < G.SCREEN_WIDTH) plowThrough(this, obsArray);
     }
     kill() { }                                   // nothing stops the Express
     draw(dtSec) {
@@ -773,6 +784,7 @@ export class SortingBeam {
             if (this.warmT > 700) { this.on = true; sfx.beam(); }
         }
         if (this.on && !this.cleared && G.corg && this.x + this.w / 2 < G.corg.x - 40) this.cleared = true;
+        if (this.on) plowThrough(this, obsArray);
     }
     kill() { }
     draw(dtSec) {
