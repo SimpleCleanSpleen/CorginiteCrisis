@@ -58,8 +58,11 @@ The lizards stack and hold onto each other like gymnasts to form one giant
 body that walks at you. You knock the outer lizards off to break it apart and
 expose the big lizard in the middle, then jump on his head to do damage.
 
-## Waiting on Luna
-- The crystal boss: a crystal lizard (current model), or something else.
+## Approved looks
+- Luna approved the upside-down cave city and the crystal boss (a crystal
+  lizard) as they are.
+
+## Still open
 - The upside-down city: scenery only, or gameplay where the dogs run on the
   ceiling for parts of the level.
 
