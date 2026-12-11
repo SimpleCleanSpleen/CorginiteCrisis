@@ -590,11 +590,16 @@ export function buildHuman(o, opts) {
 }
 
 // A walking mail carrier sized to the gameplay box (w x h), facing left.
-export function buildWalker(idx, lizardIdx) {
-    const o = WALKERS[idx % WALKERS.length];
+// costume 'egypt' dresses a lizard for the desert levels (see dressEgyptian).
+export function buildWalker(idx, lizardIdx, costume) {
+    let o = WALKERS[idx % WALKERS.length];
     const root = new THREE.Group();
     const lz = lizardIdx != null ? LIZARD_SKINS[lizardIdx % LIZARD_SKINS.length] : null;
-    const human = buildHuman(o, { pose: 'walk', lizard: lz, keepHat: lz && idx % 2 === 0 });
+    const egypt = costume === 'egypt' && lz;
+    // bare scales under the costume: no uniform, bag, tie or cap
+    if (egypt) o = Object.assign({}, o, { shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: o.belly ? 1.1 : 0 });
+    const human = buildHuman(o, { pose: 'walk', lizard: lz, keepHat: !egypt && lz && idx % 2 === 0 });
+    if (egypt) dressEgyptian(human, EGYPT_OUTFITS[idx % EGYPT_OUTFITS.length], o.slim ? 19 : 22);
     const holder = G(root);
     holder.add(human);
     fitBottom(root, holder, 150, 182);
@@ -602,6 +607,103 @@ export function buildWalker(idx, lizardIdx) {
     root.userData.update = (dt, state) => human.userData.update(dt, state || 'walk');
     addOutlines(root);
     return root;
+}
+
+// ---------------------------------------------------------------- EGYPTIAN COSTUMES
+// The desert levels' lizards dress like ancient Egyptians. One outfit per walker:
+//   pharaoh - striped nemes headdress with a cobra, broad collar, gold apron, crook
+//   priest  - shaved head, leopard-skin sash, an ankh staff
+//   guard   - blue-and-white headcloth, hide shield and spear
+//   scribe  - black bob wig with a gold circlet, a papyrus scroll (the mail!)
+//   porter  - plain headcloth and a clay pot balanced on the head
+export const EGYPT_OUTFITS = ['pharaoh', 'priest', 'guard', 'scribe', 'porter'];
+const EG = { gold: 0xE8B84A, lapis: 0x2F5DA8, turq: 0x3FB8A8, carn: 0xC9524A, linen: 0xF3EBD6, wig: 0x2A1E2A, clay: 0xC0703F, hide: 0xE9D9BC };
+const egMats = {};
+function patternMat(key, draw) {
+    if (egMats[key]) return egMats[key];
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    draw(c.getContext('2d'));
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    const m = toon(0xffffff, { map: t, unique: true });
+    m.userData.cached = true;
+    return (egMats[key] = m);
+}
+const stripes = (a, b) => patternMat('st' + a + b, (ctx) => { for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? b : a; ctx.fillRect(0, i * 8, 64, 8); } });
+const spots = () => patternMat('leopard', (ctx) => {
+    ctx.fillStyle = '#E2A85A'; ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#5A3A22';
+    for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.arc((i * 37) % 64, (i * 23) % 64, 3 + (i % 3), 0, Math.PI * 2); ctx.fill(); }
+});
+function dressEgyptian(human, kind, torsoR) {
+    const { hips, torso, head, arms } = human.userData.parts;
+    // linen kilt (shendyt) with a gold belt
+    Cy(hips, EG.linen, torsoR + 1, torsoR + 9, 34, 0, -14, 0, 16);
+    Cy(hips, EG.gold, torsoR + 1.8, torsoR + 1.8, 5, 0, 3, 0, 16);
+    if (kind === 'pharaoh') { const ap = B(hips, EG.gold, 3, 28, 13, torsoR + 6, -15, 0); ap.rotation.z = -0.22; B(hips, EG.lapis, 3.4, 4, 13.4, torsoR + 5.4, -10, 0).rotation.z = -0.22; }
+    // broad collar (usekh): rings of gold, lapis, turquoise and carnelian
+    if (kind !== 'porter') {
+        const rings = kind === 'pharaoh' ? [EG.gold, EG.lapis, EG.turq, EG.carn, EG.gold] : [EG.gold, EG.turq, EG.gold];
+        // sloped bands draping from the neck over the shoulders and chest
+        rings.forEach((c, i) => { const r = Cy(torso, c, 9 + i * 3.4, 9 + (i + 1) * 3.4, 4.2, 1.5, 68 - i * 3.6, 0, 20); r.scale.z = 0.9; });
+    }
+    // gold arm and wrist bands
+    for (const { sh, el } of arms) { Cy(sh, EG.gold, 8.8, 8.8, 3.5, 0, -14, 0, 12); Cy(el, EG.gold, 7.2, 7.2, 3, 0, -17, 0, 12); }
+    // in game they walk left, so arms[0] is the arm nearest the camera
+    const hand = (kind === 'guard' ? arms[1] : arms[0]).el;
+    const prop = G(hand, 0, -24, 0);
+    const headcloth = (mat, uraeus) => {
+        const n = G(head);
+        S(n, mat, 19.5, 13, 19, -3, 9, 0);
+        for (const s of [-1, 1]) { const l = B(n, mat, 7, 28, 9, 5, -12, s * 15); l.rotation.x = s * 0.12; }
+        const q = Cy(n, mat, 5, 7, 22, -17, -8, 0, 10); q.rotation.z = -0.25;
+        if (uraeus) {
+            B(n, EG.gold, 3, 4.5, 28, 14.5, 8, 0);
+            const cobra = G(n, 17, 13, 0);
+            Cy(cobra, EG.gold, 2, 2.6, 9, 0, 0, 0, 8);
+            S(cobra, EG.gold, 3.4, 2.4, 2.6, 1.2, 5, 0);
+            S(cobra, EG.carn, 1, 1, 1, 2.6, 2, 0);
+        }
+        return n;
+    };
+    if (kind === 'pharaoh') {
+        headcloth(stripes('#E8B84A', '#2F5DA8'), true);
+        // crook: a gold-and-blue shepherd's hook
+        Cy(prop, EG.lapis, 2, 2, 60, 0, -4, 0, 8);
+        for (let i = -3; i <= 3; i++) Cy(prop, EG.gold, 2.3, 2.3, 3, 0, -4 + i * 8, 0, 8);
+        const hook = Tor(prop, EG.gold, 7, 2.1, 7, 26, 0, Math.PI * 1.2); hook.rotation.z = -0.2;
+    } else if (kind === 'priest') {
+        const sash = B(torso, spots(), torsoR * 2.1, 12, torsoR * 1.7, 2, 40, 0); sash.rotation.x = 0.55;
+        // ankh staff
+        Cy(prop, 0x8D6A55, 2, 2, 110, 0, 20, 0, 8);
+        const loop = Tor(prop, EG.gold, 6, 2.2, 0, 86, 0); loop.rotation.y = Math.PI / 2;
+        B(prop, EG.gold, 4, 4, 22, 0, 77, 0);
+    } else if (kind === 'guard') {
+        headcloth(stripes('#F3EBD6', '#3E73B8'), false);
+        Cy(prop, 0x8D6A55, 1.8, 1.8, 130, 0, 30, 0, 8);
+        Co(prop, 0xC9C2B4, 4.5, 16, 0, 103, 0, 8);
+        // tall hide shield, rounded at the top, on the far arm
+        const sh = G(arms[0].el, 4, -18, 10);   // shield on the near arm
+        B(sh, EG.hide, 30, 44, 4, 0, 0, 0);
+        const top = Cy(sh, EG.hide, 15, 15, 4, 0, 22, 0, 16); top.rotation.x = Math.PI / 2;
+        for (const [x, y] of [[-6, 8], [7, -6], [-4, -14]]) S(sh, 0x7A4A34, 5, 4, 2.6, x, y, 2);
+    } else if (kind === 'scribe') {
+        S(head, EG.wig, 19.5, 14, 19.5, -4, 8, 0);
+        for (const s of [-1, 1]) B(head, EG.wig, 18, 24, 5, -6, -6, s * 15.5);
+        B(head, EG.wig, 8, 24, 26, -17, -6, 0);
+        const c = Tor(head, EG.gold, 18.5, 1.4, -2, 10, 0); c.rotation.x = Math.PI / 2;
+        // papyrus scroll
+        const sc = Cy(prop, 0xEBDDB0, 4, 4, 26, 2, -2, 0, 10); sc.rotation.x = Math.PI / 2;
+        B(prop, 0xF2E6C2, 18, 0.8, 22, 10, -6, 0).rotation.z = -0.4;
+        Cy(prop, 0xC9524A, 4.4, 4.4, 2.5, 2, -2, 0, 10).rotation.x = Math.PI / 2;
+    } else {
+        S(head, EG.linen, 19, 12, 18.5, -3, 9, 0);
+        const pot = G(head, -2, 24, 0);
+        S(pot, EG.clay, 11, 13, 11, 0, 10, 0);
+        Cy(pot, EG.clay, 4.5, 6, 7, 0, 24, 0, 10);
+        Tor(pot, shade(EG.clay, 0.8), 5, 1.4, 0, 27, 0).rotation.x = Math.PI / 2;
+        Cy(pot, 0xE8D3A8, 11.2, 11.2, 3, 0, 10, 0, 14);
+        Tor(pot, EG.linen, 8, 2.5, 0, 0, 0).rotation.x = Math.PI / 2;    // the cloth pad
+    }
 }
 
 // ---------------------------------------------------------------- BIKE (moped)

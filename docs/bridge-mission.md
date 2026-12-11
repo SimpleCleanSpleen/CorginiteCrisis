@@ -12,7 +12,7 @@ None of it is reachable from the game's menus yet.
 | Bridge span | `buildBridgeSpan({ gap, seed })` | 800 units long; spans butt end to end and tile forever. A green steel camelback truss runs along the back, with a footway, railing and lamp. Steel girders and a pier sit under the deck. |
 | Broken span | `buildBridgeSpan({ gap: [x0, x1] })` | The deck is missing between x0 and x1 (span-local). The break has jagged concrete, rebar, a hanging slab, a snapped and drooping truss chord, torn girders, cones and a barricade. `userData.gap` gives the hole back for gameplay. |
 | River | `buildRiver()` | Rippling water out to the horizon, a far bank with a little town and lighthouse, sailboats, a tug and buoys. `userData.update(dt, scroll)` scrolls it. |
-| Ferret | `buildFerret()` | A sable ferret in a red bandana. Poses: `idle`, `run`, `stretch`. In `stretch` the origin is the near edge of the gap, he reaches `userData.span` units, and his back is `FERRET.backTop` (19) above the deck. |
+| Squiggly Quagmire (the ferret) | `buildFerret()` | A sable ferret in a red bandana. Poses: `idle`, `run`, `stretch`. In `stretch` the origin is the near edge of the gap, he reaches `userData.span` units, and his back is `FERRET.backTop` (19) above the deck. |
 | Assist HUD | `makeAssistHUD(faceURL, key)` | A round portrait in the corner. A ring fills during cooldown; when he's ready the ring glows gold and the key hint lights up. |
 | Portrait | `ferretPortrait(renderer)` | Renders his face from the 3D model, for the HUD and for codec dialogue. |
 
@@ -29,9 +29,8 @@ more of the deck and the holes show. The mission should do the same.
   `groundAt(x)`. Over a gap there's no ground unless the ferret is spanning it,
   in which case the ground is `deck + FERRET.backTop`. Trucks already work this
   way through `truckSurface()`, so the hero code has the hook.
-- Falling in: the hero drops below the deck. Suggestion: a splash, lose a heart,
-  then respawn on the near edge with the usual ghost blink. Instant death would
-  feel harsh.
+- Falling in (decided): a splash, lose a heart, then respawn on the **far** side
+  of the gap they fell in, with temporary invincibility (the usual blink).
 - Enemies avoid gaps: walkers and bikers turn around or don't spawn over them.
   A lizard that walks off a gap just falls in, which is funny.
 - Spawning: a gap every 2–4 spans at first, wider later (200 → 450 units).
@@ -44,11 +43,12 @@ more of the deck and the holes show. The mission should do the same.
 - Bella's and Herc's double jump alone should clear the narrowest gaps but not
   the wide ones, so the ferret or a drone is needed.
 
-### The ferret assist
+### The ferret assist: Squiggly Quagmire
 - Every dog has him, all game, once he's introduced. He rides on the dog's back
   (already in the preview).
-- New button: keyboard **E** (Shift stays the dog's own power), gamepad
-  **left bumper / L1**, and on touch screens tap the portrait itself.
+- New button (decided): keyboard **E** (Shift stays the dog's own power), gamepad
+  **left bumper / L1**, and on touch screens tap the portrait itself. Arrow-key
+  players get a second key near the arrows (suggested: **/**).
 - Pressing it when ready: if a gap starts within about 450 units ahead, he dashes
   to the near edge and stretches across. If no gap is in reach, he chitters and
   stays put. The press is not used up, so the cooldown isn't wasted.
@@ -62,9 +62,12 @@ more of the deck and the holes show. The mission should do the same.
 
 ### Story beats needed
 1. **Ferret intro**: a level (or a cutscene plus a short drill) before the bridge,
-   where the dogs meet him and he joins. Needs a name and personality.
-2. **Super Corg busy**: a cutscene before the bridge explaining why the flying dog
-   isn't there, since flying would trivialise the gaps.
+   where the dogs meet Squiggly Quagmire and he joins.
+2. **Super Corg busy** (decided): a swarm of drones goes after Corgi Lane on the
+   roof of a new building, **The Weekly Galaxy**, and Super Corg flies off to save
+   her. He's a boy-scout hero type, so dropping everything to protect someone
+   fits him. The Weekly Galaxy needs a building model (and maybe a landmark spot
+   in the city before the bridge).
 3. **Dog select**: Bella, Herc or Allie. A small picker before the level.
    Corgi's card is greyed out with a reason line.
 
@@ -82,7 +85,5 @@ more of the deck and the holes show. The mission should do the same.
   end cleanly, all mixed to about the same loudness as the current songs.
 
 ## Open questions
-- The ferret's name and personality? Is the red bandana right?
-- Is the assist button OK (E / L1 / tap the portrait)?
-- What happens on a fall: lose a heart and respawn, or restart the level?
-- Which level number the bridge is, and what keeps Super Corg busy.
+- Squiggly Quagmire's personality and voice for his dialogue.
+- Which level number the bridge is.

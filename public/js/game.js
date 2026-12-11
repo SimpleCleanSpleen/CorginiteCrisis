@@ -19,6 +19,7 @@ import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR } from './buildings3d.js';
 import { ActionScene } from './cutscene.js';
 import { buildBridgePreview, buildFerret } from './bridge3d.js';
+import { buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid } from './desert3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
@@ -600,17 +601,18 @@ function openViewer() {
     viewer = { group: new THREE.Group(), items: [], yaw: 0, t: 0 };
     actors.add(viewer.group);
     const solo = params.get('solo');
-    if (solo === 'bridge') {
-        // the river-bridge mission's assets in motion (not a playable level yet)
+    if (solo === 'bridge' || solo === 'desert') {
+        // the river-bridge / desert biome assets in motion (not playable levels yet)
         const dog = buildCorgi();
         dog.scale.setScalar(corg.model ? corg.model.scale.x : 0.85);
-        viewer.custom = buildBridgePreview(dog, renderer);
+        viewer.custom = solo === 'bridge' ? buildBridgePreview(dog, renderer) : buildDesertPreview(dog, scene);
         viewer.group.add(viewer.custom.group);
         world.root.visible = false;
         viewerHud.style.display = 'block';
         viewerHud.querySelectorAll('.viewer-help').forEach(h => { h.style.display = 'none'; });
         // the bridge mission frames the play a little lower, to show more of the deck and the gaps
-        setCameraTarget(new THREE.Vector3(0, -70, D), new THREE.Vector3(0, -70, 0));
+        const cy = solo === 'bridge' ? -70 : 0;
+        setCameraTarget(new THREE.Vector3(0, cy, D), new THREE.Vector3(0, cy, 0));
         camera.position.copy(cam.pos);
         return;
     }
@@ -633,6 +635,10 @@ function openViewer() {
             newdrones: ['f', 'g', 'h', 'i', 'j'].map(v => () => buildDrone(v)),
             truck: [() => buildMailTruck(false)],
             ferret: [() => buildFerret(), () => buildFerret(), () => buildFerret()],
+            egypt: WALKERS.map((_, i) => () => buildWalker(i, i, 'egypt')),
+            sphinx: [() => buildSphinx()],
+            temple: [() => buildTempleRuin()],
+            pyramid: [() => buildPyramid(600, { cap: true, gold: true })],
         };
         const lm = LANDMARKS.find(L => L.id === solo);
         const list = sets[solo] || (lm ? [() => lm.build()] : sets.corgi);
@@ -642,7 +648,7 @@ function openViewer() {
             const holder = new THREE.Group();
             holder.add(m);
             const isDrone = solo === 'drones' || solo === 'newdrones';
-            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm) ? -330 : -150, 0);
+            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm || solo === 'sphinx' || solo === 'temple' || solo === 'pyramid') ? -330 : -150, 0);
             if (solo === 'corgi') m.scale.setScalar(2.2);
             if (solo === 'pickups') m.scale.setScalar(3);
             viewer.group.add(holder);
