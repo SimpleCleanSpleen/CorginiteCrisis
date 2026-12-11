@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { toon, noOutline, G as Grp, S, B, Cy, Co, Tor, addOutlines, shade } from './toon.js';
 import { GROUND_Y } from './world.js';
-import { buildWalker } from './models.js';
+import { buildWalker, buildChariot, buildCamelRider } from './models.js';
 
 const SAND = 0xE6C58E, SAND_DK = 0xCFA56C, STONE = 0xD9B583, STONE_DK = 0xB98E5E, GOLD = 0xE8B84A, LAPIS = 0x2F5DA8;
 
@@ -352,6 +352,14 @@ export function buildDesertPreview(dog, scene) {
         w.rotation.y = Math.PI + 0.35;
         group.add(w); walkers.push(w);
     }
+    // chariots race past; camels plod along a little slower than the dog
+    const riders = [
+        { m: buildChariot(0, 1), v: 420, x: 300 },
+        { m: buildCamelRider(0, 3), v: 40, x: 900 },
+        { m: buildChariot(1, 4), v: 380, x: 1700 },
+        { m: buildCamelRider(1, 0), v: 30, x: 2300 },
+    ];
+    for (const rd of riders) { rd.m.position.set(rd.x - 1100, GROUND_Y, 60); rd.m.rotation.y = Math.PI + 0.35; group.add(rd.m); }
     dog.position.set(-560, GROUND_Y, 0); dog.rotation.y = -0.3;
     group.add(dog);
     const speed = 210;
@@ -368,6 +376,11 @@ export function buildDesertPreview(dog, scene) {
                 w.position.x -= dx + 90 * dtSec;
                 if (w.position.x < -1100) w.position.x += 2200;
                 w.userData.update(dtSec, 'walk');
+            }
+            for (const rd of riders) {
+                rd.m.position.x -= dx + rd.v * dtSec;
+                if (rd.m.position.x < -1400) rd.m.position.x += 2800;
+                rd.m.userData.update(dtSec);
             }
             dog.userData.update && dog.userData.update(dtSec, 'walk');
         },

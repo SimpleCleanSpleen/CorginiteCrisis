@@ -6,7 +6,8 @@ added as each one is worked on.
 1. **Squiggly Quagmire joins**: the ferret assist is introduced (see
    `bridge-mission.md`).
 2. **River bridge**: the edge of the city. Super Corg is away saving Corgi Lane
-   at The Weekly Galaxy, so you pick Bella, Herc or Allie. Broken bridge gaps,
+   at The Weekly Galaxy, so you pick any dog but him (he'd just fly over the
+   gaps). Broken bridge gaps,
    with the ferret or drone hopping to cross. Assets: `bridge3d.js`.
    Coming from Gemini: cruise ships and container ships passing in the
    background.
@@ -16,6 +17,11 @@ added as each one is worked on.
    'egypt')` in `models.js`. Coming from Gemini: more desert buildings to model.
    Preview: `?viewer=1&solo=desert` (also `solo=egypt`, `sphinx`, `temple`,
    `pyramid`).
+   Out here the moped lizards ride **chariots** (a plumed horse, a red-and-gold
+   chariot with a bundle of mail scrolls) and **camels** (striped saddle
+   blankets, saddlebags full of mail). `buildChariot(i, skin)` and
+   `buildCamelRider(i, skin)` in `models.js`. Preview: `solo=chariot`,
+   `solo=camel`.
 4. **Cave**: the end of the desert leads into a cave with a dark blue and purple
    upside-down city. Boss: a crystal boss. Assets in `underworld3d.js`:
    - city buildings hanging roof-down from the cave roof, with neon windows,
@@ -33,8 +39,11 @@ added as each one is worked on.
      ringed with candles, and rising embers
    - a burning ziggurat on the horizon: the final boss's temple
    - hooded lizards via `buildWalker(i, skin, 'hooded')`: leader (horned hood,
-     staff with a burning orb), candle bearer, grimoire, censer and chanter, all
-     with red eyes glowing under the hood
+     staff with a burning orb), candle bearer, grimoire, censer and chanter.
+     The face is lost in the shadow of the hood: only the snout tip and fangs
+     poke out, with two glowing red eyes in the dark that slowly blink
+   - **pentagram circles are hazards** (decided): stepping on one costs 1 heart
+     and summons hooded lizards on either side of you
    Preview: `?viewer=1&solo=hell`, `solo=hooded`.
 6. **Final boss**: a Satan-like figure who turns out to be an Anunnaki god: a
    reptilian alien. `buildAnunnaki()` has crimson scales, devil horns, the tiered
@@ -43,6 +52,16 @@ added as each one is worked on.
    and bucket" from the ancient carvings. Poses: idle (hovering), cast (arms up,
    a pentagram halo burning behind him) and roar.
    Preview: `?viewer=1&solo=anunnaki`.
+
+## Boss idea, level not chosen: the lizard tower
+The lizards stack and hold onto each other like gymnasts to form one giant
+body that walks at you. You knock the outer lizards off to break it apart and
+expose the big lizard in the middle, then jump on his head to do damage.
+
+## Waiting on Luna
+- The crystal boss: a crystal lizard (current model), or something else.
+- The upside-down city: scenery only, or gameplay where the dogs run on the
+  ceiling for parts of the level.
 
 ## Music
 Each dog gets a day-mission song by Luna. Night missions keep "Reptiles". Short

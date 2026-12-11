@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { toon, noOutline, G as Grp, S, B, Cy, Co, Cap, Rod, addOutlines, shade } from './toon.js';
 import { GROUND_Y } from './world.js';
+import { sfx } from './sfx.js';
 
 export const BRIDGE = {
     span: 800,                 // length of one tile
@@ -602,6 +603,8 @@ export function buildBridgePreview(dog, renderer) {
     group.add(dog);
     const hud = makeAssistHUD(renderer ? ferretPortrait(renderer) : '', 'F');
     document.body.appendChild(hud);
+    hud.style.pointerEvents = 'auto'; hud.style.cursor = 'pointer';
+    hud.addEventListener('pointerdown', () => { sfx.unlock(); sfx.squiggly('chat'); });   // tap him to hear him chatter
     const COOL = 8;                          // preview only (the real one is ~15 s)
     const fs = { mode: 'ride', cool: COOL, span: null, x: dogX };
     const speed = 210;
@@ -620,18 +623,19 @@ export function buildBridgePreview(dog, renderer) {
             // the next gap ahead of the dog
             let gap = null;
             for (const s of spans) if (s.userData.gap) { const g0 = s.position.x + s.userData.gap[0], g1 = s.position.x + s.userData.gap[1]; if (g1 > dogX - 60) { gap = { g0, g1, s }; break; } }
+            if (fs.cool < COOL && fs.cool + dtSec >= COOL) sfx.squiggly('ready');
             fs.cool = Math.min(COOL, fs.cool + dtSec);
             if (fs.mode === 'ride') {
                 ferret.position.set(dogX - 14, GROUND_Y + 84, 14); ferret.scale.setScalar(0.6); ferret.rotation.y = -0.3;
                 ferret.userData.update(dtSec, 'idle');
-                if (gap && fs.cool >= COOL && gap.g0 - dogX < 420) { fs.mode = 'dash'; fs.gap = gap; fs.cool = 0; fs.x = dogX; }
+                if (gap && fs.cool >= COOL && gap.g0 - dogX < 420) { fs.mode = 'dash'; fs.gap = gap; fs.cool = 0; fs.x = dogX; sfx.squiggly('go'); }
             } else if (fs.mode === 'dash') {
                 ferret.scale.setScalar(1);
                 fs.x += 900 * dtSec;
                 const near = fs.gap.s.position.x + fs.gap.s.userData.gap[0] - 10;
                 ferret.position.set(Math.min(fs.x, near), GROUND_Y, 6); ferret.rotation.y = 0;
                 ferret.userData.update(dtSec, 'run');
-                if (fs.x >= near) { fs.mode = 'bridge'; fs.held = 0; }
+                if (fs.x >= near) { fs.mode = 'bridge'; fs.held = 0; sfx.squiggly('stretch'); }
             } else if (fs.mode === 'bridge') {
                 const g = fs.gap.s.userData.gap, sx = fs.gap.s.position.x;
                 ferret.position.set(sx + g[0] - 10, GROUND_Y, 6);
@@ -642,7 +646,7 @@ export function buildBridgePreview(dog, renderer) {
                 ferret.userData.update(dtSec, 'run');
                 ferret.rotation.y = 0;
                 ferret.position.x += 700 * dtSec - dx;
-                if (ferret.position.x > dogX - 30) fs.mode = 'ride';
+                if (ferret.position.x > dogX - 30) { fs.mode = 'ride'; sfx.squiggly('happy'); }
             }
             hud.set(fs.cool / COOL);
         },

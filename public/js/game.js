@@ -14,7 +14,7 @@ import { Obstacle, Lizard, Truck, RampBike, Pickup, ExpressVan, SortingBeam, Ten
 import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard } from './tutorials.js';
 import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene } from './story.js';
-import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
+import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR } from './buildings3d.js';
 import { ActionScene } from './cutscene.js';
@@ -638,6 +638,8 @@ function openViewer() {
             ferret: [() => buildFerret(), () => buildFerret(), () => buildFerret()],
             egypt: WALKERS.map((_, i) => () => buildWalker(i, i, 'egypt')),
             sphinx: [() => buildSphinx()],
+            chariot: [0, 1, 2].map(i => () => buildChariot(i, i)),
+            camel: [0, 1, 2].map(i => () => buildCamelRider(i, i + 2)),
             hooded: WALKERS.map((_, i) => () => buildWalker(i, i, 'hooded')),
             crystalboss: [() => buildCrystalBoss(), () => buildCrystalBoss()],
             anunnaki: [() => buildAnunnaki(), () => buildAnunnaki()],
@@ -646,7 +648,7 @@ function openViewer() {
         };
         const lm = LANDMARKS.find(L => L.id === solo);
         const list = sets[solo] || (lm ? [() => lm.build()] : sets.corgi);
-        const sp = solo === 'crystalboss' || solo === 'anunnaki' ? 760 : solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
+        const sp = solo === 'crystalboss' || solo === 'anunnaki' ? 760 : solo === 'chariot' ? 420 : solo === 'camel' ? 340 : solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
         list.forEach((make, i) => {
             const m = make();
             const holder = new THREE.Group();
@@ -661,6 +663,7 @@ function openViewer() {
             if (solo === 'allie') m.scale.setScalar(2);
             viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'allie' ? (params.get('pose') || 'stand,walk,ghost').split(',')[i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : solo === 'ferret' ? ['idle', 'run', 'stretch'][i] : solo === 'crystalboss' ? ['idle', 'attack'][i] : solo === 'anunnaki' ? ['idle', 'cast'][i] : null });
             if (solo === 'ferret') { m.scale.setScalar(2.4); m.userData.span = 260; }
+            if (solo === 'hooded') m.rotation.y = Math.PI + 0.45;   // turned toward the camera like in game, so you can see into the hood
         });
         world.root.visible = false;
         scene.background = new THREE.Color(0xE9DDBB);

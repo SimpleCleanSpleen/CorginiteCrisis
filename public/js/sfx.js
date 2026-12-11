@@ -103,6 +103,17 @@ export const sfx = {
     bossHit() { tone('sawtooth', 220, 70, 0.4, 0.12); noise(0.3, 'bandpass', 900, 0.2, 1.5); tone('square', 880, 440, 0.18, 0.05, 0.05); },
     bossWarn() { tone('square', 880, 880, 0.08, 0.05); tone('square', 660, 660, 0.08, 0.05, 0.14); },
     bossRoar() { voice(110, 70, 0.9, 0.16, 380); noise(0.9, 'lowpass', 600, 0.14, 1, 0, 200); },
+    // Squiggly Quagmire (placeholder until real recordings): ferret "dooks" -
+    // quick high chirps with a pitch flick. mood: go | stretch | happy | ready | chat
+    squiggly(mood) {
+        const dook = (f, t, v) => { tone('triangle', f, f * 1.35, 0.045, v || 0.06, t, 0.004); tone('square', f * 2, f * 2.5, 0.03, 0.015, t, 0.004); };
+        const r = () => 0.85 + Math.random() * 0.3;
+        if (mood === 'go') { for (let i = 0; i < 6; i++) dook(1500 * r() + i * 90, i * 0.06); }
+        else if (mood === 'stretch') { tone('triangle', 1300, 2300, 0.55, 0.05, 0, 0.03); tone('sine', 2600, 4200, 0.5, 0.015, 0.05); dook(2200, 0.6); }
+        else if (mood === 'happy') { [0, 0.07, 0.14, 0.26, 0.33].forEach((t, i) => dook([1600, 1900, 1700, 2100, 2300][i] * r(), t)); }
+        else if (mood === 'ready') { dook(1900, 0); dook(2300, 0.08); }
+        else { const n = 3 + Math.floor(Math.random() * 5); let t = 0; for (let i = 0; i < n; i++) { dook(1300 + Math.random() * 1100, t, 0.05); t += 0.05 + Math.random() * 0.09; } }
+    },
     // UI
     // Lady Allie: a soft rising "ooOOoo" as she ghosts, and a little sigh back
     ghost() { tone('sine', 420, 880, 0.35, 0.07); tone('triangle', 640, 1280, 0.3, 0.04, 0.05); noise(0.3, 'highpass', 5000, 0.04, 1, 0, 1500); },

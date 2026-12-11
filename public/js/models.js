@@ -607,6 +607,7 @@ export function buildWalker(idx, lizardIdx, costume) {
     if (egypt) o = Object.assign({}, o, { shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: o.belly ? 1.1 : 0 });
     const human = buildHuman(o, { pose: 'walk', lizard: lz, keepHat: !egypt && lz && idx % 2 === 0 });
     if (egypt) dressEgyptian(human, EGYPT_OUTFITS[idx % EGYPT_OUTFITS.length], o.slim ? 19 : 22);
+    if (hooded) { human.userData.skin = lz.skin; human.userData.blinkOff = idx * 1.3; }
     if (hooded) dressHooded(human, HOOD_ROLES[idx % HOOD_ROLES.length], o.shirt, 22);
     const holder = G(root);
     holder.add(human);
@@ -725,6 +726,25 @@ function dressEgyptian(human, kind, torsoR) {
 export const HOOD_ROLES = ['leader', 'candle', 'book', 'censer', 'chanter'];
 const HOOD_ROBES = [0x2E1A2E, 0x3A1418, 0x22263A, 0x2A2022, 0x30183A];
 let pentaMat = null;
+// hood materials: a flat unlit black for the shadow, glowing red eyes, a soft halo
+let hoodMats = null;
+function hoodM() {
+    if (hoodMats) return hoodMats;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,60,30,0.8)'); g.addColorStop(0.4, 'rgba(255,30,20,0.25)'); g.addColorStop(1, 'rgba(255,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    hoodMats = {
+        shadow: noOutline(new THREE.MeshBasicMaterial({ color: 0x0A0608 })),
+        eye: noOutline(new THREE.MeshBasicMaterial({ color: 0xFF3A22 })),
+        glow: new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
+    };
+    for (const m of Object.values(hoodMats)) m.userData.cached = true;
+    return hoodMats;
+}
+const hoodShadow = () => hoodM().shadow, hoodEye = () => hoodM().eye, hoodGlow = () => hoodM().glow;
 const planeGeo = new THREE.PlaneGeometry(1, 1); planeGeo.userData.shared = true;
 export function pentagramTex(color, glow) {
     const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -749,13 +769,32 @@ function dressHooded(human, role, robe, torsoR) {
     const tie = B(hips, 0x9B7A4E, 3, 26, 3, torsoR + 2, -8, 6); tie.rotation.z = 0.1;
     // big sleeves flaring at the wrist
     for (const { el } of arms) Cy(el, robe, 7, 11, 16, 0, -18, 0, 12);
-    // the hood: a deep cowl set back so the snout and eyes poke out, with a point behind
-    S(head, robe, 21, 25, 22, -9, 9, 0);
-    const point = Co(head, robe, 13, 34, -16, 36, 0, 10); point.rotation.z = 0.7;     // the peak, flopping back
+    // the face disappears into the hood: only the snout tip pokes out of the
+    // shadow, with two glowing red eyes floating in the dark above it
+    for (const c of head.children.slice()) c.visible = false;
+    const skin = human.userData.skin;
+    const tip = S(head, skin, 19, 7, 8.5, 41, -3, 0);
+    S(head, shade(skin, 0.75), 12, 2.4, 7.5, 42, -9, 0);                     // the jaw line under it
+    for (const s of [-1, 1]) S(head, PAL.dark, 1.5, 1.5, 1.5, 58, 0, s * 3.5);
+    for (let i = 0; i < 2; i++) for (const s of [-1, 1]) Co(head, 0xF3EBD6, 1.3, 4, 50 - i * 7, -9, s * 6, 5).rotation.x = Math.PI;   // two fangs peek out
+    tip.rotation.z = -0.08;
+    S(head, robe, 25, 28, 24, -6, 9, 0);                                     // the cowl
+    const dark = S(head, hoodShadow(), 10, 20, 16, 19, 6, 0);              // shadow filling the opening
+    dark.userData.noHull = true;
+    const eyes = [];
+    for (const s of [-1, 1]) {
+        const e = S(head, hoodEye(), 2.6, 2.2, 2.6, 27.5, 11, s * 5.5);
+        e.userData.noHull = true; e.rotation.z = s * 0.25; eyes.push(e);
+        const glow = new THREE.Sprite(hoodGlow()); glow.scale.set(16, 12, 1); glow.position.set(29, 11, s * 6); head.add(glow);
+    }
+    human.userData.hoodEyes = eyes;
+    const point = Co(head, robe, 13, 34, -14, 38, 0, 10); point.rotation.z = 0.7;     // the peak, flopping back
     // a short cape over the shoulders that the hood falls onto
     Cy(torso, robe, 14, torsoR + 13, 30, 0, 60, 0, 18);
     Cy(torso, trim, torsoR + 13.4, torsoR + 13.4, 3, 0, 45.5, 0, 18);
-    const rim = Tor(head, trim, 17, 2.2, 3, 7, 0); rim.rotation.y = Math.PI / 2; rim.scale.set(1, 1.15, 1);
+    const rim = Tor(head, trim, 17, 2.4, 19, 7, 0); rim.rotation.y = Math.PI / 2; rim.scale.set(1, 1.25, 1);
+    // the hood's brow juts forward over the shadow
+    const brow = S(head, robe, 10, 5, 15, 19, 26, 0); brow.rotation.z = -0.25;
     if (role === 'leader') for (const s of [-1, 1]) { const h = Co(head, 0x1A1214, 4.5, 22, -6, 26, s * 12, 8); h.rotation.x = s * -0.5; h.rotation.z = 0.3; }
     // pentagram amulet on the chest
     if (!pentaMat) { pentaMat = noOutline(new THREE.MeshBasicMaterial({ map: pentagramTex('#E8B84A'), transparent: true, depthWrite: false })); pentaMat.userData.cached = true; }
@@ -798,6 +837,9 @@ function dressHooded(human, role, robe, torsoR) {
         if (human.userData.flames) for (const f of human.userData.flames) f.scale.y = 6 * (0.85 + Math.sin(t * 23) * 0.1 + Math.sin(t * 37) * 0.08);
         if (human.userData.orb) human.userData.orb.material.emissiveIntensity = 1.2 + Math.sin(t * 5) * 0.4;
         if (human.userData.censer) human.userData.censer.rotation.z = Math.sin(t * 3) * 0.5;
+        // a slow blink every few seconds
+        const bl = (t + human.userData.blinkOff) % 4.2;
+        for (const e of human.userData.hoodEyes) e.scale.y = bl < 0.16 ? 0.3 : 2.2;
     };
 }
 
@@ -860,6 +902,214 @@ export function buildBiker(idx, lizardIdx) {
         crank.rotation.z -= dt * 10;
         bike.position.y = Math.abs(Math.sin(t * 18)) * 1.2;
         rider.userData.update(dt, 'sit');
+    };
+    addOutlines(root);
+    return root;
+}
+
+// ---------------------------------------------------------------- DESERT RIDERS
+// In the desert the moped lizards trade up: Egyptian lizards race chariots
+// pulled by a plumed horse, or plod along on camels with mail-stuffed
+// saddlebags. Both face +x like the bikes and fit a similar box.
+function quadLeg(parent, x, y, z, up, low, r, color, hoof) {
+    const hip = G(parent, x, y, z);
+    Cap(hip, color, r, up, 0, -up / 2, 0);
+    const knee = G(hip, 0, -up, 0);
+    Cap(knee, color, r * 0.72, low, 0, -low / 2, 0);
+    Cy(knee, hoof, r * 0.8, r * 0.95, 7, 0, -low - r * 0.4, 0, 10);
+    return { hip, knee };
+}
+// a lizard in Egyptian dress, for riding
+function egyptRider(idx, lizardIdx, outfit, pose) {
+    const lz = LIZARD_SKINS[(lizardIdx == null ? idx : lizardIdx) % LIZARD_SKINS.length];
+    let o = WALKERS[idx % WALKERS.length];
+    o = Object.assign({}, o, { shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0 });
+    const human = buildHuman(o, { pose, lizard: lz });
+    dressEgyptian(human, outfit, o.slim ? 19 : 22);
+    return human;
+}
+const HORSE_COATS = [
+    { coat: 0xEFE6D6, mane: 0x8A7A66 },   // white
+    { coat: 0x9A5B36, mane: 0x2E2220 },   // bay
+    { coat: 0x3B3133, mane: 0x1E1819 },   // black
+];
+export function buildChariot(idx, lizardIdx) {
+    idx = idx || 0;
+    const coat = HORSE_COATS[idx % HORSE_COATS.length];
+    const root = new THREE.Group();
+    const rig = G(root);
+    // ---- horse (front at +x)
+    const horse = G(rig, 78, 0, 0); horse.scale.setScalar(1.25);
+    const body = G(horse, 0, 0, 0);
+    S(body, coat.coat, 52, 27, 22, 0, 108, 0);
+    S(body, coat.coat, 24, 24, 20, 34, 112, 0);                    // chest
+    S(body, coat.coat, 26, 25, 21, -34, 110, 0);                   // rump
+    const neck = G(body, 38, 118, 0); neck.rotation.z = -0.65;
+    Cap(neck, coat.coat, 13, 40, 0, 24, 0);
+    const head = G(neck, 0, 50, 0); head.rotation.z = 0.65 - 2.3;
+    S(head, coat.coat, 13, 27, 12, 0, 18, 0);
+    S(head, shade(coat.coat, 0.8), 9, 9, 9, 0, 40, 0);              // muzzle
+    S(head, 0x241C1C, 2.6, 2.6, 2.6, 6, 6, 10.4);                    // eye
+    S(head, 0x241C1C, 2.6, 2.6, 2.6, 6, 6, -10.4);
+    for (const s of [-1, 1]) { const e = Co(head, coat.coat, 4, 13, -6, -10, s * 6); e.rotation.z = 0.4; }
+    // gold bridle, blinkers and a tall ostrich plume
+    Tor(head, EG.gold, 11, 1.6, 0, 30, 0).rotation.y = Math.PI / 2;
+    B(head, EG.lapis, 8, 8, 1.5, 4, 6, 12.5); B(head, EG.lapis, 8, 8, 1.5, 4, 6, -12.5);
+    const plume = G(head, -6, -16, 0);
+    Cy(plume, EG.gold, 2, 3, 8, 0, 0, 0, 8);
+    const feather = S(plume, 0xD9524A, 6, 18, 3, -4, 18, 0); feather.rotation.z = 0.3;
+    S(plume, 0x3FB8A8, 4, 12, 3.4, -3, 14, 0).rotation.z = 0.3;
+    // mane along the neck
+    for (let i = 0; i < 6; i++) { const m = S(neck, coat.mane, 5, 8, 3, -11, 8 + i * 8, 0); m.rotation.z = 0.5; }
+    // tail
+    const tail = G(body, -56, 118, 0);
+    const tl = Co(tail, coat.mane, 8, 46, -6, -22, 0, 10); tl.rotation.z = -0.3 + Math.PI;
+    // striped saddle cloth
+    S(body, stripes('#2F5DA8', '#E8B84A'), 26, 12, 23.5, -4, 126, 0);   // saddle cloth
+    const legs = [];
+    for (const [lx, z, ph] of [[30, 10, 0], [30, -10, 0.6], [-34, 10, Math.PI], [-34, -10, Math.PI + 0.6]]) {
+        const l = quadLeg(body, lx, 96, z, 40, 46, 7.5, coat.coat, 0x3A2E2A);
+        l.ph = ph; legs.push(l);
+    }
+    // ---- chariot (behind the horse)
+    const car = G(rig, -90, 0, 0);
+    const wheels = [];
+    for (const z of [26, -26]) {
+        const w = G(car, 0, 38, z);
+        Tor(w, 0x8D5A34, 34, 4, 0, 0, 0);
+        Tor(w, EG.gold, 30, 1.6, 0, 0, 0);
+        for (let i = 0; i < 3; i++) { const sp = B(w, 0x8D5A34, 2.4, 60, 2.4, 0, 0, 0); sp.rotation.z = i * Math.PI / 3; }
+        S(w, EG.gold, 5, 5, 5, 0, 0, 0);
+        wheels.push(w);
+    }
+    Cy(car, 0x5E3B24, 3, 3, 56, 0, 38, 0, 8).rotation.x = Math.PI / 2;   // axle
+    B(car, 0x7A4A2E, 54, 5, 44, 6, 66, 0);                               // floor
+    // breastwork: red side panels with gold rims, open at the back
+    const pan = toon(0xB8433A);
+    for (const z of [21, -21]) {
+        B(car, pan, 50, 34, 3, 6, 85, z);
+        B(car, EG.gold, 52, 3, 4, 6, 102, z);
+        B(car, EG.gold, 3, 34, 4, 31, 85, z);
+    }
+    const front = Cy(car, pan, 22, 22, 36, 31, 84, 0, 16, ); front.scale.set(0.35, 1, 1);
+    Tor(car, EG.gold, 22, 2, 31, 102, 0, Math.PI).rotation.set(Math.PI / 2, 0, -Math.PI / 2);
+    // sun disc on the side
+    S(car, EG.gold, 9, 9, 1.4, 6, 86, 22.8);
+    S(car, EG.carn, 5, 5, 1.6, 6, 86, 23.2);
+    // a bundle of mail scrolls in the back
+    for (let i = 0; i < 4; i++) { const sc = Cy(car, EG.linen, 4, 4, 30, -8 + i * 3, 74 + (i % 2) * 6, -8 + i * 5, 10); sc.rotation.x = Math.PI / 2; }
+    // draught pole up to the yoke on the horse
+    Rod(rig, 0x7A4A2E, 3, [-56, 68, 0], [118, 146, 0]);
+    B(rig, 0x7A4A2E, 6, 5, 52, 118, 150, 0);
+    // ---- driver, standing with the reins
+    const outfit = idx % 2 ? 'guard' : 'pharaoh';
+    const rider = egyptRider(idx, lizardIdx, outfit, 'stand');
+    rider.position.set(-92, 68, 0);
+    rig.add(rider);
+    const rp = rider.userData.parts;
+    const drive = () => { for (const { sh, el } of rp.arms) { sh.rotation.z = 1.15; el.rotation.z = 0.55; sh.rotation.x = 0; } };
+    rider.userData.update(0.016, 'stand'); drive();
+    // reins from the near hand to the bridle
+    rig.updateMatrixWorld(true);
+    const hp = new THREE.Vector3(0, -26, 0); rp.arms[0].el.localToWorld(hp); rig.worldToLocal(hp);
+    const bp = new THREE.Vector3(0, 26, 11); head.localToWorld(bp); rig.worldToLocal(bp);
+    Rod(rig, 0x5E3B24, 1.2, [hp.x, hp.y, 10], [bp.x, bp.y, 11]);
+    Rod(rig, 0x5E3B24, 1.2, [hp.x, hp.y, -10], [bp.x, bp.y, -11]);
+    const holder = G(root); holder.add(rig);
+    fitBottom(root, holder, 300, 200);
+    root.userData.update = function (dt) {
+        const t = (root.userData.t = (root.userData.t || 0) + dt);
+        const g = t * 11;
+        for (const l of legs) {
+            l.hip.rotation.z = Math.sin(g + l.ph) * 0.55;
+            l.knee.rotation.z = -Math.max(0, Math.sin(g + l.ph + 1.4)) * 1.1;
+        }
+        body.position.y = Math.abs(Math.sin(g)) * 5;
+        body.rotation.z = Math.sin(g) * 0.04;
+        neck.rotation.z = -0.65 + Math.sin(g + 0.6) * 0.08;
+        tail.rotation.z = Math.sin(t * 6) * 0.15 + 0.25;
+        plume.rotation.z = Math.sin(g) * 0.15;
+        for (const w of wheels) w.rotation.z -= dt * 9;
+        car.position.y = Math.abs(Math.sin(t * 17)) * 1.5;
+        rider.position.y = 68 + car.position.y;
+        rider.userData.update(dt, 'stand'); drive();
+    };
+    addOutlines(root);
+    return root;
+}
+export function buildCamelRider(idx, lizardIdx) {
+    idx = idx || 0;
+    const CAMEL = [0xCFA571, 0xB98A55, 0xE2C495][idx % 3];
+    const root = new THREE.Group();
+    const rig = G(root);
+    const body = G(rig);
+    S(body, CAMEL, 50, 26, 24, 0, 140, 0);
+    S(body, CAMEL, 28, 30, 20, -6, 166, 0);                        // hump
+    S(body, CAMEL, 20, 22, 20, 36, 136, 0);                        // chest
+    // neck dips forward, then the head comes up
+    const neck = G(body, 44, 140, 0);
+    const n1 = Cap(neck, CAMEL, 11, 34, 0, 0, 0); n1.position.set(16, -4, 0); n1.rotation.z = 1.25;
+    const n2 = Cap(neck, CAMEL, 9.5, 40, 0, 0, 0); n2.position.set(40, 20, 0); n2.rotation.z = -0.35;
+    const head = G(neck, 48, 50, 0);
+    S(head, CAMEL, 20, 11, 10.5, 10, 0, 0);
+    S(head, shade(CAMEL, 0.92), 9, 8, 9, 26, -4, 0);              // droopy muzzle
+    S(head, 0x8A6A4A, 5, 2, 7, 30, -10, 0);                          // lip
+    for (const s of [-1, 1]) {
+        S(head, 0x241C1C, 2.4, 2.4, 2.4, 6, 4, s * 9.6);
+        S(head, shade(CAMEL, 0.85), 5, 2.4, 3, 5, 7, s * 9.6);     // sleepy eyelid
+        S(head, CAMEL, 3, 5, 2.4, -6, 10, s * 7);                   // ear
+    }
+    // tassel halter in turquoise and red
+    Tor(head, 0x3FB8A8, 9, 1.4, 16, -2, 0).rotation.y = Math.PI / 2;
+    for (let i = 0; i < 3; i++) S(head, 0xD9524A, 2.4, 4, 2.4, 10 + i * 5, -12, 10);
+    // tail
+    const tail = G(body, -48, 146, 0);
+    Cy(tail, CAMEL, 2.5, 2, 30, -4, -14, 0, 8).rotation.z = -0.25;
+    S(tail, 0x6E4E36, 3.5, 6, 3.5, -8, -30, 0);
+    // saddle blanket, saddle and bags of mail
+    B(body, stripes("#B8433A", "#E8B84A"), 44, 28, 50, -6, 166, 0);
+    B(body, 0x7A4A2E, 34, 8, 30, -6, 194, 0);
+    B(body, 0x7A4A2E, 4, 16, 6, 10, 202, 0);
+    B(body, 0x7A4A2E, 4, 16, 6, -22, 202, 0);
+    for (const z of [26, -26]) {
+        const bag = S(body, 0xA86E44, 16, 18, 7, -24, 146, z);
+        if (z > 0) { const d = Decal(body, envelopeTex(), 16, 11, -24, 148, z + 7.2); d.rotation.z = 0.15; }
+        bag.rotation.z = 0.1;
+    }
+    const legs = [];
+    for (const [lx, z, ph] of [[34, 11, 0], [34, -11, Math.PI], [-32, 11, 0.4], [-32, -11, Math.PI + 0.4]]) {
+        const l = quadLeg(body, lx, 128, z, 54, 60, 7, CAMEL, 0x7A5A44);
+        l.ph = ph; legs.push(l);
+    }
+    // the rider sits up on the hump
+    const outfit = ['scribe', 'priest', 'porter'][idx % 3];
+    const rider = egyptRider(idx + 3, lizardIdx, outfit, 'stand');
+    rider.position.set(-8, 196 - 84 + 6, 0);
+    body.add(rider);
+    const rp = rider.userData.parts;
+    const seat = () => {
+        rp.legs.forEach(({ hip, knee }) => { hip.rotation.z = 0.95; knee.rotation.z = -1.0; });
+        rp.arms.forEach(({ sh, el }, i) => { sh.rotation.z = i ? 0.9 : 0.6; el.rotation.z = 0.9; });
+        rp.torso.rotation.z = -0.08;
+    };
+    rider.userData.update(0.016, 'stand'); seat();
+    const holder = G(root); holder.add(rig);
+    fitBottom(root, holder, 240, 240);
+    root.userData.update = function (dt) {
+        const t = (root.userData.t = (root.userData.t || 0) + dt);
+        const g = t * 5;
+        // pacing gait: legs on the same side move together
+        for (const l of legs) {
+            l.hip.rotation.z = Math.sin(g + l.ph) * 0.38;
+            l.knee.rotation.z = -Math.max(0, Math.sin(g + l.ph + 1.6)) * 0.8;
+        }
+        body.position.y = Math.abs(Math.sin(g)) * 4;
+        body.rotation.x = Math.sin(g) * 0.03;
+        neck.rotation.z = Math.sin(g * 2) * 0.06;
+        head.rotation.z = -Math.sin(g * 2) * 0.08;
+        tail.rotation.z = Math.sin(t * 3) * 0.2;
+        rider.rotation.z = Math.sin(g) * 0.05;
+        rider.userData.update(dt, 'stand'); seat();
     };
     addOutlines(root);
     return root;

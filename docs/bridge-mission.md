@@ -71,8 +71,19 @@ more of the deck and the holes show. The mission should do the same.
    her. He's a boy-scout hero type, so dropping everything to protect someone
    fits him. The Weekly Galaxy needs a building model (and maybe a landmark spot
    in the city before the bridge).
-3. **Dog select**: Bella, Herc or Allie. A small picker before the level.
-   Corgi's card is greyed out with a reason line.
+3. **Dog select** (decided): any dog except Super Corg on bridge levels, because
+   he could just fly over the gaps. A small picker before the level, with
+   Corgi's card greyed out and a reason line. After the bridge, some levels may
+   let you pick Corgi again; probably everything but the bridge, still to be
+   decided.
+
+### Squiggly's sounds
+Placeholder squeaks for now: `sfx.squiggly(mood)` in `sfx.js` makes ferret
+"dooks" (quick high chirps). Moods: `go` (dashing off), `stretch` (straining
+across a gap), `happy` (back on the dog), `ready` (assist recharged), `chat`
+(random chatter for his dialogue lines). The bridge preview plays them, and
+tapping his portrait makes him chatter. Luna may record real ones to
+replace them.
 
 ## Music plan
 - Each dog gets their own song by Luna for their day missions. Night missions
