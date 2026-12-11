@@ -18,6 +18,7 @@ import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, 
 import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR } from './buildings3d.js';
 import { ActionScene } from './cutscene.js';
+import { buildBridgePreview, buildFerret } from './bridge3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
@@ -599,6 +600,20 @@ function openViewer() {
     viewer = { group: new THREE.Group(), items: [], yaw: 0, t: 0 };
     actors.add(viewer.group);
     const solo = params.get('solo');
+    if (solo === 'bridge') {
+        // the river-bridge mission's assets in motion (not a playable level yet)
+        const dog = buildCorgi();
+        dog.scale.setScalar(corg.model ? corg.model.scale.x : 0.85);
+        viewer.custom = buildBridgePreview(dog, renderer);
+        viewer.group.add(viewer.custom.group);
+        world.root.visible = false;
+        viewerHud.style.display = 'block';
+        viewerHud.querySelectorAll('.viewer-help').forEach(h => { h.style.display = 'none'; });
+        // the bridge mission frames the play a little lower, to show more of the deck and the gaps
+        setCameraTarget(new THREE.Vector3(0, -70, D), new THREE.Vector3(0, -70, 0));
+        camera.position.copy(cam.pos);
+        return;
+    }
     if (solo) {
         // close-up of a set of models, e.g. solo=walker or solo=corgi
         const sets = {
@@ -617,6 +632,7 @@ function openViewer() {
             antiques: [() => LANDMARKS.find(L => L.id === 'antiques').build()],
             newdrones: ['f', 'g', 'h', 'i', 'j'].map(v => () => buildDrone(v)),
             truck: [() => buildMailTruck(false)],
+            ferret: [() => buildFerret(), () => buildFerret(), () => buildFerret()],
         };
         const lm = LANDMARKS.find(L => L.id === solo);
         const list = sets[solo] || (lm ? [() => lm.build()] : sets.corgi);
@@ -633,7 +649,8 @@ function openViewer() {
             if (solo === 'bella') m.scale.setScalar(2);
             if (solo === 'herc') m.scale.setScalar(2.4);
             if (solo === 'allie') m.scale.setScalar(2);
-            viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'allie' ? (params.get('pose') || 'stand,walk,ghost').split(',')[i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : null });
+            viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'allie' ? (params.get('pose') || 'stand,walk,ghost').split(',')[i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : solo === 'ferret' ? ['idle', 'run', 'stretch'][i] : null });
+            if (solo === 'ferret') { m.scale.setScalar(2.4); m.userData.span = 260; }
         });
         world.root.visible = false;
         scene.background = new THREE.Color(0xE9DDBB);
@@ -674,6 +691,7 @@ function openViewer() {
 }
 function closeViewer() {
     if (!viewer) return;
+    if (viewer.custom) viewer.custom.dispose();
     actors.remove(viewer.group);
     disposeModel(viewer.group);
     viewer = null;
@@ -685,11 +703,12 @@ function closeViewer() {
 const CORG_POSES = ['walk', 'stand', 'jump', 'dive', 'dash'];
 function updateViewer(dtSec) {
     viewer.t += dtSec;
+    if (viewer.custom) { viewer.custom.update(dtSec); return; }
     const pose = CORG_POSES[Math.floor(viewer.t / 2) % CORG_POSES.length];
     $('viewer-pose').textContent = 'Corgi pose: ' + pose.toUpperCase();
     for (const it of viewer.items) {
         it.holder.rotation.y = viewer.yaw + (params.has('yaw') ? parseFloat(params.get('yaw')) : (it.kind === 'corgi' ? -0.3 : 0.5));
-        if (it.m.userData.update) it.m.userData.update(dtSec, it.kind === 'corgi' ? (it.pose || pose) : undefined);
+        if (it.m.userData.update) it.m.userData.update(dtSec, it.kind === 'corgi' ? (it.pose || pose) : (it.pose || undefined));
     }
 }
 
