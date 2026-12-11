@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GAME_H, GRAVITY, FLAP_STRENGTH, colliderect } from './config.js';
-import { buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildMailTruck, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
+import { buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildMailTruck, buildTennisBall, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { disposeModel, noOutline, B as TB, addOutlines } from './toon.js';
 import { sfx } from './sfx.js';
 import { spawnParticles, makeShadow, placeShadow, groundBlast } from './fx.js';
@@ -205,7 +205,7 @@ export class Obstacle {
                             if (other.isLizard) {
                                 // plows through the lizard tower, taking each one out
                                 other.kill();
-                            } else if (other.type === 'mailman' || other.type === 'bike' || other.type === 'truck' || other.type === 'van') {
+                            } else if (other.type === 'mailman' || other.type === 'bike' || other.type === 'truck' || other.type === 'van' || other.type === 'dummy') {
                                 this.markedForDeletion = true;
                                 groundBlast(this.x + this.w / 2, obsArray);
                             } else if (other.type === 'drone' && !other.isFalling) {
@@ -859,6 +859,65 @@ export class ReturnParcel {
 }
 
 // A biker that catches up to a truck, rides its ramp and launches at the player
+// ------------------------------------------------------------------ TENNIS-BALL DUMMY (training)
+// A harmless practice target made of stacked tennis balls on a little wheeled
+// stand. It holds still on screen so the player can drop a sploot-bombed drone
+// on it; the crash blast knocks it apart (onKnocked is called once).
+export class TennisDummy {
+    constructor(x, onKnocked) {
+        this.type = 'dummy';
+        this.w = 90; this.h = 170;
+        this.x = x; this.y = SCREEN_HEIGHT - this.h - 14;
+        this.movingRight = false; this.markedForDeletion = false;
+        this.onKnocked = onKnocked; this.t = Math.random() * 6;
+        this.pivot = new THREE.Group();
+        const body = new THREE.Group(); this.body = body;
+        const ball = (r, x, y, z) => { const b = buildTennisBall(r); b.position.set(x, y, z || 0); b.rotation.set(Math.random() * 6, Math.random() * 6, 0); body.add(b); return b; };
+        // stand: a wooden plank on four little wheels with a post up the back
+        const wood = 0x9B6A4E;
+        this.pivot.add(TB(null, wood, 86, 8, 40, 0, 12, 0));
+        this.wheels = [];
+        for (const [wxo, wzo] of [[-32, 16], [32, 16], [-32, -16], [32, -16]]) {
+            const wh = buildTennisBall(7); wh.scale.set(1, 1, 0.6); wh.position.set(wxo, 6, wzo); this.pivot.add(wh); this.wheels.push(wh);
+        }
+        this.pivot.add(TB(null, wood, 6, 120, 6, 0, 76, -16));
+        // legs, hips, a chubby torso, arms and a big head
+        body.position.y = 16;
+        for (const s of [-1, 1]) { ball(12, s * 13, 12); ball(12, s * 13, 34); }
+        ball(14, -12, 58); ball(14, 12, 58);
+        ball(18, 0, 86); ball(15, -18, 92, -4); ball(15, 18, 92, -4); ball(16, 0, 112);
+        for (const s of [-1, 1]) { ball(10, s * 32, 104); ball(10, s * 42, 86); ball(9, s * 46, 68); }
+        const head = ball(22, 0, 144);
+        // a painted-on face and a little sweatband
+        const eye = (x) => { const e = TB(null, 0x2A1E1E, 4, 6, 3, x, 4, 21); head.add(e); };
+        head.rotation.set(0, 0, 0); eye(-7); eye(7);
+        head.add(TB(null, 0x2A1E1E, 10, 2, 3, 0, -8, 21));
+        const band = TB(null, 0xC9524A, 46, 7, 46, 0, 10, 0); head.add(band);
+        this.pivot.add(body);
+        addOutlines(this.pivot);
+        G.actors.add(this.pivot);
+        this.shadow = makeShadow();
+    }
+    update() {
+        this.t += 0.05 * G.dt;
+        for (const wh of this.wheels) wh.rotation.z += 0.08 * G.dt;
+    }
+    draw() {
+        this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h), 0);
+        this.pivot.rotation.y = -0.35;
+        this.body.rotation.z = Math.sin(this.t) * 0.05;
+        placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.w * 1.1);
+    }
+    getRect() { return { x: this.x + 10, y: this.y, w: this.w - 20, h: this.h }; }
+    kill() {
+        if (this.markedForDeletion) return;
+        this.markedForDeletion = true;
+        spawnParticles(this.x + this.w / 2, this.y + this.h / 2, ['#D8E84A', '#C4D93A', '#F2F7C8', '#FFFFFF'], 50);
+        if (this.onKnocked) this.onKnocked();
+    }
+    remove() { G.actors.remove(this.pivot); disposeModel(this.pivot); G.actors.remove(this.shadow); }
+}
+
 export class RampBike extends Obstacle {
     constructor(truck) {
         super('bike', 0, false, false, null, false);

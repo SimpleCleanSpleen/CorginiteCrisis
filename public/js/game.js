@@ -10,7 +10,7 @@ import { recordRun, submitScore, fetchLeaderboard, bestFor, mergeCloudRecords, f
 import { settings, setSetting, onSettingsChange, shakeScale } from './settings.js';
 import { reportCrash, fetchCrashes } from './crashlog.js';
 import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, makeShadow, placeShadow, groundBlast, updateBlasts } from './fx.js';
-import { Obstacle, Lizard, Truck, RampBike, Pickup, ExpressVan, SortingBeam, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
+import { Obstacle, Lizard, Truck, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
 import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard } from './tutorials.js';
 import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene } from './story.js';
@@ -481,7 +481,7 @@ function startNextTutorial(isInitial) {
     updateHealthHUD();
     tutorialProgressHUD.style.display = 'none';
     const cardHtml = tutCard(currentTutType);
-    if (currentTutType === 'sploot' || currentTutType === 'control' || currentTutType === 'bellashout' || currentTutType === 'hercbite' || currentTutType === 'allieghost') tutGoal = 3;
+    if (currentTutType === 'sploot' || currentTutType === 'groundbomb' || currentTutType === 'bellashout' || currentTutType === 'hercbite' || currentTutType === 'allieghost') tutGoal = 3;
     if (currentTutType === 'allievan') tutGoal = 2;
     if (currentTutType === 'health') { currentHealth = 1; updateHealthHUD(); }
     showTutorialMsg(intro + cardHtml);
@@ -490,7 +490,7 @@ function tutObjective() {
     switch (currentTutType) {
         case 'movement': return 'MAIL: ' + Math.min(score, 4) + '/4';
         case 'sploot': return 'SPLOOT: ' + tutProgress + '/' + tutGoal;
-        case 'control': return 'STEER: ' + tutProgress + '/' + tutGoal;
+        case 'groundbomb': return 'DUMMY: ' + tutProgress + '/' + tutGoal;
         case 'health': return 'HEARTS: ' + currentHealth + '/' + maxHP();
         case 'bellajump': return 'HIGH MAIL: ' + Math.min(score, 3) + '/3';
         case 'bellashout': return 'SHOUT: ' + tutProgress + '/' + tutGoal;
@@ -509,10 +509,14 @@ function dismissTutorialMsg() {
     lastTime = performance.now();
     if (currentTutType === 'movement') {
         if (tutPhase === 0) { icons.push(new Pickup('mail', window.isPortraitDevice ? 1 : 0, true, SCREEN_WIDTH - 200, SCREEN_HEIGHT / 2)); tutPhase = 1; }
-    } else if (currentTutType === 'sploot' || currentTutType === 'control') {
+    } else if (currentTutType === 'sploot') {
         tutorialProgressHUD.style.display = 'block';
         tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
         if (tutPhase === 0) { spawnTutorialDrone(); tutPhase = 1; }
+    } else if (currentTutType === 'groundbomb') {
+        tutorialProgressHUD.style.display = 'block';
+        tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
+        if (tutPhase === 0) { spawnDummy(); spawnDroneOverDummy(); tutPhase = 1; }
     } else if (currentTutType === 'bellajump') {
         // too high for one jump, easy with two
         if (tutPhase === 0) { [450, 850, 1250].forEach(x => icons.push(new Pickup('mail', 1, true, x, 290))); tutPhase = 1; }
@@ -563,6 +567,21 @@ function spawnTutorialDrone() {
     const basic = ['1a', '1b', '1c', '1d', '1e'];
     const type = 'drone' + (Math.random() < 0.3 ? '3' : basic[Math.floor(Math.random() * basic.length)]);
     obstacles.push(new Obstacle('drone', lane, false, false, type, true));
+}
+
+// ground-bomb drill: a tennis-ball dummy holding still in the middle of the street
+function spawnDummy() {
+    obstacles.push(new TennisDummy(SCREEN_WIDTH * 0.52, () => {
+        if (playMode !== 'TUTORIAL' || currentTutType !== 'groundbomb') return;
+        tutProgress++; tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
+    }));
+}
+
+// ...with a drone hovering right above it, ready to be splooted straight down
+function spawnDroneOverDummy() {
+    spawnTutorialDrone();
+    const d = obstacles.find(o => o.type === 'dummy' && !o.markedForDeletion), dr = obstacles[obstacles.length - 1];
+    if (d && dr && dr.type === 'drone') dr.x = d.x + d.w / 2 - dr.w / 2;
 }
 
 // ------------------------------------------------------------------ model viewer (dev)
@@ -746,7 +765,7 @@ const addBtnListener = (id, fn, el, fn2) => {
     btn.addEventListener('click', fn);
     btn.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false });
 };
-function startTraining() { trainingMode = 'basic'; startGame('TUTORIAL', null, ['movement', 'sploot', 'control', 'health']); }
+function startTraining() { trainingMode = 'basic'; startGame('TUTORIAL', null, ['movement', 'sploot', 'groundbomb', 'health']); }
 function startBellaTraining() { trainingMode = 'bella'; startGame('TUTORIAL', null, ['bellajump', 'bellashout']); }
 function startHercTraining() { trainingMode = 'herc'; startGame('TUTORIAL', null, ['hercbite']); }
 function startAllieTraining() { trainingMode = 'allie'; startGame('TUTORIAL', null, ['allieghost', 'allievan']); }
@@ -787,7 +806,7 @@ document.querySelectorAll('.tut-btn').forEach(btn => {
     const fn = () => {
         const t = btn.getAttribute('data-tut');
         trainingMode = null;
-        startGame('TUTORIAL', null, t === 'all' ? ['movement', 'sploot', 'control', 'health'] : t === 'bellaall' ? ['bellajump', 'bellashout'] : t === 'hercall' ? ['hercbite'] : t === 'allieall' ? ['allieghost', 'allievan'] : [t]);
+        startGame('TUTORIAL', null, t === 'all' ? ['movement', 'sploot', 'groundbomb', 'health'] : t === 'bellaall' ? ['bellajump', 'bellashout'] : t === 'hercall' ? ['hercbite'] : t === 'allieall' ? ['allieghost', 'allievan'] : [t]);
     };
     btn.addEventListener('click', fn);
     btn.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false });
@@ -1617,13 +1636,24 @@ function frame(t, render) {
                         [300, 800, 1300].forEach(x => icons.push(new Pickup('mail', minL, true, x, window.isPortraitDevice ? 300 : 200)));
                         tutPhase = 2;
                     } else if (tutPhase === 2 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg(doneCard('NICE!')); }
-                } else if (currentTutType === 'sploot' || currentTutType === 'control') {
+                } else if (currentTutType === 'sploot') {
                     if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
                         tutPhase = 'congrats';
                         tutorialProgressHUD.style.display = 'none';
                         obstacles.forEach(o => o.remove()); obstacles = [];
                         showTutorialMsg(doneCard('NICE!'));
                     } else if (tutPhase === 1 && obstacles.length === 0) spawnTutorialDrone();
+                } else if (currentTutType === 'groundbomb') {
+                    if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
+                        tutPhase = 'congrats';
+                        tutorialProgressHUD.style.display = 'none';
+                        obstacles.forEach(o => o.remove()); obstacles = [];
+                        showTutorialMsg(doneCard('KABOOM!'));
+                    } else if (tutPhase === 1) {
+                        // a fresh dummy after each one is blown up, and the next drone once the last is gone
+                        if (!obstacles.some(o => o.type === 'dummy' && !o.markedForDeletion)) spawnDummy();
+                        if (!obstacles.some(o => o.type === 'drone' && !o.markedForDeletion)) spawnDroneOverDummy();
+                    }
                 } else if (currentTutType === 'health') {
                     if (currentHealth >= maxHP() && tutPhase !== 'congrats') { tutPhase = 'congrats'; showTutorialMsg(doneCard('NICE!')); }
                     else if (tutPhase === 1 && !bones.some(b => !b.collected)) spawnHealthBone();
@@ -1701,7 +1731,7 @@ function frame(t, render) {
                         else if (o.harmful && invulnTimer <= 0 && !corg.isDashing) { o.hitHero = true; hurtCorg(-8); }
                     }
                     if (playMode === 'TUTORIAL' && o.isFalling && !o.counted) {
-                        if ((currentTutType === 'sploot' && o.fallReason === 'sploot') || (currentTutType === 'control' && o.fallReason === 'guided')) {
+                        if (currentTutType === 'sploot' && o.fallReason === 'sploot') {
                             tutProgress++; o.counted = true;
                             tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
                         }

@@ -20,11 +20,11 @@ export function tutCard(type) {
             `As you fall onto it, <b>hold DOWN</b>: ${L.down}.`,
             'SPLOOT! The drone drops and explodes on the street, wiping out anything nearby.',
         ], 'sploot bomb 3 drones.'),
-        control: () => card('RIDE & STEER', [
-            'Land on top of a drone <b>without</b> holding down. You\'ll ride it.',
-            `While riding, <b>hold DOWN</b> to steer it toward the ground (${L.down}). Steer left and right to aim.`,
-            'Hop off before it hits! Its crash blasts everything around it.',
-        ], 'steer 3 drones into the ground.'),
+        groundbomb: () => card('GROUND BOMB', [
+            'A sploot-bombed drone drops <b>straight down</b> and blows up whatever is on the street below.',
+            'Sploot a drone just as it flies over the tennis-ball dummy.',
+            'Carriers, bikers and lizards go down the same way!',
+        ], 'blow up the dummy 3 times.'),
         health: () => card('HEALTH', [
             'Your hearts (top right) are your health. Every hit costs one.',
             'You\'re down to 1 heart. Grab bones to heal.',
