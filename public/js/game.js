@@ -594,14 +594,15 @@ function openViewer() {
             newdrones: ['f', 'g', 'h', 'i', 'j'].map(v => () => buildDrone(v)),
             truck: [() => buildMailTruck(false)],
         };
-        const list = sets[solo] || sets.corgi;
+        const lm = LANDMARKS.find(L => L.id === solo);
+        const list = sets[solo] || (lm ? [() => lm.build()] : sets.corgi);
         const sp = solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
         list.forEach((make, i) => {
             const m = make();
             const holder = new THREE.Group();
             holder.add(m);
             const isDrone = solo === 'drones' || solo === 'newdrones';
-            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || solo === 'antiques') ? -330 : -150, 0);
+            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm) ? -330 : -150, 0);
             if (solo === 'corgi') m.scale.setScalar(2.2);
             if (solo === 'pickups') m.scale.setScalar(3);
             viewer.group.add(holder);

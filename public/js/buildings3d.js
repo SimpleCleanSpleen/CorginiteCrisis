@@ -149,56 +149,207 @@ export function buildGym() {
 }
 
 // ------------------------------------------------------------ CAP UTHOFF'S
-export function buildUthoff() {
-    const W = 430, H = 440, D = 220;
-    const g = new THREE.Group();
-    const PURPLE = 0x9A72A6;
-    B(g, PURPLE, W, H, D, 0, H / 2, -D / 2);
-    roofCornice(g, W, D, H, 0xA8574F);
-    const sign = canvasTex(1024, 560, (c, w, h) => {
-        frame(c, w, h, '#F6E3AA', OUT, 18);
-        ['CAP UTHOFF’S', 'MAGIC AND', 'GAME DEPO'].forEach((l, i) => text(c, l, w / 2, 120 + i * 160, w - 110, 150, '800 {s}px Rubik', OUT));
+// Victorian corner shop: shingled turret with a weathervane, a gable with a
+// pointed window, chimney, captain's-hat sign, striped awning, gothic shop windows.
+const PLUM = 0x9A6578, PLUM_ROOF = 0x7A4A5E, SAGE_TRIM = 0x5E9A7E, STONE = 0xF1DDB4;
+// a warm, pointed (gothic) or round-topped window that glows at night
+function archGlow(parent, w, h, x, y, z, opts) {
+    const o = opts || {};
+    const tex = canvasTex(128, 256, (c, W, H) => {
+        const r = W / 2 - 10, top = o.round ? r + 10 : r * 1.25 + 10;
+        const path = () => {
+            c.beginPath(); c.moveTo(10, H - 8); c.lineTo(10, top);
+            if (o.round) c.arc(W / 2, top, r, Math.PI, 0);
+            else { c.quadraticCurveTo(10, 14, W / 2, 6); c.quadraticCurveTo(W - 10, 14, W - 10, top); }
+            c.lineTo(W - 10, H - 8); c.closePath();
+        };
+        path();
+        const grd = c.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#FFE9AE'); grd.addColorStop(1, '#F4C477');
+        c.fillStyle = grd; c.fill();
+        c.save(); c.clip();
+        c.fillStyle = 'rgba(255,255,255,0.3)'; c.beginPath(); c.moveTo(18, H * 0.8); c.lineTo(70, H * 0.2); c.lineTo(84, H * 0.2); c.lineTo(32, H * 0.8); c.fill();
+        c.restore();
+        c.strokeStyle = '#' + new THREE.Color(o.frame || SAGE_TRIM).getHexString(); c.lineWidth = 7;
+        c.beginPath(); c.moveTo(W / 2, 10); c.lineTo(W / 2, H - 8); c.moveTo(10, H * 0.62); c.lineTo(W - 10, H * 0.62); c.stroke();
+        path(); c.strokeStyle = '#' + new THREE.Color(o.stone || STONE).getHexString(); c.lineWidth = 16; c.stroke();
+        path(); c.strokeStyle = OUT; c.lineWidth = 5; c.stroke();
     });
-    panel(g, 300, 164, 12, CREAM, sign, 0, H - 132, 7);
-    // captain's hat perched on the sign
-    const hat = G(g, -128, H - 40, 18); hat.rotation.z = 0.12;
-    Cy(hat, 0xFFF8EA, 30, 23, 14, 0, 16, 0);
-    Cy(hat, 0x3A2A2A, 23.5, 23.5, 7, 0, 5, 0);
-    const brim = S(hat, 0x2A1E1E, 20, 3, 13, 0, 1, 18);
-    S(hat, 0xEBD188, 5, 5, 2, 0, 9, 23.5);
-    // posters
+    const mat = noOutline(ttoon(tex, { transparent: true, alphaTest: 0.5, emissive: 0x000000, emissiveMap: tex }));
+    glowMats.push({ mat, intensity: 0.85 });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    m.position.set(x, y, z); parent.add(m);
+    if (o.sill !== false) B(parent, STONE, w + 8, 6, 8, x, y - h / 2 - 2, z + 2).rotation.copy(m.rotation);
+    return m;
+}
+// a cone roof covered in fish-scale shingles
+function shingleCone(parent, r, h, x, y, z, color, seg) {
+    const col = '#' + new THREE.Color(color).getHexString();
+    const tex = canvasTex(128, 128, (c, W, H) => {
+        c.fillStyle = col; c.fillRect(0, 0, W, H);
+        c.strokeStyle = 'rgba(40,10,20,0.55)'; c.lineWidth = 4;
+        for (let row = 0; row < 4; row++) for (let i = -1; i < 5; i++) {
+            const cx = i * 32 + (row % 2 ? 16 : 0), cy = row * 32 + 8;
+            c.beginPath(); c.arc(cx, cy, 16, 0, Math.PI); c.stroke();
+        }
+    });
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(seg || 8, 6);
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg || 8, 1), [ttoon(tex), toon(color)]);
+    m.position.set(x, y + h / 2, z);
+    m.rotation.y = Math.PI / (seg || 8);
+    parent.add(m);
+    return m;
+}
+function weathervane(parent, x, y, z) {
+    const g = G(parent, x, y, z);
+    const K = 0x3E5A5E;
+    Rod(g, K, 2, [0, 0, 0], [0, 78, 0]);
+    S(g, K, 5, 5, 5, 0, 0, 0);
+    // N/E/S/W arms with little ball ends
+    Rod(g, K, 1.4, [-22, 22, 0], [22, 22, 0]); Rod(g, K, 1.4, [0, 22, -22], [0, 22, 22]);
+    for (const [px, pz] of [[-22, 0], [22, 0], [0, 22], [0, -22]]) S(g, K, 2.5, 2.5, 2.5, px, 22, pz);
+    // the arrow
+    Rod(g, K, 1.8, [-34, 46, 0], [34, 46, 0]);
+    const head = Co(g, K, 6, 12, 38, 46, 0, 4); head.rotation.z = -Math.PI / 2;
+    B(g, K, 14, 12, 2, -34, 46, 0);
+    // the anchor on top
+    const a = G(g, 0, 86, 0);
+    Rod(a, K, 2, [0, -6, 0], [0, 18, 0]);
+    Rod(a, K, 1.6, [-8, 10, 0], [8, 10, 0]);
+    Tor(a, K, 3.5, 1.4, 0, 21, 0);
+    const curve = Tor(a, K, 11, 1.8, 0, 2, 0, Math.PI); curve.rotation.z = Math.PI;
+    return g;
+}
+export function buildUthoff() {
+    const W = 380, H = 430, D = 210;
+    const g = new THREE.Group();
+    // main body, roof behind the front, chimney
+    B(g, PLUM, W, H, D, 0, H / 2, -D / 2);
+    const roof = B(g, PLUM_ROOF, W - 30, 12, 150, 20, H + 46, -62); roof.rotation.x = -0.72;
+    B(g, 0x3E3440, W - 120, 4, 4, 20, H + 92, -118);
+    for (let i = 0; i < 9; i++) {           // iron cresting along the ridge
+        Rod(g, 0x3E3440, 1.2, [-90 + i * 26, H + 92, -118], [-90 + i * 26, H + 110, -118]);
+        Co(g, 0x3E3440, 3, 7, -90 + i * 26, H + 113, -118, 6);
+    }
+    const ch = G(g, 128, H + 20, -70);
+    B(ch, 0xB5574A, 40, 130, 40, 0, 50, 0);
+    for (let i = 0; i < 6; i++) B(ch, 0x93463C, 14, 6, 3, -8 + (i % 2) * 14, 10 + i * 18, 21);
+    B(ch, STONE, 48, 10, 48, 0, 118, 0);
+    Cy(ch, 0xB5574A, 6, 7, 22, -9, 132, 0); Cy(ch, 0xB5574A, 6, 7, 22, 9, 132, 0);
+    // stone quoins down the right corner
+    for (let i = 0; i < 12; i++) B(g, STONE, i % 2 ? 22 : 32, 20, 10, W / 2 - (i % 2 ? 11 : 16), 196 + i * 21, 4);
+    B(g, STONE, 26, H - 160, 6, W / 2 - 13, 160 + (H - 160) / 2, 1);
+    // front gable with green bargeboards, a finial and a pointed window
+    const gx = 75, gw = 200, gh = 150;
+    gable(g, PLUM, gw, gh, 40, gx, H, 6);
+    const sl = Math.atan2(gh, gw / 2), len = Math.hypot(gw / 2, gh);
+    for (const s of [-1, 1]) {
+        const b = B(g, SAGE_TRIM, len + 16, 9, 10, gx + s * gw / 4, H + gh / 2, 10); b.rotation.z = -s * sl;
+    }
+    Rod(g, SAGE_TRIM, 2, [gx, H + gh - 30, 10], [gx, H + gh + 26, 10]);
+    Co(g, SAGE_TRIM, 5, 18, gx, H + gh + 30, 10, 6);
+    archGlow(g, 50, 92, gx, H + 52, 8);
+    for (const s of [-1, 1]) { B(g, SAGE_TRIM, 60, 8, 22, gx + s * 92, H - 4, 10); B(g, STONE, 8, 18, 12, gx + s * 76, H - 18, 12); B(g, STONE, 8, 18, 12, gx + s * 108, H - 18, 12); }
+    // the turret: octagonal tower, two floors of pointed windows, shingled cone, weathervane
+    const tx = -112, tz = 16, TR = 74, base = 186, top = H + 6;
+    const tw = Cy(g, PLUM, TR, TR, top - base, tx, base + (top - base) / 2, tz, 8); tw.rotation.y = Math.PI / 8;
+    const corbel = Cy(g, STONE, TR + 6, TR - 12, 26, tx, base - 2, tz, 8); corbel.rotation.y = Math.PI / 8;
+    for (const yy of [306, top]) { const r = Cy(g, STONE, TR + 7, TR + 7, 12, tx, yy, tz, 8); r.rotation.y = Math.PI / 8; }
+    const eave = Cy(g, SAGE_TRIM, TR + 14, TR + 14, 10, tx, top + 10, tz, 8); eave.rotation.y = Math.PI / 8;
+    shingleCone(g, TR + 18, 200, tx, top + 14, tz, PLUM_ROOF);
+    Co(g, SAGE_TRIM, 9, 18, tx, top + 220, tz, 8);
+    weathervane(g, tx, top + 226, tz);
+    const ap = TR * Math.cos(Math.PI / 8);
+    for (const [fy, sy] of [[246, 300], [370, 424]]) {
+        for (const a of [-Math.PI / 4, 0, Math.PI / 4]) {
+            const wx = tx + Math.sin(a) * (ap + 1), wz = tz + Math.cos(a) * (ap + 1);
+            const win = archGlow(g, a ? 30 : 38, 84, wx, fy, wz, { sill: false });
+            win.rotation.y = a;
+            if (!a) flowerBox(g, 48, wx, fy - 48, wz, 0xE98A7A);
+        }
+    }
+    // the sign, with a captain's hat perched on top
+    const sign = canvasTex(1024, 560, (c, w, h) => {
+        frame(c, w, h, '#FBEFD2', '#C9524A', 26);
+        c.strokeStyle = OUT; c.lineWidth = 6; c.strokeRect(36, 36, w - 72, h - 72);
+        ['CAP UTHOFF’S', 'MAGIC AND', 'GAME DEPO'].forEach((l, i) => text(c, l, w / 2, 132 + i * 150, w - 140, 140, '800 {s}px Rubik', '#D2584D', OUT, 6));
+    });
+    panel(g, 236, 128, 12, 0xC9524A, sign, 72, 262, 8);
+    const hat = G(g, 72, 326, 20);
+    const crown = S(hat, 0xFFF8EA, 46, 20, 30, 0, 20, -2); crown.rotation.x = -0.15;
+    Cy(hat, 0x2A2626, 34, 36, 14, 0, 6, 0);
+    B(hat, 0xE3B458, 60, 3, 2, 0, 9, 30);
+    const brim = S(hat, 0x2A2626, 30, 4, 16, 0, -2, 22); brim.rotation.x = 0.25;
+    S(hat, 0xE3B458, 6, 6, 3, 0, 24, 30);
+    // storefront: green fascia, striped awning, gothic shop windows and the door
+    B(g, SAGE_TRIM, W - 10, 18, 14, 0, 182, 8);
+    B(g, STONE, 36, 34, 40, tx + 40, 194, 18);
+    scallopAwning(g, W - 40, 46, 172, 14, ['#8E4A63', '#F6E3AA'], null, 14, 0.5);
+    // the BANE BOMBS and MAGIC TRICKS posters hang inside the shop windows
     const bomb = canvasTex(256, 384, (c, w, h) => {
-        frame(c, w, h, '#F6E3AA', OUT, 12);
-        text(c, 'BANE', w / 2, 58, w - 40, 76, '{s}px "Lilita One"', OUT);
-        c.fillStyle = '#7A3B3B'; c.beginPath(); c.arc(w / 2 - 6, 220, 62, 0, Math.PI * 2); c.fill();
+        frame(c, w, h, '#F6E3AA', '#B5574A', 14);
+        text(c, 'BANE', w / 2, 60, w - 40, 76, '{s}px "Lilita One"', '#2A1E1E');
+        c.fillStyle = '#2A2626'; c.beginPath(); c.arc(w / 2 - 6, 220, 62, 0, Math.PI * 2); c.fill();
         c.fillStyle = 'rgba(255,255,255,0.25)'; c.beginPath(); c.arc(w / 2 - 28, 196, 16, 0, Math.PI * 2); c.fill();
         c.strokeStyle = OUT; c.lineWidth = 8; c.beginPath(); c.moveTo(w / 2 + 22, 166); c.quadraticCurveTo(w / 2 + 40, 130, w / 2 + 20, 112); c.stroke();
         c.fillStyle = '#E99467'; c.beginPath();
         for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, r = i % 2 ? 8 : 20; c.lineTo(w / 2 + 20 + Math.cos(a) * r, 106 + Math.sin(a) * r); }
         c.fill();
-        text(c, 'BOMBS', w / 2, 334, w - 40, 72, '{s}px "Lilita One"', OUT);
+        text(c, 'BOMBS', w / 2, 334, w - 40, 72, '{s}px "Lilita One"', '#2A1E1E');
     });
-    panel(g, 84, 126, 6, CREAM, bomb, -132, 140, 4);
     const magic = canvasTex(256, 384, (c, w, h) => {
-        frame(c, w, h, '#F6E3AA', OUT, 12);
-        text(c, 'MAGIC', w / 2, 56, w - 40, 74, 'bold {s}px "Patrick Hand"', OUT);
-        c.fillStyle = '#7A3B3B'; c.fillRect(70, 110, 84, 70); c.fillRect(46, 176, 132, 16);
-        c.fillStyle = '#C9645A'; c.fillRect(70, 160, 84, 12);
-        c.strokeStyle = OUT; c.lineWidth = 8; c.beginPath(); c.moveTo(196, 170); c.lineTo(214, 104); c.stroke();
-        c.fillStyle = '#FFFFFF'; for (const [sx, sy] of [[214, 96], [228, 112], [204, 84]]) { c.beginPath(); c.arc(sx, sy, 6, 0, Math.PI * 2); c.fill(); }
+        frame(c, w, h, '#F6E3AA', '#B5574A', 14);
+        text(c, 'MAGIC', w / 2, 58, w - 40, 74, '{s}px "Lilita One"', '#2A1E1E');
+        c.fillStyle = '#2A2626'; c.fillRect(70, 110, 84, 70); c.fillRect(46, 176, 132, 16);
+        c.fillStyle = '#C9524A'; c.fillRect(70, 160, 84, 12);
+        c.strokeStyle = '#2A2626'; c.lineWidth = 8; c.beginPath(); c.moveTo(196, 170); c.lineTo(214, 104); c.stroke();
         c.lineWidth = 9; c.beginPath(); c.arc(84, 250, 22, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.arc(116, 250, 22, 0, Math.PI * 2); c.stroke();
-        c.fillStyle = '#FFFFFF'; c.strokeStyle = OUT; c.lineWidth = 5;
-        c.beginPath(); c.ellipse(178, 246, 30, 18, -0.4, 0, Math.PI * 2); c.fill(); c.stroke();
-        c.beginPath(); c.moveTo(170, 236); c.lineTo(150, 206); c.lineTo(186, 228); c.closePath(); c.fill(); c.stroke();
-        text(c, 'TRICKS', w / 2, 334, w - 40, 70, 'bold {s}px "Patrick Hand"', OUT);
+        c.strokeStyle = '#6E8FC9'; c.beginPath(); c.arc(160, 244, 20, 0, Math.PI * 2); c.stroke();
+        text(c, 'TRICKS', w / 2, 334, w - 40, 70, '{s}px "Lilita One"', '#2A1E1E');
     });
-    panel(g, 84, 126, 6, CREAM, magic, 132, 140, 4);
-    doubleDoor(g, 84, 112, 0, 1);
-    g.userData.width = W;
+    const shop = (side) => shopWindow(256, 256, (c, w, h) => {
+        // shelves of games and magic kit
+        c.fillStyle = '#B57A54'; c.fillRect(20, 92, w - 40, 8); c.fillRect(20, 168, w - 40, 8);
+        const box = (x, y, bw, bh, col) => { c.fillStyle = col; c.fillRect(x, y - bh, bw, bh); c.strokeStyle = OUT; c.lineWidth = 3; c.strokeRect(x, y - bh, bw, bh); };
+        if (side < 0) {
+            box(36, 92, 30, 42, '#C9524A'); box(72, 92, 36, 20, '#5E9A7E'); box(114, 92, 26, 34, '#E3B458');
+            box(30, 168, 24, 28, '#C9524A'); box(60, 168, 24, 28, '#5E9A7E');
+            for (const [x, r, col] of [[110, -0.2, '#FFF8EA'], [138, 0.15, '#FFF8EA']]) { c.save(); c.translate(x, 214); c.rotate(r); box(-14, 20, 28, 40, col); c.fillStyle = col === '#FFF8EA' ? '#C9524A' : '#fff'; c.font = '24px serif'; c.fillText('♥', -9, 8); c.restore(); }
+            box(40, 236, 70, 24, '#4F7F70');
+        } else {
+            box(40, 92, 22, 22, '#FFF8EA'); c.fillStyle = OUT; c.fillRect(48, 78, 5, 5);
+            box(80, 92, 26, 34, '#C9645A');
+            c.fillStyle = '#B48AC9'; c.beginPath(); c.arc(140, 76, 14, 0, 7); c.fill(); c.fillRect(135, 50, 10, 16); c.strokeStyle = OUT; c.lineWidth = 3; c.stroke();
+            box(160, 236, 54, 30, '#E3B458'); box(150, 206, 44, 50, '#7A3B3B');
+            c.save(); c.translate(90, 214); c.rotate(-0.1); box(-16, 20, 32, 44, '#FFF8EA'); c.fillStyle = '#2A1E1E'; c.font = '28px serif'; c.fillText('♠', -9, 8); c.restore();
+        }
+        c.save(); c.translate(side < 0 ? 146 : 34, 96); c.rotate(side < 0 ? -0.04 : 0.04);
+        c.drawImage((side < 0 ? bomb : magic).image, 0, 0, 76, 114); c.restore();
+        // gothic tracery over the glass
+        c.strokeStyle = '#5E9A7E'; c.lineWidth = 12;
+        c.beginPath(); c.moveTo(4, 90); c.quadraticCurveTo(w * 0.25, 10, w / 2, 70); c.quadraticCurveTo(w * 0.75, 10, w - 4, 90); c.stroke();
+        c.lineWidth = 8; c.beginPath(); c.moveTo(w / 2, 70); c.lineTo(w / 2, h); c.stroke();
+    });
+    for (const s of [-1, 1]) {
+        B(g, SAGE_TRIM, 132, 136, 6, s * 104, 76, 2);
+        panel(g, 120, 116, 2, SAGE_TRIM, shop(s), s * 104, 80, 5.5, 0.75);
+        B(g, SAGE_TRIM, 132, 18, 12, s * 104, 9, 6);
+        wallLamp(g, s * 178, 112, 0);
+    }
+    shopDoor(g, 54, 132, 0, 1, SAGE_TRIM, 0xF4D894);
+    for (const s of [-1, 1]) B(g, STONE, 22, 30, 22, s * (W / 2 - 4), 15, 8);
+    // hanging sign and the two street posters either side
+    const hs = canvasTex(160, 220, (c, w, h) => {
+        frame(c, w, h, '#F6E3AA', OUT, 10);
+        text(c, 'MAGIC', w / 2, 52, w - 24, 46, 'bold {s}px "Patrick Hand"', OUT);
+        text(c, '&', w / 2, 110, w - 24, 46, 'bold {s}px "Patrick Hand"', OUT);
+        text(c, 'GAMES', w / 2, 170, w - 24, 46, 'bold {s}px "Patrick Hand"', OUT);
+    });
+    hangSign(g, -W / 2, 166, -1, hs, 40, 56);
+    g.userData.width = W + 50;
     return addOutlines(g);
 }
 
-// ------------------------------------------------------------ KOPPIES + TRUCK + OZZY'S LOFT / HUNY B DINER
+// ------------------------------------------------------------ KOPPIES + TRUCK + OZZY'S LOFT / HONEY B DINER
 let faceImg = null;
 export function preloadImages() {
     return new Promise((res) => {
@@ -207,105 +358,282 @@ export function preloadImages() {
         faceImg.src = 'assets/icon.png';
     });
 }
+// a louvred vent
+function vent(parent, w, h, x, y, z) {
+    const tex = canvasTex(128, 96, (c, W, H) => {
+        c.fillStyle = '#8A8E8C'; c.fillRect(0, 0, W, H);
+        for (let i = 0; i < 6; i++) { c.fillStyle = '#4A4E4E'; c.fillRect(12, 12 + i * 13, W - 24, 6); c.fillStyle = '#B5B9B5'; c.fillRect(12, 18 + i * 13, W - 24, 3); }
+        c.strokeStyle = OUT; c.lineWidth = 6; c.strokeRect(3, 3, W - 6, H - 6);
+    });
+    return panel(parent, w, h, 6, 0x6E7270, tex, x, y, z);
+}
+// grey pit bull face for the Koppies sign
+function drawPittie(c, cx, cy, s) {
+    c.save(); c.translate(cx, cy); c.scale(s, s);
+    c.lineWidth = 5; c.strokeStyle = '#2A2222';
+    const ear = (dir) => { c.fillStyle = '#4E5257'; c.beginPath(); c.moveTo(dir * 34, -40); c.quadraticCurveTo(dir * 78, -58, dir * 74, -16); c.quadraticCurveTo(dir * 58, -24, dir * 44, -14); c.closePath(); c.fill(); c.stroke(); };
+    ear(-1); ear(1);
+    c.fillStyle = '#6E7378'; c.beginPath(); c.ellipse(0, 0, 52, 50, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#F2EEE6'; c.beginPath(); c.moveTo(-14, 52); c.quadraticCurveTo(0, 66, 14, 52); c.lineTo(8, 38); c.lineTo(-8, 38); c.closePath(); c.fill();
+    c.fillStyle = '#8A8F94'; c.beginPath(); c.ellipse(0, 22, 30, 22, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#2A2222'; c.beginPath(); c.ellipse(0, 12, 11, 8, 0, 0, Math.PI * 2); c.fill();
+    c.lineWidth = 4; c.beginPath(); c.moveTo(0, 20); c.lineTo(0, 28); c.moveTo(-14, 30); c.quadraticCurveTo(0, 40, 14, 30); c.stroke();
+    for (const d of [-1, 1]) { c.fillStyle = '#2A2222'; c.beginPath(); c.arc(d * 20, -10, 6, 0, Math.PI * 2); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(d * 20 + 2, -12, 2, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+}
 function buildKoppies() {
-    const W = 300, H = 330, D = 200;
+    const W = 330, D = 200, LE = 318, PX = 70, PY = 476, RE = 332;   // left eave, peak, right eave
     const g = new THREE.Group();
-    const PEACH = 0xF2BB7E;
-    B(g, PEACH, W, H, D, 0, H / 2, -D / 2);
-    roofCornice(g, W, D, H, 0xC98A5E);
-    makeFlag(g, 'rainbow', -110, H + 14, -40);
-    // art-deco speed stripes either side of the sign
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-        const bar = Cy(g, i === 1 ? 0xE4A082 : BROWN, 4, 4, 62, s * 92, H - 108 - i * 16, 4);
-        bar.rotation.z = Math.PI / 2;
+    const GREEN = 0x8DAA8A, CREAM_W = 0xEADBB6, RED = 0xA4513E;
+    // front wall: siding below, corrugated green gable above, the odd rust streak
+    const s = new THREE.Shape();
+    s.moveTo(-W / 2, 0); s.lineTo(W / 2, 0); s.lineTo(W / 2, RE); s.lineTo(PX, PY); s.lineTo(-W / 2, LE); s.closePath();
+    const wallTex = canvasTex(660, 960, (c, w, h) => {
+        const X = (x) => (x + W / 2) / W * w, Y = (y) => h - y / PY * h;
+        c.fillStyle = '#8DAA8A'; c.fillRect(0, 0, w, h);
+        c.strokeStyle = 'rgba(40,60,40,0.35)'; c.lineWidth = 3;
+        for (let x = 0; x < w; x += 14) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, Y(170)); c.stroke(); }
+        c.fillStyle = '#EADBB6'; c.fillRect(X(-W / 2), Y(285), X(40) - X(-W / 2), Y(170) - Y(285));
+        c.strokeStyle = 'rgba(120,90,60,0.35)';
+        for (let y = 175; y < 285; y += 11) { c.beginPath(); c.moveTo(X(-W / 2), Y(y)); c.lineTo(X(40), Y(y)); c.stroke(); }
+        c.fillStyle = 'rgba(160,80,50,0.25)';
+        for (const [x, y, l] of [[-120, 300, 40], [10, 420, 50], [120, 290, 34], [-40, 260, 30]]) c.fillRect(X(x), Y(y), 6, l * h / PY);
+        c.fillStyle = '#EADBB6'; c.fillRect(0, Y(170), w, h - Y(170));
+    });
+    wallTex.repeat.set(1 / W, 1 / PY); wallTex.offset.set(0.5, 0);
+    const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: D, bevelEnabled: false }), [ttoon(wallTex), toon(GREEN)]);
+    wall.position.z = -D; g.add(wall);
+    // roof slabs and red bargeboards along both slopes
+    for (const [x0, y0, x1, y1] of [[-W / 2 - 12, LE - 6, PX, PY], [PX, PY, W / 2 + 10, RE - 4]]) {
+        const len = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0);
+        const r = B(g, 0x7E8486, len + 6, 8, D + 10, (x0 + x1) / 2, (y0 + y1) / 2 + 6, -D / 2 + 4); r.rotation.z = ang;
+        const b = B(g, RED, len + 6, 12, 8, (x0 + x1) / 2, (y0 + y1) / 2 + 2, 8); b.rotation.z = ang;
     }
-    const sign = canvasTex(320, 400, (c, w, h) => {
-        frame(c, w, h, '#F6E3AA', OUT, 20);
-        if (faceImg && faceImg.complete && faceImg.naturalWidth) {
-            c.save(); c.beginPath(); c.arc(w / 2, 108, 62, 0, Math.PI * 2); c.clip();
-            c.drawImage(faceImg, w / 2 - 70, 40, 140, 140); c.restore();
-        }
-        text(c, 'KOPPIES', w / 2, 232, w - 50, 76, '{s}px VT323', OUT);
-        text(c, 'games &', w / 2, 290, w - 50, 60, '{s}px VT323', OUT);
-        text(c, 'crap', w / 2, 340, w - 50, 60, '{s}px VT323', OUT);
+    // red timber frame with bolts and corner braces
+    for (const px of [-W / 2 + 10, W / 2 - 10]) {
+        B(g, RED, 20, RE - 10, 12, px, (RE - 10) / 2, 6);
+        for (let y = 30; y < 300; y += 60) { S(g, 0x3A2E2E, 2.5, 2.5, 2, px - 5, y, 13); S(g, 0x3A2E2E, 2.5, 2.5, 2, px + 5, y, 13); }
+    }
+    for (const by of [170, 285]) B(g, RED, W - 20, 14, 12, 0, by, 7);
+    for (const sx of [-1, 1]) { const br = B(g, RED, 56, 9, 10, sx * (W / 2 - 40), 258, 8); br.rotation.z = sx * 0.6; }
+    // upper gable window and the vents
+    const uw = G(g, 50, 392, 4);
+    B(uw, CREAM_W, 70, 66, 6, 0, 0, 0);
+    glass(uw, 58, 54, 0, 0, 3, 0x6E9AA8, 0.4);
+    B(uw, 0x6B4B3A, 58, 5, 3, 0, 0, 6); B(uw, 0x6B4B3A, 5, 54, 3, 0, 0, 6);
+    vent(g, 64, 40, -100, 236, 3);
+    vent(g, 36, 34, 118, 236, 3);
+    vent(g, 34, 28, 110, 330, 3);
+    // the big sign: pit bull, KOPPIES, games & crap
+    const sign = canvasTex(320, 380, (c, w, h) => {
+        frame(c, w, h, '#F8EBD0', '#7A4A3A', 18);
+        drawPittie(c, w / 2, 104, 1.05);
+        text(c, 'KOPPIES', w / 2, 226, w - 46, 66, 'bold {s}px Rubik', '#3A2222');
+        text(c, 'games &', w / 2, 280, w - 40, 64, 'bold {s}px VT323', '#3A2222');
+        text(c, 'crap', w / 2, 332, w - 40, 64, 'bold {s}px VT323', '#3A2222');
     });
-    panel(g, 104, 130, 10, BROWN, sign, 0, H - 124, 6);
-    // window with the "no wooks" sign
-    const winL = G(g, -104, 70, 2);
-    B(winL, BROWN, 68, 116, 4, 0, 0, 0);
-    glass(winL, 58, 106, 0, 0, 2.5);
+    panel(g, 112, 134, 10, 0x7A4A3A, sign, -6, 252, 12);
+    // roll-up garage window full of consoles and cartridges
+    const garage = shopWindow(320, 300, (c, w, h) => {
+        c.fillStyle = '#5E8A7E'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#B57A54'; for (const y of [96, 192, 286]) c.fillRect(0, y, w, 8);
+        const item = (x, y, bw, bh, col) => { c.fillStyle = col; c.fillRect(x, y - bh, bw, bh); c.strokeStyle = OUT; c.lineWidth = 3; c.strokeRect(x, y - bh, bw, bh); };
+        const cols = ['#C9524A', '#6E8FC9', '#E3B458', '#B5B9B5', '#7FB878'];
+        for (let i = 0; i < 9; i++) item(14 + i * 34, 96, 22, 30 + (i % 3) * 8, cols[i % 5]);
+        item(20, 192, 60, 24, '#D9D4CC'); item(100, 192, 46, 20, '#5A5A5A'); item(170, 192, 40, 16, '#D9D4CC'); item(236, 192, 56, 42, '#6E8FC9');
+        item(22, 286, 50, 56, '#E3B458'); item(96, 286, 34, 50, '#B5B9B5'); item(150, 286, 64, 14, '#7FB878'); item(240, 286, 40, 52, '#C9524A');
+        c.strokeStyle = '#6E7270'; c.lineWidth = 12;
+        for (const x of [w / 3, 2 * w / 3]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); }
+        for (const y of [h / 3, 2 * h / 3]) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+    });
+    B(g, 0x6E7270, 140, 150, 6, -84, 76, 2);
+    panel(g, 128, 138, 2, 0x6E7270, garage, -84, 76, 5.5, 0.7);
+    const drum = Cy(g, 0x9A9E9C, 12, 12, 146, -84, 158, 14); drum.rotation.z = Math.PI / 2;
+    // door with the NO WOOKS poster, side window, striped awning
+    const dg = G(g, 22, 0, 1);
+    B(dg, 0x3F7D69, 54, 126, 6, 0, 63, 0);
+    glass(dg, 40, 110, 0, 62, 3.5, 0x4F8A80, 0.3);
+    B(dg, 0xC9A04A, 3, 18, 3, 16, 58, 8);
     const nw = canvasTex(160, 220, (c, w, h) => {
-        frame(c, w, h, '#F6E3AA', OUT, 8);
-        c.strokeStyle = '#C9645A'; c.lineWidth = 12;
-        c.beginPath(); c.arc(w / 2, 82, 50, 0, Math.PI * 2); c.stroke();
-        c.fillStyle = '#9B5A4E'; c.beginPath(); c.ellipse(w / 2, 86, 26, 32, 0, 0, Math.PI * 2); c.fill();
-        c.beginPath(); c.moveTo(w / 2 - 36, 118); c.lineTo(w / 2 + 36, 46); c.stroke();
-        text(c, 'NO WOOKS', w / 2, 160, w - 20, 30, '{s}px "Lilita One"', OUT);
-        text(c, 'ALLOWED', w / 2, 192, w - 20, 30, '{s}px "Lilita One"', OUT);
+        c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#2A2222'; c.beginPath(); c.ellipse(w / 2, 86, 22, 28, 0, 0, Math.PI * 2); c.fill(); c.fillRect(w / 2 - 30, 104, 60, 40);
+        c.strokeStyle = '#D2463C'; c.lineWidth = 12; c.beginPath(); c.arc(w / 2, 90, 56, 0, Math.PI * 2); c.stroke();
+        c.beginPath(); c.moveTo(w / 2 - 40, 130); c.lineTo(w / 2 + 40, 50); c.stroke();
+        text(c, 'NO', w / 2, 170, w - 20, 34, 'bold {s}px Rubik', '#2A2222');
+        text(c, 'WOOKS', w / 2, 202, w - 20, 34, 'bold {s}px Rubik', '#2A2222');
+        c.strokeStyle = '#999'; c.lineWidth = 3; c.strokeRect(2, 2, w - 4, h - 4);
     });
-    panel(winL, 40, 54, 2, CREAM, nw, 0, 14, 5);
-    doubleDoor(g, 44, 104, -36, 1);
-    // window with a game poster
-    const winR = G(g, 66, 72, 2);
-    B(winR, BROWN, 92, 118, 4, 0, 0, 0);
-    glass(winR, 82, 108, 0, 0, 2.5, 0x6E9486);
-    const poster = canvasTex(200, 260, (c, w, h) => {
-        frame(c, w, h, '#8FA8C9', '#7A3B3B', 10);
-        text(c, 'MAIL', w / 2, 40, w - 30, 40, '{s}px "Lilita One"', '#C9645A', OUT, 4);
-        text(c, 'RAMPAGE', w / 2, 78, w - 30, 40, '{s}px "Lilita One"', '#C9645A', OUT, 4);
-        c.fillStyle = '#C97062';
-        c.beginPath(); c.ellipse(w / 2 - 14, 168, 36, 52, 0, 0, Math.PI * 2); c.fill();
-        c.beginPath(); c.arc(w / 2 - 14, 112, 24, 0, Math.PI * 2); c.fill();
-        c.beginPath(); c.ellipse(w / 2 + 40, 200, 26, 30, 0, 0, Math.PI * 2); c.fill();
+    panel(dg, 32, 44, 2, 0xFFFFFF, nw, 0, 74, 7);
+    const sideWin = shopWindow(256, 220, (c, w, h) => {
+        c.fillStyle = '#5E8A7E'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#B57A54'; c.fillRect(0, 92, w, 8); c.fillRect(0, 196, w, 8);
+        const item = (x, y, bw, bh, col) => { c.fillStyle = col; c.fillRect(x, y - bh, bw, bh); c.strokeStyle = OUT; c.lineWidth = 3; c.strokeRect(x, y - bh, bw, bh); };
+        item(20, 92, 30, 44, '#B5B9B5'); item(64, 92, 34, 30, '#D9D4CC'); item(120, 92, 36, 48, '#C9524A'); item(176, 92, 34, 40, '#7FB878');
+        item(24, 196, 60, 34, '#B5B9B5'); item(100, 196, 60, 40, '#E3B458'); item(176, 196, 56, 48, '#6E8FC9');
+        c.fillStyle = '#FFF8EA'; for (const [x, y] of [[96, 150], [150, 160]]) { c.fillRect(x, y, 16, 16); c.strokeRect(x, y, 16, 16); }
     });
-    panel(winR, 56, 74, 2, 0x8FA8C9, poster, -8, 6, 5);
-    const cat = buildCat(); cat.position.set(-70, 0, 26); cat.rotation.y = 0.4; g.add(cat);
-    g.userData.width = W;
+    B(g, 0x3F7D69, 104, 104, 6, 104, 74, 2);
+    panel(g, 94, 94, 2, 0x3F7D69, sideWin, 104, 74, 5.5, 0.7);
+    B(g, 0xB5574A, 104, 22, 14, 104, 11, 5);
+    scallopAwning(g, 176, 48, 156, 10, ['#C9524A', '#F6E3AA', '#3F8A78', '#F6E3AA'], null, 12, 0.45).position.x = 66;
+    // hanging game-controller sign
+    const pad = canvasTex(160, 140, (c, w, h) => {
+        frame(c, w, h, '#F6E3AA', OUT, 10);
+        c.fillStyle = '#DCD6CC'; c.strokeStyle = '#3A2222'; c.lineWidth = 5;
+        c.beginPath(); c.ellipse(52, 74, 30, 26, 0, 0, Math.PI * 2); c.ellipse(108, 74, 30, 26, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillRect(52, 50, 56, 48);
+        c.fillStyle = '#3A2222'; c.fillRect(38, 70, 26, 8); c.fillRect(47, 61, 8, 26);
+        c.beginPath(); c.arc(108, 66, 5, 0, 7); c.arc(120, 78, 5, 0, 7); c.fill();
+    });
+    hangSign(g, -W / 2, 166, -1, pad, 40, 36);
+    // rooftop: rainbow flag, turbine vent, chimneys and a run of pipes
+    const roofY = (x) => LE + (x + W / 2) / (PX + W / 2) * (PY - LE);
+    makeFlag(g, 'rainbow', -100, roofY(-100) - 4, -40);
+    const tv = G(g, -30, roofY(-30), -70);
+    Cy(tv, 0x9A9E9C, 9, 9, 30, 0, 15, 0); S(tv, 0xB5B9B5, 20, 16, 20, 0, 36, 0);
+    for (let i = 0; i < 5; i++) B(tv, 0x6E7270, 2, 18, 22, -10 + i * 5, 36, 0);
+    const cx = G(g, -130, roofY(-130), -40);
+    Cy(cx, 0x9A9E9C, 7, 7, 40, 0, 20, 0); Co(cx, 0x6E7270, 13, 10, 0, 44, 0, 8);
+    const rc = G(g, 150, RE - 20, -60);
+    B(rc, 0x9A9E9C, 64, 50, 50, 0, 25, 0);
+    Cy(rc, 0x7E8486, 5, 5, 60, -14, 70, 0); Cy(rc, 0x7E8486, 6, 6, 80, 10, 80, 0);
+    Rod(g, 0x9A9E9C, 5, [-W / 2 - 10, 60, 10], [-W / 2 - 10, 320, 10]);
+    Rod(g, 0x9A9E9C, 5, [-W / 2 - 10, 320, 10], [-W / 2 + 30, 340, -20]);
+    B(g, 0x9A9E9C, 14, 8, 14, -W / 2 - 10, 60, 10);
+    // pots by the door and an A-frame GAME sign on the pavement
+    buildPlantPot(g, -W / 2 - 4, 0, 24); buildPlantPot(g, -30, 0, 30);
+    const af = G(g, 150, 0, 48);
+    const aTex = canvasTex(160, 200, (c, w, h) => {
+        frame(c, w, h, '#F6E3AA', OUT, 10);
+        text(c, 'GAME', w / 2, 44, w - 24, 46, '{s}px "Lilita One"', OUT);
+        c.fillStyle = '#6E8FC9'; c.fillRect(30, 80, 46, 36); c.fillStyle = '#E3B458'; c.fillRect(84, 96, 44, 30); c.fillStyle = '#C9524A'; c.fillRect(46, 130, 60, 34);
+    });
+    const fp = panel(af, 40, 52, 3, 0x7A4A3A, aTex, 0, 26, 4); fp.rotation.x = -0.2;
+    const bp = B(af, 0x7A4A3A, 40, 52, 3, 0, 26, -6); bp.rotation.x = 0.2;
+    g.userData.width = W + 30;
     return g;
 }
 function buildDinerBlock() {
-    const W = 480;
+    const W = 470, DH = 256, R = 76, DD = 170;
     const g = new THREE.Group();
-    // Ozzy's Loft (upper building, set back)
-    const LW = 380, LH = 440, LD = 200;
-    const TAN = 0xC98A6A;
-    B(g, TAN, LW, LH, LD, 0, LH / 2, -LD / 2 - 40);
-    roofCornice(g, LW, LD, LH, 0xA8574F);
-    const oz = canvasTex(768, 128, (c, w, h) => { frame(c, w, h, '#F6E3AA', OUT, 12); text(c, "OZZY'S LOFT", w / 2, h / 2 + 4, w - 60, 98, '{s}px Bungee', '#F6E3AA', OUT, 10); });
-    panel(g, 250, 44, 10, CREAM, oz, 0, LH - 40, -34);
-    glass(g, 96, 84, -110, LH - 130, -38, TEAL, 0.0);
-    glass(g, 96, 84, 110, LH - 130, -38, TEAL, 0.0);
-    // Huny B Diner (front)
-    const DH = 190, DD = 130, SAGE = 0xC9CFAE;
-    B(g, SAGE, W, DH, DD, 0, DH / 2, -DD / 2 + 30);
-    // retro stripe band + slanted awning roof
-    B(g, 0xF6E3AA, W + 20, 34, 10, 0, DH + 4, 36);
-    B(g, 0xE99467, W + 22, 7, 11, 0, DH + 4, 37);
-    B(g, 0xF4D07A, W + 22, 5, 11, 0, DH + 14, 37);
-    const roof = B(g, 0xA8574F, W + 30, 14, 110, 0, DH + 36, -10); roof.rotation.x = 0.35;
-    // windows (warm glow at night)
-    glass(g, 132, 76, -150, 96, 31, TEAL, 0.0);
-    glass(g, 132, 76, 150, 96, 31, TEAL, 0.0);
-    // round entrance
-    const ent = Cy(g, 0x3F8A78, 54, 54, 150, 0, 75, 34, 24);
-    ent.scale.z = 0.55;
-    for (let i = -1; i <= 1; i++) B(g, BROWN, 3, 150, 3, i * 24, 75, 64);
-    B(g, BROWN, 120, 10, 70, 0, 155, 34);
-    // arched HUNY B DINER sign standing on the awning
-    const dsign = canvasTex(320, 420, (c, w, h) => {
-        c.fillStyle = '#C9CFAE'; c.strokeStyle = OUT; c.lineWidth = 16;
-        c.beginPath(); c.moveTo(16, h - 10); c.lineTo(16, 200); c.quadraticCurveTo(16, 70, w / 2, 40); c.quadraticCurveTo(w - 16, 70, w - 16, 200); c.lineTo(w - 16, h - 10); c.closePath();
-        c.fill(); c.stroke();
-        text(c, 'HUNY', w / 2, 170, w - 80, 86, 'bold {s}px "Patrick Hand"', OUT);
-        text(c, 'B', w / 2, 248, w - 80, 76, 'bold {s}px "Patrick Hand"', OUT);
-        text(c, 'DINER', w / 2, 330, w - 70, 86, 'bold {s}px "Patrick Hand"', OUT);
+    const CR = 0xF2DDB0, SAGE2 = 0x8DB09A, RED = 0xD2584D, SALMON = 0xD9735E;
+    // the upper block behind, with chimney and vent
+    B(g, SALMON, W - 120, 140, 120, 0, DH + 40, -110);
+    for (const s of [-1, 1]) B(g, CR, 120, 16, 130, s * (W / 2 - 64), DH + 6, -100);
+    const chm = G(g, -150, DH + 100, -100);
+    B(chm, 0xC9645A, 40, 46, 30, 0, 0, 0); B(chm, CR, 48, 8, 36, 0, 26, 0);
+    Cy(chm, 0xC9645A, 6, 6, 20, -8, 38, 0); Cy(chm, 0xC9645A, 6, 6, 26, 8, 42, 0);
+    const vn = G(g, 150, DH + 100, -100);
+    B(vn, 0x9A9E9C, 34, 34, 34, 0, 0, 0); Co(vn, 0x7E8486, 30, 20, 0, 28, 0, 4).rotation.y = Math.PI / 4;
+    // OZZY'S LOFT sign on posts, the tilted coffee cup above it
+    const oz = canvasTex(1024, 220, (c, w, h) => {
+        frame(c, w, h, '#FBEFD2', '#5E9A7E', 22);
+        c.strokeStyle = OUT; c.lineWidth = 6; c.strokeRect(30, 30, w - 60, h - 60);
+        text(c, "OZZY'S LOFT", w / 2, h / 2 + 6, w - 120, 150, '{s}px "Lilita One"', '#D2584D', OUT, 10);
     });
-    const sm = noOutline(ttoon(dsign, { transparent: true, alphaTest: 0.5 }));
-    const dPlane = new THREE.Mesh(new THREE.PlaneGeometry(96, 126), sm);
-    dPlane.position.set(0, DH + 96, 30);
-    g.add(dPlane);
-    B(g, BROWN, 90, 108, 6, 0, DH + 90, 26);
-    g.userData.width = W;
+    for (const s of [-1, 1]) B(g, 0x7E8486, 8, 60, 8, s * 110, DH + 160, -44);
+    panel(g, 300, 66, 12, 0x5E9A7E, oz, 0, DH + 166, -36);
+    const pole = Cy(g, 0x7E8486, 7, 7, 70, 0, DH + 230, -60);
+    Rod(g, 0x7E8486, 2.5, [-60, DH + 199, -50], [0, DH + 250, -60]); Rod(g, 0x7E8486, 2.5, [60, DH + 199, -50], [0, DH + 250, -60]);
+    const cup = G(g, 0, DH + 282, -60); cup.rotation.z = 0.4;
+    Cy(cup, 0xEFDDBE, 38, 30, 64, 0, 0, 0, 18);
+    Cy(cup, 0x6B3E2E, 33, 33, 3, 0, 31, 0, 18);
+    const handle = Tor(cup, 0xEFDDBE, 18, 6, 40, 2, 0); handle.rotation.y = 0;
+    const steam = G(g, -8, DH + 340, -60);
+    for (let i = 0; i < 3; i++) {
+        const st = G(steam, -22 + i * 22, 0, 0);
+        const w1 = Tor(st, 0xE8E2DA, 8, 2.2, 0, 0, 0, Math.PI); w1.rotation.z = Math.PI / 2;
+        const w2 = Tor(st, 0xE8E2DA, 8, 2.2, 0, 16, 0, Math.PI); w2.rotation.z = -Math.PI / 2;
+        animated.push((t) => { st.position.y = Math.sin(t * 2 + i) * 4; });
+    }
+    // the diner: rounded streamline body
+    const sh = new THREE.Shape();
+    sh.moveTo(-W / 2, 0); sh.lineTo(W / 2, 0); sh.lineTo(W / 2, DH - R);
+    sh.quadraticCurveTo(W / 2, DH, W / 2 - R, DH); sh.lineTo(-W / 2 + R, DH);
+    sh.quadraticCurveTo(-W / 2, DH, -W / 2, DH - R); sh.closePath();
+    const body = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: DD, bevelEnabled: true, bevelThickness: 6, bevelSize: 6, bevelSegments: 3 }), toon(CR));
+    body.position.z = -DD + 22; g.add(body);   // front (with bevel) at z = 28
+    // bands that follow the rounded corners
+    const inset = (y) => y <= DH - R ? 0 : R - Math.sqrt(Math.max(0, R * R - (y - (DH - R)) ** 2));
+    for (const [y, h, col] of [[186, 14, SAGE2], [202, 6, CR], [214, 10, RED], [230, 7, CR], [242, 8, RED]]) {
+        const wv = W + 10 - 2 * inset(y + h / 2) * 1.05;
+        B(g, col, wv, h, 8, 0, y, 34);
+    }
+    B(g, SAGE2, W + 14, 40, 14, 0, 20, 34);
+    B(g, CR, W + 16, 8, 16, 0, 42, 35);
+    // arched HONEY B DINER sign with its bee
+    const hb = canvasTex(400, 220, (c, w, h) => {
+        const path = () => { c.beginPath(); c.moveTo(12, h - 12); c.lineTo(12, 80); c.quadraticCurveTo(w / 2, -10, w - 12, 80); c.lineTo(w - 12, h - 12); c.closePath(); };
+        path(); c.fillStyle = '#D2584D'; c.fill(); c.strokeStyle = OUT; c.lineWidth = 8; c.stroke();
+        c.save(); c.translate(w / 2, h / 2); c.scale(0.9, 0.86); c.translate(-w / 2, -h / 2 + 8); path(); c.fillStyle = '#FBEFD2'; c.fill(); c.restore();
+        text(c, 'HONEY B', w / 2, 96, w - 130, 54, 'bold {s}px Rubik', '#3A2222');
+        text(c, 'DINER', w / 2, 158, w - 170, 58, 'bold {s}px Rubik', '#3A2222');
+        c.strokeStyle = '#E3B458'; c.lineWidth = 5; for (const y of [146, 160, 174]) { c.beginPath(); c.moveTo(56, y); c.lineTo(96, y); c.stroke(); }
+        const bx = 336, by = 150;
+        c.fillStyle = 'rgba(200,225,240,0.9)'; c.beginPath(); c.ellipse(bx - 4, by - 26, 12, 16, -0.4, 0, 7); c.ellipse(bx + 12, by - 24, 12, 16, 0.4, 0, 7); c.fill();
+        c.fillStyle = '#E3B458'; c.beginPath(); c.ellipse(bx, by, 22, 16, 0, 0, 7); c.fill(); c.strokeStyle = '#3A2222'; c.lineWidth = 3; c.stroke();
+        c.fillStyle = '#3A2222'; c.fillRect(bx - 6, by - 15, 6, 30); c.fillRect(bx + 6, by - 13, 5, 26);
+        c.beginPath(); c.arc(bx - 14, by - 3, 2.5, 0, 7); c.fill();
+    });
+    const hbm = noOutline(ttoon(hb, { transparent: true, alphaTest: 0.5 }));
+    const hbp = new THREE.Mesh(new THREE.PlaneGeometry(170, 94), hbm);
+    hbp.position.set(0, 214, 40); g.add(hbp);
+    B(g, 0xB5574A, 150, 70, 6, 0, 206, 35);
+    // striped awning over the windows
+    scallopAwning(g, W - 50, 44, 178, 38, ['#D2584D', '#FBEFD2'], null, 18, 0.45);
+    // windows: booths, pendant lamps, pie stand / coffee machine, the puzzle ribbon
+    const dinerWin = (side) => shopWindow(320, 240, (c, w, h) => {
+        c.fillStyle = '#F7D9A0'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#E8B878'; c.fillRect(0, 150, w, 12);
+        for (const lx of [w * 0.3, w * 0.7]) { c.strokeStyle = '#3A2222'; c.lineWidth = 2; c.beginPath(); c.moveTo(lx, 0); c.lineTo(lx, 34); c.stroke(); c.fillStyle = '#C9645A'; c.beginPath(); c.moveTo(lx - 16, 46); c.lineTo(lx, 30); c.lineTo(lx + 16, 46); c.fill(); }
+        c.fillStyle = '#B5574A'; c.fillRect(20, 150, 70, 70); c.fillRect(w - 90, 150, 70, 70);
+        c.fillStyle = '#C9A27A'; c.fillRect(70, 166, w - 140, 10); c.fillRect(w / 2 - 4, 176, 8, 50);
+        c.fillStyle = '#FFFFFF'; c.fillRect(w / 2 - 20, 150, 10, 16); c.fillRect(w / 2 + 6, 152, 8, 14);
+        if (side < 0) {
+            c.fillStyle = '#E8DCCB'; c.beginPath(); c.ellipse(110, 92, 30, 18, 0, Math.PI, 0); c.fill(); c.fillRect(106, 92, 8, 26);
+            c.fillStyle = '#D9A066'; c.beginPath(); c.ellipse(160, 140, 26, 9, 0, 0, 7); c.fill();
+            c.fillStyle = '#C9C2B6'; c.fillRect(20, 60, 44, 82);
+        } else {
+            c.fillStyle = '#9A9E9C'; c.fillRect(40, 78, 46, 60);
+            // the puzzle-piece awareness ribbon
+            c.save(); c.translate(220, 104); c.lineWidth = 16; c.lineCap = 'round';
+            const cols = ['#D2463C', '#3D7CC9', '#E3B458', '#5E9A5E'];
+            // one looped ribbon, drawn in four puzzle colours along its length
+            const seg = [
+                (p) => { p.moveTo(-26, 64); p.lineTo(6, 8); },
+                (p) => { p.moveTo(6, 8); p.quadraticCurveTo(34, -36, 0, -46); },
+                (p) => { p.moveTo(0, -46); p.quadraticCurveTo(-34, -36, -6, 8); },
+                (p) => { p.moveTo(-6, 8); p.lineTo(26, 64); },
+            ];
+            seg.forEach((f, i) => { c.strokeStyle = cols[i]; c.beginPath(); f(c); c.stroke(); });
+            c.restore();
+        }
+        // a pot plant in the corner window
+        c.fillStyle = '#C9645A'; c.fillRect(side < 0 ? 6 : w - 34, 196, 28, 26);
+        c.fillStyle = '#6E9A55'; c.beginPath(); c.ellipse(side < 0 ? 20 : w - 20, 186, 16, 20, 0, 0, 7); c.fill();
+    });
+    for (const s of [-1, 1]) {
+        B(g, SAGE2, 168, 128, 6, s * 128, 106, 30);
+        panel(g, 156, 116, 2, SAGE2, dinerWin(s), s * 128, 106, 33.5, 0.75);
+        B(g, SAGE2, 40, 116, 6, s * (W / 2 - 10), 106, 26);
+        glass(g, 30, 104, s * (W / 2 - 10), 106, 30, 0xF2C680, 0.6);
+    }
+    shopDoor(g, 60, 134, 0, 30, SAGE2, 0xF4D894);
+    // hanging coffee sign and a red bench out front
+    const cupSign = canvasTex(140, 140, (c, w, h) => {
+        frame(c, w, h, '#FBEFD2', OUT, 10);
+        c.fillStyle = '#FFF8EA'; c.strokeStyle = '#3A2222'; c.lineWidth = 5;
+        c.beginPath(); c.moveTo(36, 56); c.lineTo(96, 56); c.lineTo(90, 104); c.lineTo(42, 104); c.closePath(); c.fill(); c.stroke();
+        c.beginPath(); c.arc(100, 76, 12, -1.2, 1.2); c.stroke();
+        c.beginPath(); c.ellipse(66, 110, 42, 6, 0, 0, 7); c.stroke();
+        c.lineWidth = 3; for (const x of [56, 70, 84]) { c.beginPath(); c.moveTo(x, 46); c.quadraticCurveTo(x - 6, 36, x, 26); c.stroke(); }
+    });
+    const hs = hangSign(g, W / 2 + 4, 184, 1, cupSign, 36, 36); hs.position.z = 40;
+    const bench = G(g, 130, 0, 70);
+    for (const y of [26, 34]) B(bench, 0xC9524A, 120, 5, 10, 0, y, y === 26 ? 4 : -4);
+    for (const y of [46, 56]) B(bench, 0xC9524A, 120, 6, 4, 0, y, -10);
+    for (const s of [-1, 1]) { B(bench, 0x6B3A32, 5, 30, 5, s * 50, 14, 4); B(bench, 0x6B3A32, 5, 58, 5, s * 50, 29, -10); }
+    g.userData.width = W + 30;
     return g;
 }
 export function buildKoppiesBlock() {
