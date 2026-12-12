@@ -931,22 +931,49 @@ function updateDevButtonVisibility() {
 }
 const HERO_LABEL = { corgi: 'Super Corg', bella: 'Barky Bella', hercules: 'Hercules', allie: 'Lady Allie', pick: 'Pick your dog' };
 // Level select: one row per chapter, with each new dog's drills between levels (3.5, 6.5, 8.5)
-const CHAPTERS = [
-    { name: 'SUPER CORG', sub: 'The street', items: ['train', 1, 2, 3] },
-    { name: 'BARKY BELLA', sub: 'Sorting district', items: ['bella', 4, 5, 6] },
-    { name: 'HERCULES', sub: 'Old town', items: ['herc', 7, 8] },
-    { name: 'LADY ALLIE', sub: 'The long night', items: ['allie', 9, 10] },
-    { name: 'THE BRIDGE', sub: 'The river', items: [11] },
+// Level select: a tab per biome; the city tab has a row per chapter, with each new
+// dog's drills between levels (3.5, 6.5, 8.5). Biomes without missions yet are greyed out.
+const BIOMES = [
+    { id: 'city', name: 'CITY', rows: [
+        { name: 'SUPER CORG', sub: 'The street', items: ['train', 1, 2, 3] },
+        { name: 'BARKY BELLA', sub: 'Sorting district', items: ['bella', 4, 5, 6] },
+        { name: 'HERCULES', sub: 'Old town', items: ['herc', 7, 8] },
+        { name: 'LADY ALLIE', sub: 'The long night', items: ['allie', 9, 10] },
+    ] },
+    { id: 'bridge', name: 'BRIDGE', rows: [{ name: 'THE RIVER', sub: 'Pick your dog', items: [11] }] },
+    { id: 'desert', name: 'DESERT', rows: [] },
+    { id: 'cave', name: 'CAVE', rows: [] },
+    { id: 'hell', name: 'HELL', rows: [] },
 ];
+let levelTab = null;
 const DRILLS = {
     bella: { num: '3.5', name: "Bella's Drills", hero: 'Barky Bella', after: 3, start: () => startBellaTraining() },
     herc: { num: '6.5', name: "Hercules' Drills", hero: 'Hercules', after: 6, start: () => startHercTraining() },
     allie: { num: '8.5', name: "Allie's Drills", hero: 'Lady Allie', after: 8, start: () => startAllieTraining() },
 };
 function updateLevelSelectUI() {
+    const playable = (b) => b.rows.some(r => r.items.some(i => typeof i !== 'number' || i <= TOTAL_LEVELS));
+    // open on the biome of the next level to play
+    if (!levelTab) {
+        const n = nextLevelToPlay();
+        levelTab = (BIOMES.find(b => b.rows.some(r => r.items.includes(n))) || BIOMES[0]).id;
+    }
+    const tabs = $('level-tabs');
+    tabs.innerHTML = '';
+    for (const b of BIOMES) {
+        const t = document.createElement('button');
+        const ok = playable(b);
+        t.className = 'ui-box menu-btn lc-tab' + (b.id === levelTab ? ' active' : '') + (ok ? '' : ' soon');
+        t.innerHTML = b.name + (ok ? '' : '<small>coming soon</small>');
+        t.setAttribute('role', 'tab');
+        if (ok) t.onclick = () => { levelTab = b.id; updateLevelSelectUI(); };
+        else t.tabIndex = -1;
+        tabs.appendChild(t);
+    }
     const grid = $('level-grid');
     grid.innerHTML = '';
-    for (const ch of CHAPTERS) {
+    const biome = BIOMES.find(b => b.id === levelTab) || BIOMES[0];
+    for (const ch of biome.rows) {
         if (ch.items.some(i => typeof i === 'number' && i > TOTAL_LEVELS)) continue;
         const row = document.createElement('div');
         row.className = 'lc-row';
