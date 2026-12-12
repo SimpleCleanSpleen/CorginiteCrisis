@@ -336,6 +336,63 @@ function spawnStepDrones(a, b) {
     if (r < 0.85) add(mid, 650);
     if (r < 0.3) add(mid + (Math.random() < 0.5 ? -1 : 1) * 230, 440);
 }
+// Lizards and bikes meet the holes. A lizard on its own usually hops across
+// (sometimes it misjudges and drops in); a tower's bottom lizards fall, but the
+// one on top leaps for the far side. Bikes bunny-hop every hole.
+const SCROLL_PX = BACKGROUND_SCROLL_SPEED * 1.15;
+function pitLizard(o) {
+    if (o.below) { o.below.above = null; o.below = null; }
+    if (o.above) { o.above.below = null; o.above = null; }
+    o.pit = true; o.state = 'air'; o.vx = 0; o.vy = 1; o.tumbling = true; o.spin = 4;
+    if (Math.random() < 0.5) sfx.hiss();
+}
+function hopAcross(o, g) {
+    if (o.below) { o.below.above = null; o.below = null; }
+    const vy = -15, T = (-vy + Math.sqrt(vy * vy + 2 * GRAVITY * Math.max(0, o.groundY - o.y))) / GRAVITY;   // exact time to land
+    const land = bridge.p1(g) + 70 - SCROLL_PX * T;            // where the far edge will be by then
+    o.vx = (land - (o.x + o.w / 2)) / T; o.vy = vy;
+    o.state = 'air';
+    sfx.hiss();
+}
+function bridgeHazards() {
+    if (!bridge) return;
+    for (const o of obstacles) {
+        if (o.markedForDeletion) continue;
+        if (o.isLizard && !o.pit && !o.watch) {
+            if (o.state !== 'ground') continue;
+            const cx = o.x + o.w / 2;
+            const g = bridge.gapAt(cx, 12);
+            if (g) {
+                // the whole tower goes in, except the top one, who jumps for it
+                const chain = [];
+                for (let t = o, n = 0; t && n < 8; t = t.above, n++) chain.push(t);
+                const top = chain.length > 1 ? chain[chain.length - 1] : null;
+                for (const t of chain) if (t !== top) pitLizard(t);
+                if (top) { top.state = 'stack'; hopAcross(top, g); }
+                continue;
+            }
+            if (o.above) continue;                 // tower bottoms hold their ground
+            for (const h of bridge.gaps) {
+                if (h.bridged) continue;
+                const a = bridge.p0(h);
+                if (a > cx && a < cx + 70 && o.hopFor !== h) {
+                    o.hopFor = h;
+                    if (Math.random() < 0.7) hopAcross(o, h);
+                    break;
+                }
+            }
+        } else if (o.type === 'bike' && !o.isFalling) {
+            if (o.baseY == null) o.baseY = o.y;
+            const cx = o.x + o.w / 2;
+            let lift = 0;
+            for (const h of bridge.gaps) {
+                const a = bridge.p0(h) - 50, b = bridge.p1(h) + 50;
+                if (cx > a && cx < b) lift = Math.sin((b - cx) / (b - a) * Math.PI) * 200;
+            }
+            o.y = o.baseY - lift;
+        }
+    }
+}
 function callFerret() { if (bridge && gameState === 'PLAY') bridge.call(); }
 // fell through a hole: down into the river, then back on the deck past it, a heart lighter
 function updatePit(frameTime) {
@@ -927,7 +984,7 @@ function updateLevelSelectUI() {
             const best = bestFor(i);
             const bestTxt = best ? (L.survive ? best.hits + (best.hits === 1 ? ' hit' : ' hits') : fmtTime(best.time)) : (open ? 'Not cleared' : '');
             const medal = best ? best.medal : 'none';
-            const html = `<span class="lc-top"><span class="lc-num">${i}</span>${L.boss ? '<span class="lc-tag">BOSS</span>' : L.survive ? '<span class="lc-tag">SURVIVE</span>' : ''}</span>`
+            const html = `<span class="lc-top"><span class="lc-num">${i}</span>${L.boss ? '<span class="lc-tag">BOSS</span>' : L.cross ? '<span class="lc-tag">CROSS</span>' : L.survive ? '<span class="lc-tag">SURVIVE</span>' : ''}</span>`
                 + `<span class="lc-name">${open ? L.name : '???'}</span><span class="lc-hero">${open ? HERO_LABEL[L.pick ? 'pick' : (L.hero || 'corgi')] : 'Locked'}</span>`
                 + `<span class="lc-best">${open ? `<span class="medal-dot ${medal}" style="margin-left:0"></span>${bestTxt}` : ''}</span>`;
             card((L.boss ? 'boss ' : '') + (open ? '' : 'locked'), html, open ? () => playLevel(i) : null, `Level ${i}: ${L.name}${open ? '' : ' (locked)'}`);
@@ -1073,7 +1130,7 @@ function openSettings(from) {
     syncSettingsUI();
 }
 function syncSettingsUI() {
-    $('set-music').value = Math.round(settings.musicVol * 100); $('set-music-val').textContent = Math.round(settings.musicVol * 100) + '%';
+    $('set-music').value = Math.round(settings.musicVol * 100); $('set-music-val').textContent = music.muted ? 'MUTED' : Math.round(settings.musicVol * 100) + '%';
     $('set-sfx').value = Math.round(settings.sfxVol * 100); $('set-sfx-val').textContent = Math.round(settings.sfxVol * 100) + '%';
     const seg = (id, v) => $(id).querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', b.dataset.v === String(v)));
     seg('set-shake', settings.shake); seg('set-hitpause', settings.hitPause ? 1 : 0); seg('set-motion', settings.reduceMotion ? 1 : 0);
@@ -1082,7 +1139,9 @@ function syncSettingsUI() {
     document.querySelector('.extras-row').classList.toggle('hidden', settingsFrom === 'PAUSE');
     updateDevButtonVisibility();
 }
-$('set-music').addEventListener('input', (e) => setSetting('musicVol', e.target.value / 100));
+// moving the music slider also undoes a mute (M / the controller's select button),
+// which phones have no other way to clear
+$('set-music').addEventListener('input', (e) => { if (music.muted && e.target.value > 0) music.toggleMute(); setSetting('musicVol', e.target.value / 100); });
 $('set-sfx').addEventListener('input', (e) => setSetting('sfxVol', e.target.value / 100));
 $('set-sfx').addEventListener('change', () => sfx.collect());
 const segHandler = (id, fn) => $(id).querySelectorAll('.seg-btn').forEach(b => addBtnListener(null, null, b, () => { fn(b.dataset.v); sfx.click(); }));
@@ -1106,10 +1165,11 @@ addBtnListener('objective-btn', () => {
     const cfg = levelCfg();
     $('objective-text').innerText = playMode !== 'NORMAL' ? 'PRACTICE: ' + (tutObjective() || 'have fun')
         : cfg.boss ? 'TAKE DOWN THE POSTMASTER GENERAL\'S MOTHERSHIP'
+        : cfg.cross ? 'CROSS THE BRIDGE'
         : cfg.survive ? 'SURVIVE THE LIZARD ATTACK FOR ' + cfg.survive + ' SECONDS'
-        : cfg.bridge ? 'GET ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL ACROSS THE BROKEN BRIDGE'
+        : cfg.cross ? 'CROSS THE BRIDGE'
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
-    const tips = playMode !== 'NORMAL' ? [] : cfg.bridge ? ['The holes are too wide to jump. Hop on a drone in the middle, or...', 'Press E (or LB / L1, or tap his picture) and Squiggly stretches across the next hole.', 'Squiggly needs 15 seconds to catch his breath between holes.', 'Fall in and you lose a heart.']
+    const tips = playMode !== 'NORMAL' ? [] : cfg.bridge ? ['Keep going until you reach the far side.', 'The holes are too wide to jump. Hop on a drone in the middle, or...', 'Press E (or LB / L1, or tap his picture) and Squiggly stretches across the next hole.', 'Squiggly needs 15 seconds to catch his breath between holes.', 'Fall in and you lose a heart. Lizards can fall in too, and bikes jump them.', 'Grab bones to heal.']
         : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
         : cfg.hero === 'allie' ? ['Press SHIFT to ghost: nothing can touch you for a moment, then it needs a breather.', 'Sorting Beams and Express Vans can\'t be dodged. Ghost through them.', 'Jump twice for a double jump.']
         : cfg.hero === 'hercules' ? ['Jump twice for a double jump.', 'Chupacabra Bite carriers, lizards and low drones.', 'Every bite kill gives you a heart back.', 'Stay out of the lantern light!']
@@ -1435,7 +1495,10 @@ function spawnWave(t) {
     const canSpawnBike = score >= 8 || currentLevel > 1;
     const canSpawnBigDrone = score >= 3 || currentLevel > 1;
     const cfg = playMode === 'NORMAL' ? levelCfg() : {};
-    if (cfg.bridge) avail = avail.filter(l => l !== 3);   // nothing drives across a broken bridge
+    if (cfg.bridge && avail.includes(3)) {   // no trucks or walkers on the broken bridge, but bikes jump the holes
+        if (canSpawnBike && Math.random() < 0.3) obstacles.push(new Obstacle('bike'));
+        avail = avail.filter(l => l !== 3);
+    }
     if (avail.includes(3)) {
         const truckOnScreen = obstacles.some(o => o.type === 'truck' && !o.markedForDeletion);
         if (cfg.trucks && !truckOnScreen && Math.random() < 0.4) obstacles.push(new Truck());
@@ -1600,7 +1663,7 @@ function onLevelComplete() {
     bossHud.style.display = 'none';
     hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none'; tutorialProgressHUD.style.display = 'none';
     hideMenus();
-    $('res-title').textContent = L.boss ? 'BOSS DEFEATED!' : L.survive ? 'YOU SURVIVED!' : 'LEVEL CLEAR!';
+    $('res-title').textContent = L.boss ? 'BOSS DEFEATED!' : L.cross ? 'BRIDGE CROSSED!' : L.survive ? 'YOU SURVIVED!' : 'LEVEL CLEAR!';
     $('res-level').textContent = 'Level ' + level + ': ' + L.name;
     const md = $('res-medal');
     md.className = 'medal-big ' + run.medal;
@@ -1723,7 +1786,9 @@ function frame(t, render) {
             if (playMode === 'NORMAL') {
                 hudScore.style.display = 'block';
                 const cfg = levelCfg();
-                if (cfg.survive) {
+                if (cfg.cross) {
+                    hudScore.innerText = 'BRIDGE ' + Math.min(100, Math.floor(100 * (1 - surviveLeft / (cfg.survive * 1000)))) + '%';
+                } else if (cfg.survive) {
                     const sLeft = Math.max(0, Math.ceil(surviveLeft / 1000));
                     hudScore.innerText = 'SURVIVE ' + Math.floor(sLeft / 60) + ':' + String(sLeft % 60).padStart(2, '0');
                 } else if (cfg.boss) hudScore.innerText = 'TIME ' + fmtTime(runTime).replace(/\.\d$/, '');
@@ -1818,6 +1883,7 @@ function frame(t, render) {
         } else if (gameState === 'PLAY') {
             corg.update(frameTime);
             updatePit(frameTime);
+            bridgeHazards();
             if (playMode === 'NORMAL') {
                 const cfg = levelCfg();
                 if (cfg.survive) {
@@ -1943,7 +2009,7 @@ function frame(t, render) {
                             const sy = truckSurface(o, corg.x + corg.w / 2);
                             const onTop = corg.onTruck === o || (sy != null && corg.y + corg.h <= sy + 26);
                             if (!onTop && invulnTimer <= 0 && !corg.isDashing) hurtCorg(-8);
-                        } else if ((o.type === 'mailman' || o.type === 'bike') && invulnTimer <= 0 && !corg.isDashing) hurtCorg(-8);
+                        } else if ((o.type === 'mailman' || o.type === 'bike') && !o.pit && invulnTimer <= 0 && !corg.isDashing) hurtCorg(-8);
                         else if (o.harmful && invulnTimer <= 0 && !corg.isDashing) { o.hitHero = true; hurtCorg(-8); }
                     }
                     if (playMode === 'TUTORIAL' && o.isFalling && !o.counted) {
@@ -1993,6 +2059,7 @@ function frame(t, render) {
                     const cfg = levelCfg();
                     $('go-score').innerText = playMode === 'DEV' ? 'Knocked out!'
                         : cfg.boss && boss ? 'The mothership had ' + boss.hp + ' of ' + boss.maxHp + ' health left'
+                        : cfg.cross ? 'You made it ' + Math.floor(100 * runTime / cfg.survive) + '% of the way across'
                         : cfg.survive ? 'You held out for ' + fmtTime(runTime).replace(/\.\d$/, '') + ' of ' + fmtTime(cfg.survive).replace(/\.\d$/, '')
                         : 'Mail delivered: ' + score + ' / ' + (levelGoals[currentLevel] || 0);
                 }
@@ -2087,7 +2154,7 @@ async function boot() {
         for (let i = 0; i < n; i++) { ft += 16.67; frame(ft, false); }
         if (params.has('setscore')) score = parseInt(params.get('setscore'), 10);
     }
-    if (LOCAL_TESTING) window.__corg = { get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, scene: typeof scene !== 'undefined' ? scene : null };
+    if (LOCAL_TESTING) window.__corg = { Lizard, get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, scene: typeof scene !== 'undefined' ? scene : null };
     if (!params.has('sim')) lastTime = performance.now();
     requestAnimationFrame(loop);
 }

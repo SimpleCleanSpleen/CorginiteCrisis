@@ -453,6 +453,12 @@ export class Lizard {
     }
     update(obsArray, frameTime) {
         if (this.markedForDeletion || !G.corg) return;
+        // fell through a hole in the bridge: tumble down into the river
+        if (this.pit) {
+            this.vy += GRAVITY * G.dt; this.y += this.vy * G.dt;
+            if (this.y > SCREEN_HEIGHT + 400) this.markedForDeletion = true;
+            return;
+        }
         if (this.throwT > 0) this.throwT -= frameTime / 1000;
         if (this.watch) { this.updateWatch(frameTime); return; }
         if (this.state === 'dangle') { this.updateDangle(); return; }

@@ -39,7 +39,16 @@ picker), `?cut=I` (the level 10 → 11 cutscene).
   - He can span any width the level makes.
 - **Banner plane:** flies over every level (city and bridge) every 20–30 s, with
   a random line each pass, never one of the last three.
-- **No ground traffic** on the bridge: only drones and mail.
+- **Goal: cross the bridge.** About 90 s of deck. The HUD shows "BRIDGE 47%",
+  with no timer and no mail (bones still drop).
+- **Lizards, even by day** (up to 6 at a time; no Night Watch lanterns):
+  - A lone lizard that reaches a hole hops it about 70% of the time, and drops
+    in otherwise.
+  - A tower that reaches a hole loses its bottom lizards into the river, but
+    the top one leaps for the far side.
+  - Lizards that land in a hole fall too.
+- **Bikes** ride the deck and bunny-hop every hole. There are no trucks or
+  walkers.
 
 ## Assets
 

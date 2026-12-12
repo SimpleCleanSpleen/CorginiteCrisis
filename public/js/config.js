@@ -24,7 +24,8 @@ export const LEVELS = {
     9: { name: 'Ghost of a Chance', theme: 'day', hero: 'allie', trucks: true, hazards: true, goal: 10, par: 95 },
     10: { name: 'The Long Night', theme: 'night', hero: 'allie', lizards: true, lizardCap: 5, watch: 0.3, hazards: true, survive: 90, aimDrones: true, droneSpeed: 1.2, noMail: true },
     // pick: choose Bella, Hercules or Allie (Super Corg is off saving Corgi Lane)
-    11: { name: 'Bridge Out', theme: 'day', bridge: true, pick: true, goal: 12, par: 110 },
+    // cross: get to the far end (90 s of bridge, no timer shown); lizards and bikes even by day
+    11: { name: 'Bridge Out', theme: 'day', bridge: true, pick: true, cross: true, survive: 90, noMail: true, lizards: true, lizardCap: 6, watch: 0, par: 95 },
 };
 // mail needed to clear a level (0 = survival / boss)
 export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v.goal || 0]));
