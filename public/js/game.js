@@ -270,7 +270,9 @@ function startGame(mode, devEnemy, tutList, startLevel) {
     lastOpenLanes = window.isPortraitDevice ? [1, 2] : [0, 1, 2];
     if (playMode === 'DEV') currentDevEnemy = devEnemy;
     world.setTheme(playMode === 'NORMAL' ? levelCfg().theme : 'day');
-    music.play(playMode === 'NORMAL' ? levelTrack() : 'day');
+    const track = playMode === 'NORMAL' ? levelTrack() : 'day';
+    // Lady Allie has her own daytime theme
+    music.play(currentHero() === 'allie' && (track === 'day' || track === 'dusk') ? 'allieDay' : track);
     if (playMode === 'NORMAL' && levelCfg().boss) spawnBoss();
     setupBridge();
     // camera swoops out from a close-up while the corgi walks in
@@ -2181,7 +2183,7 @@ async function boot() {
         for (let i = 0; i < n; i++) { ft += 16.67; frame(ft, false); }
         if (params.has('setscore')) score = parseInt(params.get('setscore'), 10);
     }
-    if (LOCAL_TESTING) window.__corg = { Lizard, get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, scene: typeof scene !== 'undefined' ? scene : null };
+    if (LOCAL_TESTING) window.__corg = { Lizard, music, get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, scene: typeof scene !== 'undefined' ? scene : null };
     if (!params.has('sim')) lastTime = performance.now();
     requestAnimationFrame(loop);
 }

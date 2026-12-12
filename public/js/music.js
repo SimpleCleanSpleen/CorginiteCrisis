@@ -112,8 +112,9 @@ const SONGS = {
     evil: { url: 'assets/I sense evil.m4a', len: 33 },
     reptiles: { url: 'assets/Reptiles.m4a', len: 48 },
     mailmen: { url: 'assets/Bring on the mailmen.m4a', len: 64 },
+    spectre: { url: 'assets/Spectre of the Crown.m4a', len: 50.5 },
 };
-const SONG_FOR = { day: 'evil', dusk: 'evil', herc: 'evil', credits: 'evil', night: 'reptiles', boss: 'mailmen' };
+const SONG_FOR = { day: 'evil', dusk: 'evil', herc: 'evil', credits: 'evil', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre' };
 const SONG_GAIN = 0.9;
 
 class Music {
