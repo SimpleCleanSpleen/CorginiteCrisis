@@ -494,7 +494,7 @@ canvas {
 .seg .seg-btn + .seg-btn { border-left: 3px solid #8D4645; }
 .seg .seg-btn.on { background: #3F8A78; color: #F7E3A9; }
 .seg .seg-btn:hover { transform: none; box-shadow: none; }
-.fs-row.hidden { display: none; }
+.fs-row.hidden, .extras-row.hidden { display: none; }
 
 /* pause / objective */
 .pause-sub { font-weight: 700; font-size: 20px; margin: -2px 0 8px; }
@@ -635,3 +635,8 @@ canvas {
 .pick-card .pk-hp { font-size: 18px; letter-spacing: 1px; color: #C9445A; }
 .pick-card.busy { opacity: 0.6; filter: grayscale(0.7); pointer-events: none; }
 .pick-card.busy .pk-what { color: #8D4645; }
+
+/* settings: extras (credits, classic 2D, dev) */
+.set-extras { display: flex; gap: 10px; align-items: center; }
+.set-extras .menu-btn { margin: 0; }
+.menu-btn.locked-btn { opacity: 0.5; filter: grayscale(0.6); pointer-events: none; }

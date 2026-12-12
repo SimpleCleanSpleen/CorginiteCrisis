@@ -865,7 +865,12 @@ function playMain() {
 }
 function updateDevButtonVisibility() {
     updateBellaTutButtons();
-    $('dev-start-btn').style.display = (account.isDev || params.has('dev')) ? 'block' : 'none'; // dev account only
+    $('dev-start-btn').style.display = (account.isDev || params.has('dev')) ? '' : 'none'; // dev account only
+    // Classic 2D unlocks once every current level is beaten
+    const classic = account.isDev || account.maxLevelBeaten >= TOTAL_LEVELS;
+    $('classic-btn').style.display = classic ? '' : 'none';
+    $('classic-locked-btn').style.display = classic ? 'none' : '';
+    $('classic-note').style.display = classic ? 'none' : '';
 }
 const HERO_LABEL = { corgi: 'Super Corg', bella: 'Barky Bella', hercules: 'Hercules', allie: 'Lady Allie', pick: 'Pick your dog' };
 // Level select: one row per chapter, with each new dog's drills between levels (3.5, 6.5, 8.5)
@@ -965,8 +970,13 @@ addBtnListener('level-back-btn', () => { levelMenu.style.display = 'none'; start
 // Sign-in opens a Google popup, and phones only allow popups from a real tap (click),
 // not from touchstart, so this button skips the touchstart shortcut the others use.
 $('login-btn').addEventListener('click', toggleLogin);
-addBtnListener('dev-start-btn', () => { if (!account.isDev && !params.has('dev')) return; startMenu.style.display = 'none'; devMenu.style.display = 'flex'; previousMenuState = 'MENU'; });
-addBtnListener('dev-back-btn', () => { devMenu.style.display = 'none'; if (previousMenuState === 'PAUSE') pauseMenu.style.display = 'flex'; else startMenu.style.display = 'flex'; });
+addBtnListener('dev-start-btn', () => { if (!account.isDev && !params.has('dev')) return; hideMenus(); devMenu.style.display = 'flex'; previousMenuState = 'SETTINGS'; gameState = 'MENU'; });
+addBtnListener('dev-back-btn', () => {
+    devMenu.style.display = 'none';
+    if (previousMenuState === 'PAUSE') pauseMenu.style.display = 'flex';
+    else if (previousMenuState === 'SETTINGS') openSettings('MENU');
+    else startMenu.style.display = 'flex';
+});
 // dev page: play any story scene (or the credits), then come back here
 const backToDev = () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; };
 const DEV_CUTS = { pre2: preLevel2Cutscene, post2: postLevel2Cutscene, post3: postLevel3Cutscene, post4: postLevel4Cutscene,
@@ -1068,6 +1078,9 @@ function syncSettingsUI() {
     const seg = (id, v) => $(id).querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', b.dataset.v === String(v)));
     seg('set-shake', settings.shake); seg('set-hitpause', settings.hitPause ? 1 : 0); seg('set-motion', settings.reduceMotion ? 1 : 0);
     document.querySelector('.fs-row').classList.toggle('hidden', !fsSupported);
+    // credits, Classic 2D and dev mode only from the title screen, not mid-level
+    document.querySelector('.extras-row').classList.toggle('hidden', settingsFrom === 'PAUSE');
+    updateDevButtonVisibility();
 }
 $('set-music').addEventListener('input', (e) => setSetting('musicVol', e.target.value / 100));
 $('set-sfx').addEventListener('input', (e) => setSetting('sfxVol', e.target.value / 100));

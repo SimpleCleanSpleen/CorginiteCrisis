@@ -76,16 +76,13 @@
     <div id="start-menu" class="menu-overlay">
         <div class="menu-title">CorginiteCrisis<span class="title-3d">3D</span></div>
         <button class="ui-box menu-btn primary play-btn" id="start-btn">PLAY<span class="btn-sub" id="play-sub">Training</span></button>
-        <div class="menu-grid two">
+        <div class="menu-grid three">
             <button class="ui-box menu-btn" id="level-select-btn">LEVELS</button>
             <button class="ui-box menu-btn" id="score-btn">LEADERBOARD</button>
             <button class="ui-box menu-btn" id="settings-btn">SETTINGS</button>
-            <a class="ui-box menu-btn" id="classic-btn" href="https://corginitecrisis.quest/classic/">CLASSIC 2D</a>
         </div>
         <div class="menu-row">
             <button class="ui-box menu-btn small google" id="login-btn">CONNECT GOOGLE</button>
-            <button class="ui-box menu-btn small" id="credits-btn">CREDITS</button>
-            <button class="ui-box menu-btn small dev" id="dev-start-btn">DEV MODE</button>
         </div>
         <div class="menu-foot" id="account-line"></div>
         <div id="homescreen-tip">📲 For fullscreen on iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b></div>
@@ -133,6 +130,14 @@
             <div class="set-row"><label>Reduce motion <small>(no shake, flashes or camera swoops)</small></label><div class="seg" id="set-motion"><button class="menu-btn seg-btn" data-v="1">ON</button><button class="menu-btn seg-btn" data-v="0">OFF</button></div></div>
             <div class="set-row fs-row"><label>Fullscreen</label><button class="ui-box menu-btn small fs-btn" id="fs-btn">FULLSCREEN</button></div>
             <div class="set-row"><label>Controls <small>(keyboard, touch and controllers)</small></label><button class="ui-box menu-btn small" id="controls-set-btn">CONTROLS</button></div>
+            <div class="set-row extras-row"><label>Extras <small id="classic-note">(beat every level to unlock Classic 2D)</small></label>
+                <div class="set-extras">
+                    <button class="ui-box menu-btn small" id="credits-btn">CREDITS</button>
+                    <a class="ui-box menu-btn small" id="classic-btn" href="https://corginitecrisis.quest/classic/">CLASSIC 2D</a>
+                    <button class="ui-box menu-btn small locked-btn" id="classic-locked-btn" tabindex="-1">CLASSIC 2D 🔒</button>
+                    <button class="ui-box menu-btn small dev" id="dev-start-btn">DEV MODE</button>
+                </div>
+            </div>
             <button class="ui-box menu-btn" id="settings-back-btn">◀ BACK</button>
         </div>
     </div>
