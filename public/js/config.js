@@ -1,6 +1,6 @@
 // Game-wide constants, level definitions and hero stats.
 export const GAME_W = 1600, GAME_H = 900, SCREEN_HEIGHT = GAME_H;
-export const TOTAL_LEVELS = 11;
+export const TOTAL_LEVELS = 12;
 // Level 1: collect mail. Level 2: night-time lizard attack - just survive.
 // Level 3: ramp trucks launch bikes; ends with rescuing Barky Bella.
 // Level 4: play as Bella in a level like 3.
@@ -10,7 +10,9 @@ export const TOTAL_LEVELS = 11;
 // Level 8: Hercules at night; lantern-carrying Night Watch lizards. Ends at the
 //          antique shop, where he finds Lady Allie's haunted portrait.
 // Level 9: Lady Allie by day: Sorting Beams and Express Vans you can only ghost through.
-// Level 10: Lady Allie's long night - survive until sunrise. The finale.
+// Level 10: Lady Allie's long night - survive until sunrise.
+// Level 11: Bridge Out - pick a dog and cross the broken river bridge.
+// Level 12: Stop the Presses - Super Corg keeps the lizards off Corgi Lane's roof.
 // Levels get harder through new enemy types, not by getting faster.
 export const LEVELS = {
     1: { name: 'Special Delivery', theme: 'day', goal: 10, par: 75 },
@@ -26,6 +28,9 @@ export const LEVELS = {
     // pick: choose Bella, Hercules or Allie (Super Corg is off saving Corgi Lane)
     // cross: get to the far end (90 s of bridge, no timer shown); lizards and bikes even by day
     11: { name: 'Bridge Out', theme: 'day', bridge: true, pick: true, cross: true, survive: 90, noMail: true, lizards: true, lizardCap: 6, watch: 0, par: 95 },
+    // galaxy: defend Corgi Lane on the roof of The Weekly Galaxy (galaxyplay.js):
+    // three waves of climbers and drones, then KING KOMODZILLA
+    12: { name: 'Stop the Presses', theme: 'day', galaxy: true, noMail: true, par: 170 },
 };
 // mail needed to clear a level (0 = survival / boss)
 export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v.goal || 0]));

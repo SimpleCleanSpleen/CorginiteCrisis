@@ -108,13 +108,24 @@ export const postLevel10Cutscene = [
     squig("∿~ ∿~ ∿!", 'happy'),
     say(BARK, "Decide who's crossing. Barklee out."),
 ];
-// After level 11: across the river, and good news from the tower
+// After level 11: across the river, and trouble at the tower (leads into level 12)
 export const postLevel11Cutscene = [
     squig("∿∿∿~! ∿~!", 'happy'),
     say(BARK, "The mail's across the river. Good work, all of you. And the ferret."),
-    say(BARK, "Super Corg checked in from The Weekly Galaxy. The swarm is scrap, and Corgi Lane is safe."),
-    say(LANE, "Super Corg, darling! Front page, tomorrow morning. And maybe dinner?"),
-    say(BELLA, "Oop. Somebody's blushing under that mask."),
-    say(HERC, "Don't get mushy."),
-    say(BARK, "Rest up while you can. The scales aren't done with us. Barklee out."),
+    say(BELLA, "Has anybody heard from Super Corg? He's been gone, like, forever."),
+    say(BARK, "Not a peep since he reached The Weekly Galaxy. Hold the far bank. I'm patching into his collar cam."),
+    say(BARK, "...That's not good. The scales are climbing the tower. All of them."),
+    say(LANE, "Super Corg, darling, they're coming up the WALLS! Do something heroic!"),
+    say(BARK, "You heard the lady, Corg. Keep them off that roof. She can bump a few off herself, but she can't do it forever."),
+];
+// After level 12: Lane is safe, and Super Corg catches up with the team at the edge of the desert
+export const postLevel12Cutscene = [
+    say(LANE, "My hero! King Komodzilla, knocked clean off my building by one very good boy. That's tomorrow's front page."),
+    say(BARK, "Nice work, Corg. Now get across that river. The team's waiting where the road runs into the desert."),
+    { type: 'action3d', part: 'K' },
+    say(BELLA, "Look who finally showed up! Did you at least get her number?"),
+    say(HERC, "Hmph. Took you long enough."),
+    say(ALLIE, "Welcome back, darling. Do look at those pyramids. I haven't seen sand like this since my honeymoon in 1897."),
+    squig("∿~! ∿∿~ ∿!", 'happy'),
+    say(BARK, "The scales crawled out of that desert five thousand years ago, and every trail leads back there. Rest up, team. Next stop: the pyramids. Barklee out."),
 ];

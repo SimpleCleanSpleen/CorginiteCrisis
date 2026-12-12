@@ -8,15 +8,19 @@
 //                       Hercules, a very grumpy old chihuahua.
 //  F  (after level 10): a drone swarm corners Corgi Lane on top of The Weekly
 //                       Galaxy, and Super Corg flies off to save her.
+//  K  (after level 12): across the river, the team waits where the road runs
+//                       into the desert, and Super Corg flies in to join them.
 import * as THREE from 'three';
 import { buildWalker, buildTennisBall, buildMailTruck, bubbleTexture, LIZARD_SKINS, buildCorgi, buildDrone } from './models.js';
 import { buildWeeklyGalaxy } from './buildings3d.js';
 import { GROUND_Y } from './world.js';
-import { noOutline, disposeModel, G, B, Cy, addOutlines } from './toon.js';
+import { noOutline, disposeModel, G, B, Cy, addOutlines, toon } from './toon.js';
 import { sfx } from './sfx.js';
 import { buildMothership } from './boss.js';
 import { heroModelScale } from './config.js';
 import { setGhostLook, ghostFlicker } from './hero.js';
+import { buildBridgeSpan, buildFerret, BRIDGE } from './bridge3d.js';
+import { buildGiza, buildPyramid, buildSphinx, buildPalm, buildObelisk, buildDune, buildTempleRuin } from './desert3d.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3;
 
@@ -51,6 +55,7 @@ export class ActionScene {
         else if (this.part === 'C') this.setupC();
         else if (this.part === 'E') this.setupE();
         else if (this.part === 'F') this.setupF();
+        else if (this.part === 'K') this.setupK();
         else this.setupD();
     }
 
@@ -287,6 +292,92 @@ export class ActionScene {
         a.setCameraTarget(new THREE.Vector3(BX - 140, top.y + 30, top.z + 1250), new THREE.Vector3(BX, top.y + 20, top.z));
     }
 
+    // ---------------------------------------------------------------- part K: back together at the desert
+    setupK() {
+        const a = this.api;
+        this.length = 14.5;
+        a.setTheme('day');
+        if (a.showCity) { a.showCity(false); this.cityHidden = true; }
+        this.captions = [
+            [0.2, 'Across the river, the team waits where the road runs into the desert.'],
+            [3.4, "A speck over the river... a red cape... it's Super Corg!"],
+            [8.4, 'The whole pack, back together.'],
+            [11.2, 'Next stop: the desert.'],
+        ];
+        const g = this.group;
+        // the last spans of the bridge, over the river
+        for (const [x, seed] of [[-2000, 4], [-1200, 3], [-400, 5]]) { const s = buildBridgeSpan({ seed }); s.position.x = x; g.add(s); }
+        const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 12000), noOutline(toon(0x6FA9B5)));
+        water.rotation.x = -Math.PI / 2; water.position.set(-4500, BRIDGE.water, -5000);
+        g.add(water);
+        // the far bank: the bridge abutment, then sand and a stone road heading east
+        B(g, 0xB89878, 120, 600, 620, 40, GROUND_Y - 300, 30);
+        const sand = new THREE.Mesh(new THREE.PlaneGeometry(14000, 12000), noOutline(toon(0xE8C98A)));
+        sand.rotation.x = -Math.PI / 2; sand.position.set(7060, GROUND_Y - 2, -5400);
+        g.add(sand);
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(14000, 560), noOutline(toon(0xD6B07A)));
+        road.rotation.x = -Math.PI / 2; road.position.set(7060, GROUND_Y + 1, 30);
+        g.add(road);
+        B(g, 0xC79A62, 14000, 12, 14, 7060, GROUND_Y + 5, -255);
+        const place = (m, x, z, ry) => { m.position.set(x, GROUND_Y, z); if (ry) m.rotation.y = ry; g.add(m); return m; };
+        place(buildGiza(), 2600, -6200);
+        place(buildPyramid(1100, { gold: true }), 5200, -5600);
+        place(buildDune(2400, 260), 900, -4200); place(buildDune(1800, 220), 3900, -3800);
+        place(buildSphinx(), 1900, -1900);
+        place(buildTempleRuin(), 3300, -1500);
+        place(buildObelisk(520), 760, -560);
+        place(buildPalm(320, 25), 330, -440); place(buildPalm(290, -35), 1180, -520); place(buildPalm(340, 20), 2300, -480);
+        // the team waits on the road, looking back across the bridge
+        a.bellaModel.visible = true;
+        this.bella = { x: 430, y: GROUND_Y, vx: 0, vy: 0, air: false, state: 'stand', flip: 0, caged: false, faceLeft: true };
+        a.hercModel.visible = true;
+        this.herc = { x: 600, y: GROUND_Y, vx: 0, vy: 0, air: false, state: 'stand', face: -1, hidden: false };
+        a.allieModel.visible = true;
+        this.allie = { x: 760, y: GROUND_Y, z: 20, face: -1, state: 'stand', hidden: false };
+        const ferret = buildFerret();
+        g.add(ferret);
+        this.squig = { m: ferret, x: 510, run: false };
+        // Super Corg starts out of sight, up over the river
+        this.corg.x = -2600; this.corg.y = GROUND_Y + 900; this.corg.hidden = true;
+        const walkOff = () => {
+            this.corg.walkTo = 2600; this.bella.walking = true; this.bella.walkTo = 2450; this.bella.faceLeft = false;
+            this.herc.walkTo = 2300; this.allie.walk = 2150; this.allie.face = 1; this.squig.run = true;
+        };
+        this.beats = [
+            [0.6, () => this.say('Any sign of him?', 430, 230)],
+            [1.9, () => this.say('Hmph.', 600, 160, 'grump')],
+            [3.2, () => a.setCameraTarget(new THREE.Vector3(-600, -40, a.D * 0.95), new THREE.Vector3(-900, -60, 0))],
+            [3.6, () => {
+                const c = this.corg;
+                c.hidden = false;
+                c.flight = { t: 0, dur: 3.6, p0: new THREE.Vector3(-2600, GROUND_Y + 900, -300), p1: new THREE.Vector3(-900, GROUND_Y + 700, -60), p2: new THREE.Vector3(260, GROUND_Y, 30) };
+                sfx.dash();
+            }],
+            [4.6, () => a.setCameraTarget(new THREE.Vector3(-150, -120, a.D * 0.85), new THREE.Vector3(-200, -220, 0))],
+            [7.2, () => {
+                a.setCameraTarget(new THREE.Vector3(420, -170, a.D * 0.62), new THREE.Vector3(470, -270, 0));
+                a.shake(5); sfx.jump();
+                a.spawnParticles(260, GROUND_Y + 10, 30, [0xE8C98A, 0xD6B07A, 0xFFFFFF], 16, 5);
+            }],
+            [7.6, () => { this.say('Yaaas! He\'s back!', 430, 230); const b = this.bella; b.air = true; b.vy = 900; b.vx = -1; b.flip = 0.5; }],
+            [8.5, () => this.say('Welcome back, darling.', 760, 230, 'allie')],
+            [9.3, () => this.say("Don't get mushy.", 600, 160, 'grump')],
+            [10.0, () => { this.corg.face = 1; this.say('Bork!', 260, 190); }],
+            [10.9, walkOff],
+            [11.2, () => a.setCameraTarget(new THREE.Vector3(1250, -120, a.D * 1.05), new THREE.Vector3(1650, -170, -1300))],
+        ];
+        this.ticks = [(dt) => {
+            const al = this.allie;
+            if (al.walk != null) { const d = al.walk - al.x; if (Math.abs(d) > 4) { al.x += Math.sign(d) * 300 * dt; al.state = 'walk'; } else { al.walk = null; al.state = 'stand'; } }
+            const s = this.squig;
+            if (s.run) s.x += 340 * dt;
+            s.m.position.set(s.x, GROUND_Y, 70);
+            s.m.rotation.y = s.run ? 0 : Math.PI;
+            s.m.userData.update(dt, s.run ? 'run' : 'idle');
+        }];
+        a.setCameraTarget(new THREE.Vector3(380, -150, a.D * 0.8), new THREE.Vector3(380, -250, 0));
+    }
+
     // ---------------------------------------------------------------- part D: meeting Hercules
     setupD() {
         const a = this.api;
@@ -501,6 +592,7 @@ export class ActionScene {
         if (this.api.hercModel) { this.api.hercModel.visible = false; this.api.hercModel.rotation.set(0, 0, 0); }
         if (this.api.allieModel) { this.api.allieModel.visible = false; this.api.allieModel.rotation.set(0, 0, 0); setGhostLook(this.api.allieModel, false); }
         this.api.corgModel.visible = false;
+        if (this.cityHidden && this.api.showCity) this.api.showCity(true);
         for (const [m, s] of this.heroScales) m.scale.setScalar(s);
         this.api.resetCamera();
         if (this.onDone) this.onDone();
@@ -513,6 +605,7 @@ export class ActionScene {
         while (this.beatIdx < this.beats.length && t >= this.beats[this.beatIdx][0]) { this.beats[this.beatIdx][1](); this.beatIdx++; }
         while (this.capIdx < this.captions.length && t >= this.captions[this.capIdx][0]) { this.api.caption(this.captions[this.capIdx][1]); this.capIdx++; }
 
+        for (const f of this.ticks || []) f(dt);
         // corgi
         const c = this.corg, cm = this.api.corgModel;
         if (c.flight) {

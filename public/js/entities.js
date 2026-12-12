@@ -198,15 +198,16 @@ export class Obstacle {
             if (this.isFalling || this.isScriptedDescending) {
                 this.y += (this.isFalling ? this.fallVy : this.scriptedFallVy) * G.dt;
                 if (this.isFalling) this.rotation += this.rotationSpeed * G.dt;
-                if (this.y + this.h >= SCREEN_HEIGHT) {
+                if (this.y + this.h >= (G.fallFloor || SCREEN_HEIGHT)) {
                     this.markedForDeletion = true;
-                    groundBlast(this.x + this.w / 2, obsArray);
+                    if (!G.fallFloor) groundBlast(this.x + this.w / 2, obsArray);
+                    else spawnParticles(this.x + this.w / 2, G.fallFloor - 10, ['#8D8D8D', '#C9B28C', '#5E4A44'], 24);   // level 12: smashes on the street far below
                 } else if (obsArray) {
                     obsArray.forEach(other => {
                         if (other !== this && !other.markedForDeletion && colliderect(this.getRect(), other.getRect())) {
                             if (other.isLizard) {
                                 // plows through the lizard tower, taking each one out
-                                other.kill();
+                                other.kill(this);
                             } else if (other.type === 'mailman' || other.type === 'bike' || other.type === 'truck' || other.type === 'van' || other.type === 'dummy') {
                                 this.markedForDeletion = true;
                                 groundBlast(this.x + this.w / 2, obsArray);

@@ -13,8 +13,9 @@ import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, m
 import { Obstacle, Lizard, Truck, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
 import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard } from './tutorials.js';
-import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene } from './story.js';
+import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene } from './story.js';
 import { BridgeRun } from './bridgeplay.js';
+import { GalaxyRun } from './galaxyplay.js';
 import { getItem, setItem } from './storage.js';
 import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
@@ -162,7 +163,7 @@ let currentObsSpeed = BASE_OBSTACLE_SPEED, currentObsFreq = BASE_OBSTACLE_FREQUE
 let currentHealth = MAX_HEALTH, invulnTimer = 0;
 let dt = 1, gameState = 'MENU', playMode = 'NORMAL', countdownTimer = 0, previousMenuState = 'MENU', currentDevEnemy = null;
 let tutorialQueue = [], currentTutType = null, tutPhase = 0, tutProgress = 0, tutGoal = 0, isAllTutorials = false;
-const keys = { left: false, right: false, down: false, shift: false, jump: false };
+const keys = { left: false, right: false, down: false, shift: false, jump: false, up: false };   // up: aiming a throw
 G.keys = keys;
 const levelCfg = () => LEVELS[currentLevel] || LEVELS[1];
 const lizardsActive = () => playMode === 'NORMAL' && levelCfg().lizards;
@@ -256,6 +257,7 @@ function startGame(mode, devEnemy, tutList, startLevel) {
     Object.keys(keys).forEach(k => keys[k] = false);
     invulnTimer = 0;
     currentLevel = startLevel;
+    galaxyCheckpoint = 0;
     levelCompleteTriggered = false;
     runTime = 0; runHits = 0;
     hideMenus();
@@ -297,6 +299,7 @@ function quickRestart() {
     if (playMode === 'NORMAL' && levelCfg().lizards) spawnOpeningLizards();
     if (playMode === 'NORMAL' && levelCfg().boss) spawnBoss();
     setupBridge();
+    if (galaxy) galaxy.placeHero(corg);
     levelCompleteTriggered = false;
     runTime = 0; runHits = 0;
     currentHealth = maxHP();
@@ -311,13 +314,37 @@ function quickRestart() {
 
 // ------------------------------------------------------------------ the bridge (level 11)
 let bridge = null;
+let galaxy = null;      // level 12: the roof of The Weekly Galaxy (galaxyplay.js)
+let galaxyCheckpoint = 0;  // the level whose checkpoint (KING KOMODZILLA) has been reached this run; a retry starts there
 function endBridge() {
     if (bridge) { bridge.dispose(); bridge = null; }
+    if (galaxy) { galaxy.dispose(); galaxy = null; }
     G.overHole = null;
     world.showCity(true);
 }
+const galaxyHooks = {
+    banner: (text, ms) => showBanner(text, ms),
+    bossBar: (name, frac) => {
+        if (!name) { bossHud.style.display = 'none'; return; }
+        $('boss-name').textContent = name;
+        $('boss-fill').style.width = (100 * frac) + '%';
+        if (gameState === 'PLAY' || gameState === 'GAMEOVER') bossHud.style.display = 'block';
+    },
+    laneHurt: () => { if (!levelCompleteTriggered) runHits++; },
+    laneDown: () => { if (gameState === 'PLAY') { invulnTimer = 0; gameState = 'GAMEOVER'; } },
+    win: () => { if (!levelCompleteTriggered && gameState === 'PLAY') onLevelComplete(); },
+    music: (track) => music.play(track),
+    hurtHero: () => { if (gameState === 'PLAY' && invulnTimer <= 0) hurtCorg(-6); },
+    healHero: () => { currentHealth = maxHP(); updateHealthHUD(); },
+    checkpoint: () => { galaxyCheckpoint = currentLevel; },
+};
 function setupBridge() {
     endBridge();
+    if (playMode === 'NORMAL' && levelCfg().galaxy) {
+        world.showCity(false);
+        galaxy = new GalaxyRun(scene, Object.assign({ portrait: heroPortrait('lane'), fromCheckpoint: galaxyCheckpoint === currentLevel }, galaxyHooks));
+        return;
+    }
     if (playMode !== 'NORMAL' || !levelCfg().bridge) return;
     world.showCity(false);
     bridge = new BridgeRun(scene, renderer, { onGap: spawnStepDrones });
@@ -498,6 +525,7 @@ const actionApi = {
     stageLandmark: (id, x) => world.stageLandmark(id, x),
     stageBuilt: (g, x, w) => world.stageBuilt(g, x, w),
     setTheme: (th) => world.setTheme(th),
+    showCity: (on) => world.showCity(on),
     spawnParticles: (x, y, z, cols, n, sp, chunky) => spawnParticlesWorld(x, y, z, cols, n, sp, chunky),
     setCameraTarget: (p, l) => setCameraTarget(p, l, 2.2),
     resetCamera,
@@ -574,6 +602,16 @@ function heroPortrait(hero) {
     const ly = hero === 'hercules' ? 0.74 : 1; // his head sits lower on his body than Bella's
     const zk = hero === 'hercules' ? 0.8 : 1;
     pc.position.set(48 * k, 116 * k * ly * 1.04, (50 + 155 * zk) * k); pc.lookAt(26 * k, 98 * k * ly * 1.06, 50 * k);
+    if (hero === 'lane' || hero === 'corgi') {
+        // corgis are long and low: frame the head at the front end instead
+        m.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(m), ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+        const dir = new THREE.Vector3(Math.cos(0.9), 0, Math.sin(0.9));
+        const head = ctr.clone().addScaledVector(dir, sz.x * 0.3);
+        head.y = box.max.y - sz.y * 0.32;
+        pc.position.set(head.x - 10, head.y + 12, head.z + sz.y * 2.1);
+        pc.lookAt(head);
+    }
     renderer.setRenderTarget(rt);
     renderer.render(ps, pc);
     const px = new Uint8Array(size * size * 4);
@@ -942,7 +980,7 @@ const BIOMES = [
         { name: 'HERCULES', sub: 'Old town', items: ['herc', 7, 8] },
         { name: 'LADY ALLIE', sub: 'The long night', items: ['allie', 9, 10] },
     ] },
-    { id: 'bridge', name: 'BRIDGE', rows: [{ name: 'THE RIVER', sub: 'Pick your dog', items: [11] }] },
+    { id: 'bridge', name: 'BRIDGE', rows: [{ name: 'THE RIVER', sub: 'Pick your dog', items: [11] }, { name: 'THE WEEKLY GALAXY', sub: 'Meanwhile, at the tower', items: [12] }] },
     { id: 'desert', name: 'DESERT', rows: [] },
     { id: 'cave', name: 'CAVE', rows: [] },
     { id: 'hell', name: 'HELL', rows: [] },
@@ -1013,7 +1051,7 @@ function updateLevelSelectUI() {
             const best = bestFor(i);
             const bestTxt = best ? (L.survive ? best.hits + (best.hits === 1 ? ' hit' : ' hits') : fmtTime(best.time)) : (open ? 'Not cleared' : '');
             const medal = best ? best.medal : 'none';
-            const html = `<span class="lc-top"><span class="lc-num">${i}</span>${L.boss ? '<span class="lc-tag">BOSS</span>' : L.cross ? '<span class="lc-tag">CROSS</span>' : L.survive ? '<span class="lc-tag">SURVIVE</span>' : ''}</span>`
+            const html = `<span class="lc-top"><span class="lc-num">${i}</span>${L.boss ? '<span class="lc-tag">BOSS</span>' : L.galaxy ? '<span class="lc-tag">DEFEND</span>' : L.cross ? '<span class="lc-tag">CROSS</span>' : L.survive ? '<span class="lc-tag">SURVIVE</span>' : ''}</span>`
                 + `<span class="lc-name">${open ? L.name : '???'}</span><span class="lc-hero">${open ? HERO_LABEL[L.pick ? 'pick' : (L.hero || 'corgi')] : 'Locked'}</span>`
                 + `<span class="lc-best">${open ? `<span class="medal-dot ${medal}" style="margin-left:0"></span>${bestTxt}` : ''}</span>`;
             card((L.boss ? 'boss ' : '') + (open ? '' : 'locked'), html, open ? () => playLevel(i) : null, `Level ${i}: ${L.name}${open ? '' : ' (locked)'}`);
@@ -1066,7 +1104,7 @@ addBtnListener('dev-back-btn', () => {
 // dev page: play any story scene (or the credits), then come back here
 const backToDev = () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; };
 const DEV_CUTS = { pre2: preLevel2Cutscene, post2: postLevel2Cutscene, post3: postLevel3Cutscene, post4: postLevel4Cutscene,
-    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene, post8: postLevel8Cutscene, post9: postLevel9Cutscene, post10: postLevel10Cutscene, post11: postLevel11Cutscene };
+    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene, post8: postLevel8Cutscene, post9: postLevel9Cutscene, post10: postLevel10Cutscene, post11: postLevel11Cutscene, post12: postLevel12Cutscene };
 document.querySelectorAll('.dev-cut-btn').forEach(btn => addBtnListener(null, null, btn, () => {
     devMenu.style.display = 'none';
     const which = btn.dataset.cut;
@@ -1194,11 +1232,12 @@ addBtnListener('objective-btn', () => {
     const cfg = levelCfg();
     $('objective-text').innerText = playMode !== 'NORMAL' ? 'PRACTICE: ' + (tutObjective() || 'have fun')
         : cfg.boss ? 'TAKE DOWN THE POSTMASTER GENERAL\'S MOTHERSHIP'
+        : cfg.galaxy ? 'KEEP THE LIZARDS OFF CORGI LANE\'S ROOF'
         : cfg.cross ? 'CROSS THE BRIDGE'
         : cfg.survive ? 'SURVIVE THE LIZARD ATTACK FOR ' + cfg.survive + ' SECONDS'
         : cfg.cross ? 'CROSS THE BRIDGE'
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
-    const tips = playMode !== 'NORMAL' ? [] : cfg.bridge ? ['Keep going until you reach the far side.', 'The holes are too wide to jump. Hop on a drone in the middle, or...', 'Press E (or LB / L1, or tap his picture) and Squiggly stretches across the next hole.', 'Squiggly needs 15 seconds to catch his breath between holes.', 'Fall in and you lose a heart. Lizards can fall in too, and bikes jump them.', 'Grab bones to heal.']
+    const tips = playMode !== 'NORMAL' ? [] : cfg.galaxy ? ['NEW MOVE: hold SHIFT near a climber, a drone or a tennis ball to grab it. He hovers while you aim with the arrows; let go to throw.', 'Thrown tennis balls can be grabbed again before they fall away.', 'Anything you throw knocks enemies off the tower. Tennis balls ricochet into the next enemy: go for DOUBLES and TRIPLES!', 'Lane tosses tennis balls up to her left and right. Catch them before they fall off the tower!', 'Lizards climb three lanes. They see straight throws coming and hop to another lane, but ricochets catch them off guard.', 'A lizard that hops out past the wings falls... unless it lands on a drone, or grabs one.', 'Touching a lizard still hurts. Sploot drones to drop them down the wall.', 'Anything that reaches Corgi Lane costs her a heart before she butt-bumps it off. She only has 3!', 'Fly down the tower (all the way to the street, if you like) to catch climbers early, but watch for the alert: it means Lane needs you.', 'The Weekly Galaxy News chopper is covering the fight. Give Chief Furry White a front page!', 'Bones turn up every 20 seconds, high on the left and right of the tower.', 'Reaching KING KOMODZILLA is a checkpoint, and it refills your hearts.', 'Once Lane is safe, KING KOMODZILLA throws lizards at you. Grab one out of the air and throw it back!', 'Land on her roof, or hold DOWN to drop through it.', 'KING KOMODZILLA is too big to grab, and he dodges anything he sees coming. Get him with ricochets!', 'KING KOMODZILLA rides drones up the tower. They wear out under him... knock his drone out first!'] : cfg.bridge ? ['Keep going until you reach the far side.', 'The holes are too wide to jump. Hop on a drone in the middle, or...', 'Press E (or LB / L1, or tap his picture) and Squiggly stretches across the next hole.', 'Squiggly needs 15 seconds to catch his breath between holes.', 'Fall in and you lose a heart. Lizards can fall in too, and bikes jump them.', 'Grab bones to heal.']
         : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
         : cfg.hero === 'allie' ? ['Press SHIFT to ghost: nothing can touch you for a moment, then it needs a breather.', 'Sorting Beams and Express Vans can\'t be dodged. Ghost through them.', 'Jump twice for a double jump.']
         : cfg.hero === 'hercules' ? ['Jump twice for a double jump.', 'Chupacabra Bite carriers, lizards and low drones.', 'Every bite kill gives you a heart back.', 'Stay out of the lantern light!']
@@ -1327,6 +1366,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = true;
     if ((e.code === 'KeyE' || e.code === 'Slash') && !e.repeat) callFerret();
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = true;
     if (e.code === 'KeyW' || e.code === 'Space' || e.code === 'ArrowUp') {
         keys.jump = true;
         if (e.repeat) return;
@@ -1342,6 +1382,7 @@ window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = false;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = false;
     if (e.code === 'KeyW' || e.code === 'Space' || e.code === 'ArrowUp') keys.jump = false;
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = false;
 });
 window.addEventListener('mousedown', (e) => {
     if (!isPad(lastDevice())) noteDevice('keyboard');
@@ -1438,14 +1479,15 @@ function pollGamepad(frameTime) {
 
     if (gameState === 'PLAY' || gameState === 'WALK_IN' || gameState === 'COUNTDOWN') {
         if (padFocus) padSetFocus(null);
-        keys.left = left; keys.right = right; keys.down = down; keys.jump = pressed[0];
+        keys.left = left; keys.right = right; keys.down = down; keys.jump = pressed[0]; keys.up = up;
+        keys.aimX = ax; keys.aimY = ay;   // the left stick's exact angle, for aiming a throw (level 12)
         keys.shift = pressed[2] || pressed[5] || pressed[7];
         if (edge(0) && gameState === 'PLAY') corg.flap();
         if (edge(4)) callFerret();
         if (edge(9)) goBack();
         return;
     }
-    keys.left = keys.right = keys.down = keys.shift = keys.jump = false;
+    keys.left = keys.right = keys.down = keys.shift = keys.jump = keys.up = false;
     if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') { if (edge(3)) userAdvance(); return; } // top face button only
     if (gameState === 'PAUSE' && edge(9)) { goBack(); return; }
     if (gameState === 'CREDITS' && (edge(9) || edge(1) || (credits && credits.box.classList.contains('ended') && edge(0)))) { endCredits(); return; }
@@ -1501,7 +1543,7 @@ function runBot() {
     }
     if (params.has('shoot') && frameCount % 25 === 0) { keys.shift = true; setTimeout(() => { keys.shift = false; }, 0); }
     if (params.has('win') && playMode === 'NORMAL' && String(currentLevel) === params.get('win')) {
-        if (levelCfg().survive) surviveLeft = 0; else if (boss) { if (boss.state !== 'intro' && boss.hp > 0) { boss.invuln = 0; boss.damage(1); } } else score = levelGoals[currentLevel];
+        if (galaxy) galaxy.debugWin(); else if (levelCfg().survive) surviveLeft = 0; else if (boss) { if (boss.state !== 'intro' && boss.hp > 0) { boss.invuln = 0; boss.damage(1); } } else score = levelGoals[currentLevel];
     }
     keys.down = false;
     if (frameCount % 38 === 0 && corg.y > 250) corg.flap();
@@ -1692,7 +1734,7 @@ function onLevelComplete() {
     bossHud.style.display = 'none';
     hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none'; tutorialProgressHUD.style.display = 'none';
     hideMenus();
-    $('res-title').textContent = L.boss ? 'BOSS DEFEATED!' : L.cross ? 'BRIDGE CROSSED!' : L.survive ? 'YOU SURVIVED!' : 'LEVEL CLEAR!';
+    $('res-title').textContent = L.boss ? 'BOSS DEFEATED!' : L.galaxy ? 'LANE IS SAFE!' : L.cross ? 'BRIDGE CROSSED!' : L.survive ? 'YOU SURVIVED!' : 'LEVEL CLEAR!';
     $('res-level').textContent = 'Level ' + level + ': ' + L.name;
     const md = $('res-medal');
     md.className = 'medal-big ' + run.medal;
@@ -1743,7 +1785,7 @@ function afterResults() {
     const scripts = { 1: [preLevel2Cutscene, go], 2: [postLevel2Cutscene, go], 3: [postLevel3Cutscene, startBellaTraining],
         4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, go],
         8: [postLevel8Cutscene, startAllieTraining], 9: [postLevel9Cutscene, go], 10: [postLevel10Cutscene, () => showHeroPick(11)],
-        11: [postLevel11Cutscene, () => startCredits()] };
+        11: [postLevel11Cutscene, go], 12: [postLevel12Cutscene, () => startCredits()] };
     const [script, next] = scripts[level] || [[], initMenu];
     clearEntities();
     endBridge();
@@ -1766,6 +1808,8 @@ function hurtCorg(knock) {
 }
 
 function updateCamera(dtSec) {
+    // level 12: the view slides down the tower with Super Corg
+    if (galaxy && gameState !== 'CUTSCENE') { cam.pos.set(0, -galaxy.camY, D); cam.look.set(0, -galaxy.camY, 0); cam.speed = 6; }
     const k = 1 - Math.exp(-cam.speed * dtSec);
     camera.position.lerp(cam.pos, k);
     cam.curLook.lerp(cam.look, k);
@@ -1815,7 +1859,8 @@ function frame(t, render) {
             if (playMode === 'NORMAL') {
                 hudScore.style.display = 'block';
                 const cfg = levelCfg();
-                if (cfg.cross) {
+                if (galaxy) hudScore.innerText = galaxy.hudText();
+                else if (cfg.cross) {
                     hudScore.innerText = 'BRIDGE ' + Math.min(100, Math.floor(100 * (1 - surviveLeft / (cfg.survive * 1000)))) + '%';
                 } else if (cfg.survive) {
                     const sLeft = Math.max(0, Math.ceil(surviveLeft / 1000));
@@ -1837,10 +1882,12 @@ function frame(t, render) {
         } else {
             hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none';
         }
+        if (galaxy) galaxy.showHUD(gameState === 'PLAY' || gameState === 'GAMEOVER' || gameState === 'COUNTDOWN' || gameState === 'PAUSE');
 
         if (gameState !== 'CUTSCENE' && gameState !== 'VIEWER') {
-            world.update(BACKGROUND_SCROLL_SPEED * 1.15, dt, dtSec);
+            world.update(galaxy ? 0 : BACKGROUND_SCROLL_SPEED * 1.15, dt, dtSec);
             if (bridge) bridge.update(BACKGROUND_SCROLL_SPEED * 1.15 * dt, dtSec, corg);
+            if (galaxy) galaxy.update(dtSec, gameState === 'PLAY');
         }
         else if (action) world.update(0, dt, dtSec);
 
@@ -1852,7 +1899,7 @@ function frame(t, render) {
             currentObsFreq = BASE_OBSTACLE_FREQUENCY - dm * 600 - 50;
         } else currentObsSpeed = BASE_OBSTACLE_SPEED;
 
-        if (gameState === 'WALK_IN' && playMode === 'NORMAL' && !levelCfg().boss) {
+        if (gameState === 'WALK_IN' && playMode === 'NORMAL' && !levelCfg().boss && !levelCfg().galaxy) {
             if (t - lastSpawn > BASE_OBSTACLE_FREQUENCY * 2.5) {
                 lastSpawn = t;
                 const minL = window.isPortraitDevice ? 1 : 0;
@@ -1865,6 +1912,12 @@ function frame(t, render) {
             obstacles.forEach(o => { o.update(obstacles, frameTime); o.draw(dtSec); });
             cullEntities();
             gameState = 'WALK_IN';
+        } else if (gameState === 'WALK_IN' && galaxy) {
+            // level 12: no walk-in, Super Corg starts on the roof beside Corgi Lane
+            galaxy.placeHero(corg);
+            corg.update(frameTime);
+            corg.draw(dtSec);
+            gameState = 'COUNTDOWN'; countdownTimer = params.has('nocount') ? 0 : 3000;
         } else if (gameState === 'WALK_IN') {
             obstacles.forEach(o => { o.update(obstacles, frameTime); o.draw(dtSec); });
             cullEntities();
@@ -1923,7 +1976,7 @@ function frame(t, render) {
                     if (score >= goal && !levelCompleteTriggered) onLevelComplete();
                 }
                 if (boss) boss.update(frameTime);
-                if (gameState === 'PLAY' && !cfg.boss && t - lastSpawn > currentObsFreq && !levelCompleteTriggered) spawnWave(t);
+                if (gameState === 'PLAY' && !cfg.boss && !cfg.galaxy && t - lastSpawn > currentObsFreq && !levelCompleteTriggered) spawnWave(t);
                 if (gameState === 'PLAY' && cfg.lizards && !levelCompleteTriggered) spawnLizards(frameTime);
                 if (gameState === 'PLAY' && cfg.hazards && !levelCompleteTriggered) spawnHazards(frameTime);
             } else if (playMode === 'DEV') {
@@ -2020,6 +2073,8 @@ function frame(t, render) {
                     }
                     // Lady Allie ghosting: everything passes straight through her
                     if (!corg.ghosting && colliderect(cRect, oRect)) {
+                        // tower enemies (level 12): nothing happens if it's held, thrown or already falling
+                        if (o.onHero && o.onHero(corg)) return;
                         if (o.type === 'drone' && !o.isFalling) {
                             const isLanding = corg.velocity > 0 && (cRect.y + cRect.h * 0.5) < (oRect.y + oRect.h * 0.5);
                             if (isLanding && !corg.isDashing) {
@@ -2087,6 +2142,7 @@ function frame(t, render) {
                     hudGameover.style.display = 'flex';
                     const cfg = levelCfg();
                     $('go-score').innerText = playMode === 'DEV' ? 'Knocked out!'
+                        : galaxy ? (galaxy.laneHP <= 0 ? 'The lizards got to Corgi Lane! ' : 'Super Corg is down! ') + galaxy.progressText() + (galaxyCheckpoint === currentLevel ? '. RETRY starts at the checkpoint.' : '')
                         : cfg.boss && boss ? 'The mothership had ' + boss.hp + ' of ' + boss.maxHp + ' health left'
                         : cfg.cross ? 'You made it ' + Math.floor(100 * runTime / cfg.survive) + '% of the way across'
                         : cfg.survive ? 'You held out for ' + fmtTime(runTime).replace(/\.\d$/, '') + ' of ' + fmtTime(cfg.survive).replace(/\.\d$/, '')
@@ -2118,7 +2174,7 @@ let crashed = false;
 const LOAD_TIPS = [
     'Hold DOWN as you land on a drone to sploot-bomb it.',
     'Land on a drone without holding DOWN to ride it, then hold DOWN to steer it into the street.',
-    'Dashing makes Super Corg untouchable for a moment.',
+    'Land on a drone without holding DOWN and Super Corg rides it.',
     'Bones heal one heart.',
     'Bella can jump twice. Her shouts fly whichever way she\'s facing.',
     'Finish a level without getting hit for a GOLD medal.',
@@ -2163,7 +2219,7 @@ async function boot() {
     } else if (params.has('cut')) {
         hideMenus();
         const which = params.get('cut');
-        const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene, J: postLevel11Cutscene }[which] || preLevel2Cutscene;
+        const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene, J: postLevel11Cutscene, K: postLevel12Cutscene }[which] || preLevel2Cutscene;
         startCodecSequence(script, initMenu);
         const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '4' : '0'), 10);
         for (let i = 0; i < skip; i++) advanceCodec();
@@ -2183,7 +2239,7 @@ async function boot() {
         for (let i = 0; i < n; i++) { ft += 16.67; frame(ft, false); }
         if (params.has('setscore')) score = parseInt(params.get('setscore'), 10);
     }
-    if (LOCAL_TESTING) window.__corg = { Lizard, music, get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, scene: typeof scene !== 'undefined' ? scene : null };
+    if (LOCAL_TESTING) window.__corg = { G, Lizard, music, get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, get galaxy() { return galaxy; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, camera, scene: typeof scene !== 'undefined' ? scene : null };
     if (!params.has('sim')) lastTime = performance.now();
     requestAnimationFrame(loop);
 }

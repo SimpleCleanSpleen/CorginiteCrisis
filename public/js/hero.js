@@ -1,5 +1,6 @@
 // The playable dogs. One Hero class handles all three:
-//  corgi    - flaps to fly, SHIFT dashes (left or right), sploot-bombs drones
+//  corgi    - flaps to fly and sploot-bombs drones; from level 12, SHIFT grabs
+//             and throws (galaxyplay.js)
 //  bella    - double jump with a flip, SHIFT shouts speech bubbles (left or right)
 //  hercules - tiny and fast: double jump, SHIFT lunges into the Chupacabra
 //             Bite that takes enemies out (and heals a heart per kill)
@@ -16,6 +17,8 @@ import { makeShadow, placeShadow, spawnParticles } from './fx.js';
 import { truckSurface, spawnBubble, spawnGrumble } from './entities.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3; // turning sweeps past the camera, not away from it
+// a roof that stands still (see G.surfaceAt): ground that doesn't carry you anywhere
+const ROOF = { type: 'roof', speedMult: 0, markedForDeletion: false };
 
 export const heroModels = {};
 let shadow = null;
@@ -84,6 +87,7 @@ export class Hero {
         this.pose = 'stand';
         this.facing = 1;
         this.yaw = FACE_RIGHT;
+        this.pitch = 0; this.aimPitch = 0;   // nose up / down while aiming a throw (level 12)
         this.ghostT = 0; this.ghostCD = 0;
         setGhostLook(this.model, false);
     }
@@ -97,9 +101,9 @@ export class Hero {
     }
     fitModel() { this.model.scale.setScalar(this.w / this.stats.modelW); }
     overHole() { return !!(G.overHole && G.overHole(this.x + this.w / 2)); }
-    isGrounded() { return this.y >= SCREEN_HEIGHT - this.h - 30 - 1; }
+    isGrounded() { return this.y >= (G.floorPy || SCREEN_HEIGHT - 30) - this.h - 1; }
     flap() {
-        if (this.isDashing || G.gameState === 'WALK_IN' || G.gameState === 'CUTSCENE') return;
+        if (this.isDashing || this.hovering || this.scripted || G.gameState === 'WALK_IN' || G.gameState === 'CUTSCENE') return;
         if (this.hero !== 'corgi') {
             const herc = this.hero === 'hercules';
             if (this.isGrounded() || this.ridingDrone || this.onTruck) { this.airJumps = 1; this.velocity = herc ? -14 : -14.8; }
@@ -126,6 +130,14 @@ export class Hero {
         if (this.pit) { this.velocity += GRAVITY * dt; this.y += this.velocity * dt; this.pose = 'fall'; this.ridingDrone = null; this.isDashing = false; return; }
         // grabbed by the boss's pilot: he moves us (see boss.js)
         if (this.held) { this.velocity = 0; this.ridingDrone = null; this.isDashing = false; this.knockVx = 0; this.pose = 'fall'; return; }
+        // the level is moving him itself (level 12's ending, see galaxyplay.js)
+        if (this.scripted) { this.velocity = 0; this.ridingDrone = null; this.isDashing = false; this.knockVx = 0; this.hovering = false; this.pose = this.scriptPose || 'stand'; return; }
+        // holding something to throw (level 12): he hovers on the spot and turns to aim (see galaxyplay.js)
+        if (this.hovering) {
+            this.velocity = 0; this.ridingDrone = null; this.isDashing = false; this.knockVx = 0;
+            this.pose = 'bite';
+            return;
+        }
         // face whichever way the player last pushed
         if (playing && !this.isDashing) {
             if (keys.left && !keys.right) this.facing = -1;
@@ -163,11 +175,8 @@ export class Hero {
                 sfx.lunge();
                 if (Math.random() < 0.4) spawnGrumble(this);
             }
-        } else if (keys.shift && this.dashCooldown <= 0 && !this.isDashing && playing) {
-            this.startDash(250, 3);
-            this.dashCooldown = 1500;
-            sfx.dash();
         }
+        // Super Corg has no SHIFT move until level 12, where it's grab and throw (galaxyplay.js)
         if (this.isDashing) {
             // over a hole in the bridge a dash can't carry you across (or hold you up)
             if (this.overHole()) { this.x += this.dashSpeed * AIR_GRIP * dt; this.velocity += GRAVITY * dt; this.y += this.velocity * dt; }
@@ -229,7 +238,8 @@ export class Hero {
             this.knockVx *= Math.pow(0.94, dt);
             if (Math.abs(this.knockVx) < 0.4 || this.ridingDrone) this.knockVx = 0;
         }
-        const bottomLimit = SCREEN_HEIGHT - this.h - 30;
+        // G.floorPy (level 12): the street at the foot of the tower, far below the usual ground
+        const bottomLimit = (G.floorPy || SCREEN_HEIGHT - 30) - this.h;
         this.y = Math.max(0, Math.min(bottomLimit, this.y));
         // truck roofs and ramps are solid ground, like the tops of drones
         this.onTruck = null;
@@ -242,6 +252,9 @@ export class Hero {
                     break;
                 }
             }
+            // level 12: the crown roof of The Weekly Galaxy
+            const ry = !this.onTruck && G.surfaceAt ? G.surfaceAt(this.x + this.w / 2) : null;
+            if (ry != null && this.y + this.h >= ry - 2 && prevBottom <= ry + 24) { this.y = ry - this.h; this.velocity = 0; this.onTruck = ROOF; }
         }
         const isGrounded = this.y >= bottomLimit - 1 || !!this.onTruck;
         if (playing && !this.isDashing && !this.ridingDrone) {
@@ -250,7 +263,7 @@ export class Hero {
             const driftSpeed = BACKGROUND_SCROLL_SPEED * 0.2 * dt;
             if (keys.left) this.x -= moveSpeed;
             else if (keys.right) this.x += moveSpeed;
-            else if (G.playMode === 'NORMAL' || G.playMode === 'DEV') this.x -= driftSpeed;
+            else if ((G.playMode === 'NORMAL' && !G.levelCfg().galaxy) || G.playMode === 'DEV') this.x -= driftSpeed;
             if (keys.down) this.velocity += GRAVITY * 4 * dt;
             this.x = Math.max(0, Math.min(G.SCREEN_WIDTH - this.w, this.x));
         } else if (playing) {
@@ -266,6 +279,7 @@ export class Hero {
         else if (isGrounded || this.ridingDrone) this.pose = (this.ridingDrone && !isMoving) ? 'stand' : 'walk';
         else this.pose = 'fall';
         if (this.ghosting && !isGrounded && !this.ridingDrone) this.pose = 'ghost';
+        if (this.grabT > 0) this.pose = 'bite';   // snapping at something to grab (or letting go)
         if (this.hero !== 'corgi') {
             if (this.flipT > 0) this.pose = 'flip';
             else if (this.shoutT > 0 && this.pose !== 'jump' && this.pose !== 'fall') this.pose = 'shout';
@@ -273,7 +287,7 @@ export class Hero {
     }
     draw(dtSec) {
         const m = this.model;
-        m.visible = this.held || this.ghosting || !(G.invulnTimer > 0 && Math.floor(performance.now() / 90) % 2 === 0);
+        m.visible = this.held || this.scripted || this.ghosting || !(G.invulnTimer > 0 && Math.floor(performance.now() / 90) % 2 === 0);
         if (this.ghosting) ghostFlicker(performance.now() / 1000);
         m.position.set(wx(this.x + this.w / 2), wy(this.y + this.h), 30);
         if (this.flipT > 0) this.flipT = Math.max(0, this.flipT - dtSec);
@@ -281,7 +295,8 @@ export class Hero {
         const target = this.facing > 0 ? FACE_RIGHT : FACE_LEFT;
         this.yaw += (target - this.yaw) * Math.min(1, dtSec * 16);
         const flip = this.flipT > 0 ? (1 - this.flipT / 0.5) * -Math.PI * 2 : 0;
-        m.rotation.set(0, this.yaw, flip * (this.facing > 0 ? 1 : -1));
+        this.pitch += ((this.hovering ? this.aimPitch : 0) - this.pitch) * Math.min(1, dtSec * 14);
+        m.rotation.set(0, this.yaw, (flip + this.pitch) * (this.facing > 0 ? 1 : -1));
         if (flip) m.position.y += this.h * 0.4 * Math.sin(-flip / 2);
         m.userData.update(dtSec, this.pose);
         for (const ai of this.afterImages) {
@@ -292,6 +307,7 @@ export class Hero {
             if (ai.ghost) ai.ghost.userData.mat.opacity = ai.life * 0.45;
         }
         placeShadow(shadow, this.x + this.w / 2, this.y + this.h, this.w * 0.9);
+        if (G.floorPy) shadow.visible = false;   // the shadow only knows the usual ground
     }
     getRect() {
         // Hercules is tiny: a noticeably smaller hitbox

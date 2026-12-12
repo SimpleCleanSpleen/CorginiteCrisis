@@ -1,7 +1,26 @@
 # Story and biome roadmap (after level 10)
 
-Planned order. Items 1 and 2 are built (level 11); the rest are design notes
-and assets so far.
+Planned order. Items 1 and 2 are built (level 11), and so is level 12 ("Stop
+the Presses", below); the rest are design notes and assets so far.
+
+**Level 12, Stop the Presses** (built, `galaxyplay.js`): while the team crosses
+the bridge, Super Corg defends Corgi Lane on the roof of The Weekly Galaxy.
+Lizards climb the tower face (or walk in along the lower roof first), drones home
+in on her, and carrier drones drop lizards beside her. Super Corg has no special
+move in levels 1-11; here he unlocks grab-and-throw (SHIFT: hold to grab, aim,
+let go to throw). Tennis balls from Lane's pile ricochet between enemies for
+combos; she restocks the pile from a crate. She has 3 hearts:
+anything that reaches her gets one hit in, then she butt-bumps it off the tower.
+The view runs from her roof down to the street at the tower's foot. One big
+wave, then KING KOMODZILLA, a giant lizard who climbs and rides drones up himself,
+covered live by the Weekly Galaxy News chopper (Chief Furry White and cub
+photographer Timmy Olsnout, `buildNewsChopper()` in vehicles3d.js), which turns
+up halfway through the wave, rescues Lane at the boss's half health (phase 2:
+he throws lizards and drones at Super Corg), and comes alongside for the
+ending. Checkpoint at the boss. Afterwards
+(cutscene K) Super Corg flies across the river to the team where the road runs
+into the desert. Story order: level 11, then a codec scene from the tower, then
+level 12, then the ending, then the credits.
 
 1. **Squiggly Quagmire joins** (built): Bella's bestie from the shelter, introduced
    in the scene after level 10 (see `bridge-mission.md`).

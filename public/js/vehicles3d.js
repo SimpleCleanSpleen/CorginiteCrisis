@@ -10,7 +10,7 @@
 // All face +x (bow / nose), with the waterline (ships) or the plane's center at
 // y=0 after placement. Units are world units like the street.
 import * as THREE from 'three';
-import { toon, noOutline, G, S, B, Cy, Co, Tor, Rod, addOutlines, shade } from './toon.js';
+import { toon, noOutline, G, S, B, Cy, Co, Tor, Rod, Cap, addOutlines, shade } from './toon.js';
 
 const OUT = '#8D4645';
 function canvasTex(w, h, draw) {
@@ -303,4 +303,125 @@ export function buildBannerPlane(line) {
     root.userData.width = 960;
     root.userData.update = (dt) => { prop.rotation.x += dt * 40; };
     return root;
+}
+
+// ---------------------------------------------------------------- NEWS CHOPPER
+// The Weekly Galaxy's news helicopter (level 12), about 560 px nose to tail,
+// facing +x with its open side door toward the camera (+z). Passengers stand on
+// the door sill: add them to userData.door (x along the door, facing +z).
+// userData: update(dt), flash() (the camera flash), sign (un-mirror it when the
+// chopper is flipped), setLadder(px) (rope ladder below the door; 0 = rolled up).
+function signTex(str) {
+    return canvasTex(768, 128, (c, w, h) => {
+        c.lineJoin = 'round';
+        let s = 100; c.font = `${s}px "Lilita One"`;
+        while (c.measureText(str).width > w - 30 && s > 10) { s -= 2; c.font = `${s}px "Lilita One"`; }
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.lineWidth = s * 0.18; c.strokeStyle = OUT; c.strokeText(str, w / 2, h / 2 + 4);
+        c.fillStyle = '#E8735A'; c.fillText(str, w / 2, h / 2 + 4);
+    });
+}
+export function buildNewsChopper() {
+    const root = new THREE.Group();
+    const p = G(root);
+    const CREAM = 0xF4E6C8, TEAL = 0x5E8C7C, SAL = 0xD9735E, GOLD = 0xE0B25E, DARK = 0x3E3236, GLASS = 0xBFE0E0, STEEL = 0x6B5B5E, BLADE = 0x5E4A44;
+    // cabin: a fat teardrop, teal underneath, with a salmon stripe round it
+    S(p, CREAM, 125, 78, 72, 0, 0, 0);
+    S(p, TEAL, 118, 42, 70, -2, -36, 0);
+    S(p, SAL, 127, 5, 73.5, 0, -4, 0);
+    // the bubble nose, with a pilot in a headset
+    S(p, GLASS, 64, 60, 60, 92, 14, 0);
+    const pilot = G(p, 88, 12, 0);
+    S(pilot, 0xDB8E5E, 15, 14, 14, 0, 0, 0);
+    S(pilot, 0xF6E0AE, 10, 6, 8, 12, -4, 0);
+    for (const z of [-1, 1]) Co(pilot, 0xDB8E5E, 6, 14, -3, 15, z * 7, 10);
+    Tor(pilot, DARK, 15, 2, 0, 4, 0).rotation.y = Math.PI / 2;
+    for (const z of [-1, 1]) S(pilot, DARK, 5, 6, 3, 0, 0, z * 15);
+    // engine cowl and exhaust on top
+    const cowl = Cap(p, CREAM, 26, 90, -24, 76, 0); cowl.rotation.z = Math.PI / 2;
+    S(p, DARK, 8, 12, 18, 36, 78, 0);
+    const ex = Cy(p, STEEL, 9, 11, 24, -88, 74, 0, 12); ex.rotation.z = Math.PI / 2;
+    // main rotor: mast, hub and four blades with salmon tips (spins)
+    Cy(p, DARK, 7, 9, 28, -12, 104, 0, 10);
+    const rotor = G(p, -12, 120, 0);
+    S(rotor, STEEL, 15, 8, 15, 0, 0, 0);
+    for (let i = 0; i < 4; i++) {
+        const arm = G(rotor, 0, 0, 0); arm.rotation.y = i * Math.PI / 2;
+        const bl = B(arm, BLADE, 280, 3, 18, 145, 0, 0); bl.rotation.x = 0.12;
+        B(arm, SAL, 26, 3.6, 18.6, 272, 0, 0).rotation.x = 0.12;
+    }
+    const blur = new THREE.Mesh(new THREE.CircleGeometry(290, 48), noOutline(new THREE.MeshBasicMaterial({ color: 0xF6EAD2, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })));
+    blur.rotation.x = -Math.PI / 2; blur.position.set(-12, 121, 0); p.add(blur);
+    // tail boom, salmon band, fins and stabilizer
+    const boom = Cy(p, CREAM, 12, 30, 250, -228, 22, 0, 16); boom.rotation.z = Math.PI / 2;
+    const band = Cy(p, SAL, 13.6, 16.5, 30, -305, 22, 0, 16); band.rotation.z = Math.PI / 2;
+    const fin = B(p, SAL, 54, 96, 7, -348, 62, 0); fin.rotation.z = -0.45;
+    const vfin = B(p, SAL, 30, 42, 7, -346, 0, 0); vfin.rotation.z = 0.4;
+    B(p, TEAL, 40, 6, 116, -326, 24, 0);
+    for (const z of [-1, 1]) B(p, SAL, 28, 30, 4, -326, 30, z * 58);
+    const beacon = S(p, 0xE04A4A, 6, 6, 6, -366, 110, 0);
+    // tail rotor (spins) with its blur
+    const tailRotor = G(p, -356, 60, 12);
+    S(tailRotor, STEEL, 6, 6, 4, 0, 0, 0);
+    for (let i = 0; i < 3; i++) { const a = G(tailRotor, 0, 0, 0); a.rotation.z = i * Math.PI * 2 / 3; B(a, BLADE, 6, 50, 2, 0, 27, 0); }
+    const tblur = new THREE.Mesh(new THREE.CircleGeometry(54, 28), noOutline(new THREE.MeshBasicMaterial({ color: 0xF6EAD2, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })));
+    tblur.position.set(-356, 60, 14); p.add(tblur);
+    // skids, curled up at the front
+    for (const z of [-1, 1]) {
+        const sk = Cy(p, STEEL, 4, 4, 230, 0, -112, z * 54, 10); sk.rotation.z = Math.PI / 2;
+        Rod(p, STEEL, 4, [115, -112, z * 54], [138, -96, z * 54]);
+        Rod(p, STEEL, 3.5, [55, -66, z * 40], [58, -112, z * 54]);
+        Rod(p, STEEL, 3.5, [-55, -66, z * 40], [-58, -112, z * 54]);
+    }
+    // searchlight and the news camera ball under the nose
+    const light = Cy(p, DARK, 12, 15, 22, 74, -72, 24, 14); light.rotation.z = Math.PI / 2;
+    S(p, 0xFFF3C4, 3, 11, 11, 86, -72, 24);
+    S(p, DARK, 17, 17, 17, 96, -58, -26);
+    S(p, GLASS, 6, 8, 8, 112, -58, -26);
+    // the open door: a dark doorway in the side with a gold frame, the door
+    // slid back behind it, and a sill for the passengers to stand on
+    S(p, DARK, 84, 52, 30, -14, 8, 50);
+    const frame = Tor(p, GOLD, 62, 3.4, -14, 8, 74); frame.scale.set(1.3, 0.82, 1);
+    const door = B(p, CREAM, 92, 104, 6, -128, 4, 62); door.rotation.y = -0.35;
+    S(door, GLASS, 0.25, 0.2, 0.6, 0.05, 0.18, 0.5);
+    B(p, TEAL, 170, 8, 36, -14, -36, 84);
+    // logo: WEEKLY GALAXY NEWS down the boom, and a ringed planet on the cowl
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(190, 32), noOutline(toon(0xffffff, { map: signTex('WEEKLY GALAXY NEWS'), unique: true })));
+    sign.material.transparent = true;
+    sign.position.set(-210, 22, 27); sign.rotation.y = 0; p.add(sign);
+    S(p, TEAL, 12, 12, 4, -10, 82, 27);
+    const ring = Tor(p, GOLD, 19, 2.4, -10, 82, 28); ring.rotation.x = 0.55; ring.rotation.z = 0.25;
+    // passengers stand here (their feet on the sill)
+    const doorG = G(p, -14, -32, 66);
+    // rope ladder below the door
+    const ladder = G(p, -14, -40, 92); ladder.visible = false;
+    const ropes = [-1, 1].map(s => B(ladder, 0x8A6A4A, 3, 1, 3, s * 20, 0, 0));
+    const rungs = [];
+    for (let i = 0; i < 16; i++) rungs.push(B(ladder, 0xB98A5A, 44, 4, 5, 0, -14 - i * 22, 0));
+    // camera flash (sits by Timmy's camera; galaxyplay moves it)
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(16, 12, 10), noOutline(new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.95, depthWrite: false })));
+    flash.visible = false; p.add(flash);
+
+    let t = 0, flashT = 0;
+    root.userData = {
+        door: doorG, ladder, sign, flashMesh: flash,
+        flash() { flashT = 0.12; },
+        setLadder(len) {
+            ladder.visible = len > 4;
+            for (const r of ropes) { r.scale.y = Math.max(1, len); r.position.y = -len / 2; }
+            rungs.forEach((r, i) => { r.visible = 14 + i * 22 < len; });
+        },
+        update(dt) {
+            t += dt;
+            rotor.rotation.y += dt * 24;
+            tailRotor.rotation.z += dt * 32;
+            p.rotation.z = Math.sin(t * 1.3) * 0.03;
+            p.position.y = Math.sin(t * 2.1) * 4;
+            beacon.visible = Math.floor(t * 2.5) % 2 === 0;
+            ladder.rotation.z = Math.sin(t * 1.7) * 0.06;
+            if (flashT > 0) { flashT -= dt; flash.visible = true; flash.scale.setScalar(1 + (0.12 - flashT) * 14); }
+            else flash.visible = false;
+        },
+    };
+    return addOutlines(root);
 }

@@ -24,11 +24,16 @@ function fitBottom(root, rig, maxW, maxH) {
 // ---------------------------------------------------------------- CORGI
 // opts.lane: Corgi Lane, star reporter for The Weekly Galaxy. Same corgi,
 // no cape or mask, a big black wig, red lipstick and pearls.
+// opts: lane (Corgi Lane: wig, lashes, no cape), or plain (an ordinary corgi:
+// no mask or cape, for others to dress up through userData.head / body), with
+// fur / cream colours. userData.update(dt, state) also takes 'talk' (standing, chattering).
 export function buildCorgi(opts) {
-    const lane = !!(opts && opts.lane);
+    opts = opts || {};
+    const plain = !!opts.plain;
+    const lane = !!opts.lane || plain;          // plain corgis share Lane's build: no mask, no cape
     const root = new THREE.Group();
     const rig = G(root);
-    const O = PAL.corgOrange, CR = PAL.corgCream;
+    const O = opts.fur || PAL.corgOrange, CR = opts.cream || PAL.corgCream;
     const body = G(rig, 0, 46, 0);
     S(body, O, 58, 30, 29, 0, 0, 0);
     S(body, CR, 48, 19, 25, 6, -12, 0);
@@ -56,6 +61,11 @@ export function buildCorgi(opts) {
             maskTails.push(tg);
         }
         S(head, PAL.cape, 5, 5, 5, -21, 8, 0);
+    } else if (plain) {
+        for (const s of [-1, 1]) {
+            S(head, 0xFFF6E0, 4.4, 4.4, 2.6, 15, 6, s * 17.6);
+            S(head, PAL.dark, 2.4, 2.8, 1.6, 17.5, 6, s * 19.4);
+        }
     } else {
         // eyes with big lashes and blue eyeshadow
         for (const s of [-1, 1]) {
@@ -94,12 +104,13 @@ export function buildCorgi(opts) {
         const e = Co(eg, O, 10, 30, 0, 14, 0, 14); e.scale.z = 0.55;
         const ei = Co(eg, CR, 6, 19, 1.5, 11, 0, 12); ei.scale.z = 0.4;
         ears.push(eg);
-        if (lane) eg.visible = false;   // tucked under the wig
+        if (lane && !plain) eg.visible = false;   // tucked under the wig
     }
     // collar + tag
     const collar = Tor(body, lane ? 0xFFF8EE : PAL.cape, 15, lane ? 3.4 : 2.6, 44, 12, 0); collar.rotation.y = Math.PI / 2; collar.rotation.x = 0.35;
     const tag = Cy(body, 0xEBD188, 4.5, 4.5, 2, 52, -4, 0); tag.rotation.z = Math.PI / 2;
     if (lane) tag.visible = false;
+    if (plain) collar.visible = false;
 
     const legs = [];
     for (const [lx, lz, front] of [[38, 13, 1], [38, -13, 1], [-38, 13, 0], [-38, -13, 0]]) {
@@ -191,7 +202,7 @@ export function buildCorgi(opts) {
             const base = p.userData.front ? st.legFrontRot : st.legBackRot;
             p.rotation.z = base + Math.sin(t * 14 + ph) * st.swing;
         }
-        head.rotation.z = -st.pitch * 0.6 + Math.sin(t * 2.2) * 0.04;
+        head.rotation.z = -st.pitch * 0.6 + Math.sin(t * 2.2) * 0.04 + (state === 'talk' ? Math.sin(t * 13) * 0.09 + Math.sin(t * 5.3) * 0.05 : 0);
         for (const e of ears) e.rotation.z = st.earBack * 0.9 + Math.sin(t * 7 + e.position.z) * 0.04;
         for (const m of maskTails) m.rotation.z = Math.sin(t * 15 + m.position.z) * 0.3 * (0.3 + st.stream);
         tongue.position.y = -16 + Math.sin(t * 16) * 0.8;
@@ -199,6 +210,7 @@ export function buildCorgi(opts) {
         tag.rotation.x = Math.sin(t * 8) * 0.3;
         if (!lane) updateCape(t);
     };
+    root.userData.head = head; root.userData.body = body;
     root.userData.update(0.016, 'stand');
     addOutlines(root);
     return root;
@@ -328,6 +340,7 @@ export function buildDrone(variant, opts) {
         swinger.add(hanger);
     }
     root.userData.props = props;
+    root.userData.hanger = hanger;
     root.userData.update = function (dt, state) {
         const spin = state === 'falling' ? 14 : 38;
         for (const p of props) p.rotation.y += spin * dt;
@@ -543,6 +556,21 @@ export function buildHuman(o, opts) {
         state = state || pose;
         let bob = 0, lean = 0;
         const walkSp = 9;
+        // wall climbing: a full cycle is two moves. In each, one arm reaches up and
+        // out to grab a hold (fast) while the opposite leg lifts to a foothold,
+        // then that arm pulls down and the leg pushes, hauling the body up (slow).
+        // reachK(i): 0 = pulled in, 1 = at full reach, for arm i (legs use the other side's)
+        const cyc = (t * (root.userData.climbRate || 0.85)) % 1;
+        const REACH = 0.32;
+        const limbK = (ph) => ph < REACH ? 0.5 - 0.5 * Math.cos(ph / REACH * Math.PI) : 0.5 + 0.5 * Math.cos((ph - REACH) / (1 - REACH) * Math.PI);
+        const armPh = (i) => (cyc + i * 0.5) % 1;
+        if (state === 'wallclimb') {
+            // how hard it's hauling itself up right now (0..1): strongest mid-pull
+            let pull = 0;
+            for (const i of [0, 1]) { const ph = armPh(i); if (ph >= REACH) pull = Math.max(pull, Math.sin((ph - REACH) / (1 - REACH) * Math.PI)); }
+            root.userData.climbPull = pull;
+            root.userData.climbSway = Math.sin(cyc * Math.PI * 2);
+        }
         legs.forEach(({ hip, knee, s }, i) => {
             const ph = t * walkSp + (i ? Math.PI : 0);
             if (state === 'walk') {
@@ -564,6 +592,13 @@ export function buildHuman(o, opts) {
                 knee.rotation.z = -0.75 - Math.max(0, Math.sin(sp + 1.7)) * 0.7;
             } else if (state === 'leap') {
                 hip.rotation.z = 1.1 + (i ? 0.25 : -0.1); knee.rotation.z = -1.6;
+            } else if (state === 'wallclimb') {
+                // legs splayed like a gecko: a knee comes up high and out to a new
+                // foothold, then the leg straightens, pushing the body up
+                const k = limbK(armPh(1 - i));
+                hip.rotation.z = 0.15 + k * 1.15;
+                knee.rotation.z = -0.25 - k * 1.55;
+                hip.rotation.x = -s * (0.35 + k * 0.45);
             } else if (state === 'climb') {
                 // alternating knee-up scramble
                 const cp = t * 9 + (i ? Math.PI : 0);
@@ -581,6 +616,9 @@ export function buildHuman(o, opts) {
         if (state === 'reach' || state === 'look') { bob = -8; lean = state === 'reach' ? 0.05 : -0.2; }
         if (state === 'leap') { bob = -6; lean = -0.5; }
         if (state === 'climb') { bob = -10; lean = -0.55 + Math.sin(t * 9) * 0.06; }
+        // body kept upright against the wall, lifted by each pull
+        if (state === 'wallclimb') { bob = -8 + (root.userData.climbPull || 0) * 8; lean = -0.12; }
+        if (state !== 'wallclimb') legs.forEach(({ hip }) => { hip.rotation.x = 0; });
         hips.position.y = 84 + bob;
         torso.rotation.z = lean;
         arms.forEach(({ sh, el, s }, i) => {
@@ -591,6 +629,15 @@ export function buildHuman(o, opts) {
             if (state === 'stalk') { sh.rotation.z = 1.25 + Math.sin(t * 2.7 + i * 1.3) * 0.18; el.rotation.z = 0.75 + Math.sin(t * 3.1 + i) * 0.2; sh.rotation.x = s * -0.15; return; }
             if (state === 'reach') { sh.rotation.z = 2.5 + Math.sin(t * 4 + i * 2) * 0.25; el.rotation.z = 0.3 + Math.sin(t * 5 + i) * 0.2; sh.rotation.x = s * 0.2; return; }
             if (state === 'leap') { sh.rotation.z = 2.2; el.rotation.z = 0.4; sh.rotation.x = s * 0.35; return; }
+            if (state === 'wallclimb') {
+                // reach: arm straight up and out to grab a hold. Pull: the hand stays
+                // put on the wall, so the elbow bends and drops down to the side
+                const k = limbK(armPh(i));
+                sh.rotation.z = 1.35 + k * 1.55;
+                sh.rotation.x = s * (1.2 - k * 0.75);
+                el.rotation.z = 1.7 - k * 1.55;
+                return;
+            }
             if (state === 'climb') { const cp = t * 9 + (i ? 0 : Math.PI); sh.rotation.z = 2.3 + Math.sin(cp) * 0.6; el.rotation.z = 0.5 + Math.max(0, Math.cos(cp)) * 0.9; sh.rotation.x = s * 0.15; return; }
             if (state === 'look') { sh.rotation.z = 0.9; el.rotation.z = 1.2; return; }
             if (o.prop === 'clipboard' || o.prop === 'parcel') { sh.rotation.z = 0.7; el.rotation.z = 1.2; sh.rotation.x = s * 0.25; return; }
@@ -599,7 +646,7 @@ export function buildHuman(o, opts) {
             sh.rotation.z = state === 'walk' ? -Math.sin(t * walkSp + (i ? Math.PI : 0)) * 0.5 : 0;
             el.rotation.z = state === 'walk' ? 0.35 : 0.1;
         });
-        if (propObj) propObj.visible = !['hang', 'hiss', 'stalk', 'reach', 'leap', 'look', 'climb'].includes(state);
+        if (propObj) propObj.visible = !['hang', 'hiss', 'stalk', 'reach', 'leap', 'look', 'climb', 'wallclimb'].includes(state);
         head.rotation.z = state === 'shake' ? Math.sin(t * 50) * 0.15 : Math.sin(t * 4) * 0.03;
         head.rotation.x = 0; head.rotation.y = 0;
         if (lz && (state === 'stalk' || state === 'reach' || state === 'look')) {
@@ -615,10 +662,12 @@ export function buildHuman(o, opts) {
             head.userData.tongue.scale.x = ph < 0.35 ? Math.sin(ph / 0.35 * Math.PI) + 0.01 : 0.01;
         }
         if (jaw) jaw.rotation.z = state === 'hiss' ? -0.45 - Math.sin(t * 25) * 0.1
-            : (state === 'reach' || state === 'leap' || state === 'climb') ? -0.5 - Math.sin(t * 8) * 0.08
+            : (state === 'reach' || state === 'leap' || state === 'climb' || state === 'wallclimb') ? -0.5 - Math.sin(t * 8) * 0.08
             : -0.1 - Math.max(0, Math.sin(t * 2)) * 0.15;
+        if (state === 'wallclimb') { head.rotation.z = 0.35; head.rotation.y = (root.userData.climbSway || 0) * 0.25; }   // looking up the wall, toward the reaching hand
         if (tail) {
-            tail.userData.segs.forEach((sg, i) => { sg.rotation.y = Math.sin(t * 4 - i * 0.8) * 0.25; sg.rotation.z = (i ? 0.15 : 0) + Math.sin(t * 3 - i) * 0.05; });
+            const tw = state === 'wallclimb' ? 0.5 : 0.25;
+            tail.userData.segs.forEach((sg, i) => { sg.rotation.y = Math.sin(t * 4 - i * 0.8) * tw; sg.rotation.z = (i ? 0.15 : 0) + Math.sin(t * 3 - i) * 0.05; });
         }
         if (torso.userData.bag) torso.userData.bag.rotation.z = state === 'walk' ? Math.sin(t * walkSp) * 0.08 : 0;
     };

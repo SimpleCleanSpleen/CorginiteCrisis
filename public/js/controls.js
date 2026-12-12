@@ -100,7 +100,7 @@ function touchSVG() {
         <text x="620" y="150" text-anchor="middle" font-size="44" fill="${C.jump}">👆</text>
         <text x="620" y="188" text-anchor="middle" font-size="21" fill="${OUT}">tap: jump</text>
         <text x="620" y="244" text-anchor="middle" font-size="38" fill="${C.dash}">⇡</text>
-        <text x="620" y="278" text-anchor="middle" font-size="21" fill="${OUT}">swipe up: dash / shout / bite / ghost</text>
+        <text x="620" y="278" text-anchor="middle" font-size="21" fill="${OUT}">swipe up: grab &amp; throw / shout / bite / ghost</text>
     </svg>`;
 }
 
@@ -141,7 +141,7 @@ function legend(dev) {
     let rows = row('jump', 'Jump <small>(Corgi: flap &amp; fly · everyone else: double jump)</small>', L.jump)
         + row('move', 'Move <small>(you face the way you last moved)</small>', L.move)
         + row('move', 'Hold down <small>(drop · sploot bomb · steer a drone you ride)</small>', L.down)
-        + row('dash', 'Dash <small>(Corgi)</small> / Shout <small>(Bella)</small> / Chupacabra Bite <small>(Hercules)</small> / Ghost <small>(Allie)</small> <small>· left or right</small>', L.dash);
+        + row('dash', 'Grab &amp; throw <small>(Corgi, from level 12: hold, aim, let go)</small> / Shout <small>(Bella)</small> / Chupacabra Bite <small>(Hercules)</small> / Ghost <small>(Allie)</small> <small>· left or right</small>', L.dash);
     if (dev === 'keyboard') rows += row('pause', 'Pause / back', K('ESC')) + row('music', 'Music on / off', K('M'))
         + row('pause', 'Next / skip <small>(dialogue &amp; cutscenes)</small>', `${K('ENTER')} or the NEXT button`);
     else if (isPad(dev)) rows += row('pause', 'Pause', L.pause) + row('back', 'Back (menus)', K(PAD[dev].east))

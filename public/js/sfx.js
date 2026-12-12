@@ -96,6 +96,14 @@ export const sfx = {
     // Bella: a sassy two-syllable "bork"
     shout() { voice(380, 300, 0.09, 0.12, 900); voice(320, 250, 0.12, 0.11, 700, 0.1); },
     pop() { tone('sine', 700, 1400, 0.06, 0.07); noise(0.05, 'highpass', 2500, 0.08); },
+    // a ricochet combo: a rising arpeggio, one note longer per hit, and a sparkle on top
+    combo(n) {
+        const notes = [523, 659, 784, 1047, 1319, 1568];
+        const k = Math.min(n + 1, notes.length);
+        for (let i = 0; i < k; i++) tone('square', notes[i], notes[i] * 1.02, 0.1, 0.05, i * 0.055);
+        tone('triangle', 2093, 3136, 0.3, 0.045, k * 0.055);
+        noise(0.12, 'highpass', 5000, 0.05, 1, k * 0.055);
+    },
     // Hercules: a low, rumbly grumble
     grumble() { voice(150, 120, 0.22, 0.1, 500); voice(135, 105, 0.2, 0.08, 420, 0.18); },
     // boss

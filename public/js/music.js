@@ -1,5 +1,6 @@
 // Soundtrack: three songs by Luna (assets/*.m4a), looped gaplessly with WebAudio.
-//   "I Sense Evil"          - the upbeat music: menu, day, dusk, Hercules, credits
+//   "I Sense Evil"          - the upbeat music: menu, day, dusk, Hercules
+//   "Credits"               - the end credits
 //   "Reptiles"              - creepy night missions (level 2)
 //   "Bring On the Mailmen"  - the boss battle
 // Each loops on its exact musical length (the files carry a few ms of encoder
@@ -113,8 +114,9 @@ const SONGS = {
     reptiles: { url: 'assets/Reptiles.m4a', len: 48 },
     mailmen: { url: 'assets/Bring on the mailmen.m4a', len: 64 },
     spectre: { url: 'assets/Spectre of the Crown.m4a', len: 50.5 },
+    credits: { url: 'assets/Credits.m4a', len: 64 },
 };
-const SONG_FOR = { day: 'evil', dusk: 'evil', herc: 'evil', credits: 'evil', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre' };
+const SONG_FOR = { day: 'evil', dusk: 'evil', herc: 'evil', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre' };
 const SONG_GAIN = 0.9;
 
 class Music {
