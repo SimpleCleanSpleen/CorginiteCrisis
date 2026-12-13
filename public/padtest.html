@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controller test - CorginiteCrisis</title>
+<style>
+    body { margin: 0; padding: 14px; background: #F7E3A9; color: #4A2626; font: 16px/1.35 system-ui, sans-serif; }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    p { margin: 4px 0 10px; }
+    .box { background: #FFF8EA; border: 3px solid #8D4645; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+    .box h2 { font-size: 16px; margin: 0 0 6px; }
+    pre { margin: 0; white-space: pre-wrap; word-break: break-all; font: 14px/1.35 ui-monospace, monospace; }
+    .on { background: #3F8A78; color: #fff; border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<p><a href="./" style="color:#8D4645;font-weight:bold">◀ Back to the game</a></p>
+<h1>Controller test</h1>
+<p>Connect your controller, then press <b>every button one at a time</b> (and move both sticks). Take a screenshot while holding a button down, or after pressing a few, and send it over.</p>
+<div class="box"><h2>What the browser says (Gamepad API)</h2><pre id="pads">No controller seen yet. Press a button.</pre></div>
+<div class="box"><h2>Buttons pressed so far (Gamepad API)</h2><pre id="seen">none</pre></div>
+<div class="box"><h2>Key presses the phone sent instead (last 12)</h2><pre id="keys">none</pre></div>
+<div class="box"><h2>Browser</h2><pre id="ua"></pre></div>
+<script>
+// A plain page (no game) that shows what a controller looks like to this browser:
+// the Gamepad API's view of it, and any key events the system sends for its buttons.
+const $ = (id) => document.getElementById(id);
+$('ua').textContent = navigator.userAgent + '\nsecure: ' + window.isSecureContext + '   getGamepads: ' + (typeof navigator.getGamepads);
+const seen = new Map();   // "pad: button index" -> times pressed
+const keys = [];
+function logKey(type, e) {
+    keys.unshift(`${type}  key="${e.key}"  code="${e.code}"  keyCode=${e.keyCode}`);
+    keys.length = Math.min(keys.length, 12);
+    $('keys').textContent = keys.join('\n');
+    e.preventDefault();
+}
+window.addEventListener('keydown', (e) => logKey('down', e));
+window.addEventListener('keyup', (e) => logKey('up  ', e));
+window.addEventListener('gamepadconnected', (e) => { keys.unshift('gamepadconnected: ' + e.gamepad.id); $('keys').textContent = keys.join('\n'); });
+const prev = {};
+function frame() {
+    let pads = [];
+    try { pads = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch (err) { $('pads').textContent = 'getGamepads() failed: ' + err.message; }
+    const live = pads.filter(p => p && p.connected);
+    if (live.length) {
+        $('pads').innerHTML = live.map(p => {
+            const btn = p.buttons.map((b, i) => (b.pressed || b.value > 0.5) ? `<span class="on">${i}</span>` : String(i)).join(' ');
+            const ax = p.axes.map((a, i) => `${i}:${a.toFixed(2)}`).join('  ');
+            p.buttons.forEach((b, i) => {
+                const k = p.index + ':' + i, down = b.pressed || b.value > 0.5;
+                if (down && !prev[k]) seen.set(`pad ${p.index} button ${i}`, (seen.get(`pad ${p.index} button ${i}`) || 0) + 1);
+                prev[k] = down;
+            });
+            return `#${p.index}  ${p.id}\nmapping: "${p.mapping}"   ${p.buttons.length} buttons, ${p.axes.length} axes\nbuttons: ${btn}\naxes: ${ax}`;
+        }).join('\n\n');
+        $('seen').textContent = seen.size ? [...seen.keys()].join('\n') : 'none';
+    }
+    requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

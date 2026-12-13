@@ -992,6 +992,7 @@ function playMain() {
 function updateDevButtonVisibility() {
     updateBellaTutButtons();
     $('dev-start-btn').style.display = (account.isDev || params.has('dev')) ? '' : 'none'; // dev account only
+    $('padtest-btn').style.display = (account.isDev || params.has('dev')) ? '' : 'none';   // the controller test page (padtest.html), dev account only
     // Classic 2D unlocks once every current level is beaten
     const classic = account.isDev || account.maxLevelBeaten >= TOTAL_LEVELS;
     $('classic-btn').style.display = classic ? '' : 'none';
