@@ -19,7 +19,8 @@ up halfway through the wave, rescues Lane at the boss's half health (phase 2:
 he throws lizards and drones at Super Corg), and comes alongside for the
 ending. Checkpoint at the boss. Afterwards
 (cutscene K) Super Corg flies across the river to the team where the road runs
-into the desert. Story order: level 11, then a codec scene from the tower, then
+into the desert. Story order: level 11, then a codec scene from the tower, then Super Corg's
+grab-and-throw drills (11.5, `startThrowTraining()`), then
 level 12, then the ending, then the credits.
 
 1. **Squiggly Quagmire joins** (built): Bella's bestie from the shelter, introduced

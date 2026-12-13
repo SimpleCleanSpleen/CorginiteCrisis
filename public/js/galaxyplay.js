@@ -422,7 +422,7 @@ class Climber {
         this.fling(dir);
     }
     // touching one hurts the hero, unless it's already on its way down
-    onHero() { return this.state === 'fling' || this.state === 'thrown' || this.state === 'fall' || !!this.held; }
+    onHero() { return this.run.drillMode || this.state === 'fling' || this.state === 'thrown' || this.state === 'fall' || !!this.held; }
     draw(dtSec) {
         // hug the wall while climbing a face; stand clear of it otherwise
         if (this.state === 'climb' || this.state === 'side' || this.state === 'walk' || this.state === 'approach') {
@@ -489,6 +489,12 @@ class RaidDrone extends Obstacle {
             if (!this.rider) this.wear(dt);
             if (this.worn >= WEAR_MAX) { this.knock(this.side); return; }
         }
+        // drill targets (level 11.5) just hover where they were put
+        if (run.drillMode && !this.isFalling && !this.rising) {
+            this.y = this.hoverY + Math.sin(performance.now() / 600 + this.side) * 10;
+            super.update(obs, frameTime);
+            return;
+        }
         const free = !this.isFalling && !this.isGuidedDescending && (!c || c.ridingDrone !== this);
         if (free && G.gameState === 'PLAY') {
             let tx, ty;
@@ -547,7 +553,7 @@ class RaidDrone extends Obstacle {
         this.bumpVx = dir * 7;
         sfx.crash();
     }
-    onHero() { return !!(this.held || this.thrown); }
+    onHero() { return this.run.drillMode || !!(this.held || this.thrown); }
     get alive() { return !this.markedForDeletion && !this.isFalling && !this.leaving && !this.thrown; }
     getRect() {
         if (this.held || this.thrown || this.bossGrip || this.bossShot) return OFF;
@@ -916,6 +922,8 @@ export class GalaxyRun {
         this.alertT = 0; this.alertOn = false;
         this.bossShots = [];        // things KING KOMODZILLA has thrown at Super Corg
         this.boneT = 12; this.boneSide = 1;
+        // Super Corg's drills (level 11.5): no waves, just practice on the roof (see drillStart)
+        if (this.hooks.drill) { this.drillMode = true; this.phase = 'drill'; this.drill = { step: 'idle' }; }
         // a retry after reaching KING KOMODZILLA starts here, with the chopper already on the scene
         if (this.hooks.fromCheckpoint) {
             this.fromCheckpoint = true;
@@ -1357,7 +1365,7 @@ export class GalaxyRun {
         }
         this.heartsEl.innerHTML = h;
     }
-    showHUD(on) { if (this.hud) this.hud.style.display = on ? 'flex' : 'none'; }
+    showHUD(on) { if (this.hud) this.hud.style.display = on && !this.drillMode ? 'flex' : 'none'; }
 
     // ---- Lane's tennis balls: she fetches one from her crate, trots back and
     // tosses it up to her left or right. Super Corg has to grab it before it
@@ -1420,7 +1428,7 @@ export class GalaxyRun {
         if (best.kind === 'loose') {
             best.shot.done = true; best.shot.caught = true;
             this.shots = this.shots.filter(s => s !== best.shot);
-            this.held = { kind: 'ball', obj: best.shot.obj };
+            this.held = { kind: 'ball', obj: best.shot.obj, from: best.shot.hover ? 'hover' : best.shot.lane ? 'lane' : 'loose' };
             if (best.shot.lane) spawnWord('NICE CATCH!', cx - 60, c.y - 70, 'allie');
         } else {
             const e = best.obj;
@@ -1472,6 +1480,7 @@ export class GalaxyRun {
         this.shots.push(shot);
         c.grabT = 0.18;
         sfx.toss();
+        if (this.drillMode) this.drillThrew(h);
     }
     // dropped when the hero gets hurt: a ball rolls away, an enemy falls
     dropHeld() {
@@ -1503,6 +1512,12 @@ export class GalaxyRun {
         const SW = G.SCREEN_WIDTH;
         for (const s of this.shots) {
             s.t += dt;
+            if (s.hover) {
+                // a drill ball hanging in the air, waiting to be grabbed
+                s.y = s.hy + Math.sin(s.t * 2.5) * 8;
+                s.obj.position.set(wx(s.x), wy(s.y), 40); s.obj.rotation.y += dt;
+                continue;
+            }
             const sp = THROW_SPEED[s.kind];
             if (s.target && s.target.alive && s.homeT > 0) {
                 // a ricochet steers itself onto the next enemy
@@ -1664,7 +1679,7 @@ export class GalaxyRun {
 
     // something reached her: it gets one hit in, then she butt-bumps it off
     laneHit(e) {
-        if (this.laneSafe) {
+        if (this.laneSafe || this.drillMode) {
             // she's being lifted out (or gone): they get nothing
             const dir = Math.sign((e.x + e.w / 2) - this.laneX) || 1;
             if (e instanceof Climber) { e.fling(dir); if (Math.random() < 0.5) spawnWord('HEY! COME BACK!', e.x - 40, e.y - 60, 'grump'); }
@@ -1747,6 +1762,80 @@ export class GalaxyRun {
         G.bones.push(new Pickup('bone', 0, true, x, ROOF_Y - 200));
     }
 
+    // ---- Super Corg's drills (level 11.5)
+    // throwball: a ball hanging to his left, then one to his right, then one of
+    // Lane's tosses caught and thrown. throwenemy: grab and throw 3 enemies, at
+    // least one lizard and one drone. game.js shows the cards and calls these.
+    drillStart(type) {
+        this.drillClear();
+        const D = this.drill = { type, step: type === 'throwball' ? 'ballL' : 'enemies', balls: 0, lizards: 0, drones: 0, cue: 0 };
+        if (D.step === 'ballL') this.hoverBall(-1);
+        else this.drillEnemies();
+    }
+    hoverBall(side) {
+        const m = buildTennisBall(BALL_R);
+        this.group.add(m);
+        const x = this.cx + side * 330, y = ROOF_Y - 150;
+        this.shots.push({ kind: 'ball', hover: true, obj: m, x, y, hy: y, vx: 0, vy: 0, t: 0, hits: new Set(), seen: new Set(), combo: 0, target: null, homeT: 0, spin: 0 });
+        spawnParticles(x, y, ['#D8E86A', '#FFFFFF'], 12);
+    }
+    // keep two lizards climbing and two drones hovering around the roof
+    drillEnemies() {
+        const lizards = this.enemies.filter(e => e instanceof Climber && e.alive).length;
+        const drones = this.enemies.filter(e => e instanceof RaidDrone && e.alive).length;
+        for (let i = lizards; i < 2; i++) {
+            const cl = new Climber(this, 'below', { climb: 22, lane: [-1, 0, 1][Math.floor(Math.random() * 3)] });
+            cl.state = 'climb'; cl.y = ROOF_Y + rnd(200, 380); cl.x = cl.laneX(cl.lane) - cl.w / 2; cl.yaw = FACE_WALL;
+            this.add(cl);
+        }
+        for (let i = drones; i < 2; i++) {
+            const used = this.enemies.filter(e => e instanceof RaidDrone && e.alive).map(e => e.side);
+            const dr = new RaidDrone(this, false);
+            dr.side = used.includes(-1) ? 1 : used.includes(1) ? -1 : dr.side;
+            dr.rising = false; dr.hoverY = ROOF_Y - rnd(60, 160);
+            dr.x = this.cx + dr.side * rnd(300, 420) - dr.w / 2; dr.y = dr.hoverY; dr.movingRight = dr.side < 0;
+            this.add(dr);
+            spawnParticles(dr.x + dr.w / 2, dr.y + dr.h / 2, ['#F3E2AE', '#5E8C7C'], 10);
+        }
+    }
+    drillThrew(h) {
+        const D = this.drill;
+        if (D.type === 'throwball' && h.kind === 'ball') {
+            if ((D.step === 'ballL' || D.step === 'ballR') && h.from === 'hover') {
+                D.balls++;
+                if (D.step === 'ballL') { D.step = 'ballR'; setTimeout(() => this.drillMode && this.drill === D && this.hoverBall(1), 500); }
+                else { D.step = 'lane'; this.refillT = 0.8; spawnWord('CATCH MY TOSS!', this.laneX - 60, ROOF_Y - 200, 'allie'); }
+            } else if (D.step === 'lane' && h.from === 'lane') { D.balls++; D.step = 'done'; }
+        } else if (D.type === 'throwenemy' && (h.kind === 'lizard' || h.kind === 'drone')) {
+            if (h.kind === 'lizard') D.lizards++; else D.drones++;
+            if (D.lizards + D.drones >= 3 && D.lizards && D.drones) D.step = 'done';
+        }
+    }
+    updateDrill(dt) {
+        const D = this.drill;
+        if (!D || D.step === 'idle' || D.step === 'done') return;
+        // a hanging ball that got dropped comes back
+        if ((D.step === 'ballL' || D.step === 'ballR') && !this.held && !this.shots.some(s => s.hover)) this.hoverBall(D.step === 'ballL' ? -1 : 1);
+        if (D.step === 'enemies') { D.cue -= dt; if (D.cue <= 0) { D.cue = 1.5; this.drillEnemies(); } }
+    }
+    drillDone() { return !!(this.drill && this.drill.step === 'done'); }
+    drillText() {
+        const D = this.drill;
+        if (!D || D.step === 'idle') return '';
+        if (D.type === 'throwball') return 'BALLS: ' + D.balls + '/3' + (D.step === 'ballL' ? ' · GRAB THE LEFT ONE' : D.step === 'ballR' ? ' · NOW THE RIGHT ONE' : D.step === 'lane' ? " · CATCH LANE'S TOSS" : '');
+        const n = D.lizards + D.drones;
+        return 'THROWN: ' + Math.min(n, 3) + '/3' + (n >= 3 && !D.lizards ? ' · NOW A LIZARD' : n >= 3 && !D.drones ? ' · NOW A DRONE' : '');
+    }
+    // between drills: everything off the roof
+    drillClear() {
+        if (this.held) this.dropHeld();
+        for (const s of this.shots) if (s.kind === 'ball') { this.group.remove(s.obj); disposeModel(s.obj); }
+        this.shots = [];
+        for (const e of this.enemies) e.markedForDeletion = true;
+        this.task = null; this.mouthBall.visible = false;
+        if (this.drill) this.drill.step = 'idle';
+    }
+
     hudText() {
         if (this.phase === 'outro' || this.phase === 'done') return 'LANE IS SAFE!';
         if (this.phase === 'boss' || this.phase === 'won') return 'BOSS: ' + BOSS_NAME;
@@ -1791,7 +1880,7 @@ export class GalaxyRun {
             }
             if (e.y > this.camY + SCREEN_HEIGHT + 150 || e.x + e.w < -300 || e.x > SW + 300 || e.y + e.h < this.camY - 700) e.markedForDeletion = true;
         }
-        if (playing) this.updateWaves(dtSec);
+        if (playing) { if (this.drillMode) this.updateDrill(dtSec); else this.updateWaves(dtSec); }
         this.updateGrab(dtSec, playing);
         this.updateLane(dtSec);
         this.updateView(dtSec, playing);
@@ -1807,7 +1896,7 @@ export class GalaxyRun {
         const offScreen = this.camY > ROOF_Y - 70;
         const danger = this.alertT > 0 || this.enemies.some(e => e.alive && !e.held && (e.state === 'mount' || e.state === 'charge' || e.state === 'drop' || e.state === 'ride' || e.state === 'hang'
             || ((e.state === 'climb' || e.state === 'side') && e.y < ROOF_Y + 60) || (e instanceof RaidDrone && Math.abs(e.x + e.w / 2 - this.laneX) < 220 && e.y < ROOF_Y)));
-        const on = playing && offScreen && danger && this.laneHP > 0 && !this.laneSafe;
+        const on = playing && offScreen && danger && this.laneHP > 0 && !this.laneSafe && !this.drillMode;
         if (on && !this.alertOn) sfx.alarm();
         this.alertOn = on;
         if (this.alertEl) {
@@ -1888,7 +1977,7 @@ export class GalaxyRun {
         else this.threatT = 0;
         // a moment after her last ball is gone (caught or lost), fetch and toss another
         if (this.refillT > 0 && !this.laneBallOut()) this.refillT -= dt;
-        if (!this.task && !this.bump && this.refillT <= 0 && !this.laneBallOut() && this.phase !== 'won' && this.phase !== 'outro' && this.laneHP > 0 && !this.laneSafe) this.task = { phase: 'go', t: 0 };
+        if (!this.task && !this.bump && this.refillT <= 0 && !this.laneBallOut() && this.phase !== 'won' && this.phase !== 'outro' && this.laneHP > 0 && !this.laneSafe && (!this.drillMode || this.drill.step === 'lane')) this.task = { phase: 'go', t: 0 };
         const walkTo = (x) => { const d = x - this.laneX; this.laneX += Math.sign(d) * Math.min(Math.abs(d), 170 * dt); return Math.abs(d) < 1; };
         if (this.bump) {
             this.bump.t += dt;

@@ -183,7 +183,7 @@ function updateHealthHUD() {
 initHeroes();
 const corgModel = heroModels.corgi, bellaModel = heroModels.bella, hercModel = heroModels.hercules, allieModel = heroModels.allie;
 let heroOverride = params.get('hero');
-let trainingMode = null; // 'basic' = training before level 1, 'bella' = Bella's drills before level 4, 'herc' = Hercules' drills before level 7, 'allie' = Allie's drills before level 9
+let trainingMode = null; // 'throw' = Super Corg's grab-and-throw drills before level 12, 'basic' = training before level 1, 'bella' = Bella's drills before level 4, 'herc' = Hercules' drills before level 7, 'allie' = Allie's drills before level 9
 const tutHeroFor = (type) => (type && type.startsWith('bella')) ? 'bella' : (type && type.startsWith('herc')) ? 'hercules' : (type && type.startsWith('allie')) ? 'allie' : 'corgi';
 // the dog chosen for "pick your dog" levels (the bridge)
 let pickedHero = getItem('cc3d_pick');
@@ -343,6 +343,12 @@ function setupBridge() {
     if (playMode === 'NORMAL' && levelCfg().galaxy) {
         world.showCity(false);
         galaxy = new GalaxyRun(scene, Object.assign({ portrait: heroPortrait('lane'), fromCheckpoint: galaxyCheckpoint === currentLevel }, galaxyHooks));
+        return;
+    }
+    // Super Corg's drills (11.5) happen on the same roof, with Lane
+    if (playMode === 'TUTORIAL' && trainingMode === 'throw') {
+        world.showCity(false);
+        galaxy = new GalaxyRun(scene, Object.assign({ portrait: heroPortrait('lane'), drill: true }, galaxyHooks));
         return;
     }
     if (playMode !== 'NORMAL' || !levelCfg().bridge) return;
@@ -669,6 +675,7 @@ function startNextTutorial(isInitial) {
         if (trainingMode === 'bella') { trainingMode = null; startGame('NORMAL', null, [], 4); return; }
         if (trainingMode === 'herc') { trainingMode = null; startGame('NORMAL', null, [], 7); return; }
         if (trainingMode === 'allie') { trainingMode = null; startGame('NORMAL', null, [], 9); return; }
+        if (trainingMode === 'throw') { trainingMode = null; startGame('NORMAL', null, [], 12); return; }
         initMenu();
         if (!isAllTutorials) { startMenu.style.display = 'none'; tutorialMenu.style.display = 'flex'; }
         return;
@@ -677,11 +684,14 @@ function startNextTutorial(isInitial) {
     currentTutType = tutorialQueue.shift();
     tutPhase = 0; tutProgress = 0; score = 0;
     const want = tutHeroFor(currentTutType);
+    if (galaxy) galaxy.drillClear();
     if (!isInitial || !corg || corg.hero !== want) { corg = new Hero(want); corg.x = 100; }
+    if (galaxy) galaxy.placeHero(corg);
     const intro = first && trainingMode === 'basic' ? '<div class="tut-banner">TRAINING: clear all 4 drills to start your first mission</div>'
         : first && trainingMode === 'bella' ? '<div class="tut-banner">BELLA\'S DRILLS: she moves differently! Clear 2 drills to start level 4</div>'
         : first && trainingMode === 'herc' ? '<div class="tut-banner">HERCULES\' DRILLS: small, fast, grumpy. Clear the drill to start level 7</div>'
-        : first && trainingMode === 'allie' ? '<div class="tut-banner">LADY ALLIE\'S DRILLS: some things can\'t be dodged. Clear 2 drills to start level 9</div>' : '';
+        : first && trainingMode === 'allie' ? '<div class="tut-banner">LADY ALLIE\'S DRILLS: some things can\'t be dodged. Clear 2 drills to start level 9</div>'
+        : first && trainingMode === 'throw' ? '<div class="tut-banner">SUPER CORG\'S NEW MOVE: Corgi Lane is teaching him to grab and throw. Clear 2 drills to start level 12</div>' : '';
     clearEntities();
     updateHealthHUD();
     tutorialProgressHUD.style.display = 'none';
@@ -702,6 +712,7 @@ function tutObjective() {
         case 'hercbite': return 'BITE: ' + tutProgress + '/' + tutGoal;
         case 'allieghost': return 'BEAMS: ' + tutProgress + '/' + tutGoal;
         case 'allievan': return 'VANS: ' + tutProgress + '/' + tutGoal;
+        case 'throwball': case 'throwenemy': return galaxy ? galaxy.drillText() : '';
         default: return '';
     }
 }
@@ -738,6 +749,8 @@ function dismissTutorialMsg() {
     } else if (currentTutType === 'health') {
         // one bone per missing heart (more turn up later if any are missed)
         if (tutPhase === 0) { for (let i = currentHealth; i < maxHP(); i++) spawnHealthBone(i); tutPhase = 1; }
+    } else if (currentTutType === 'throwball' || currentTutType === 'throwenemy') {
+        if (tutPhase === 0 && galaxy) { galaxy.drillStart(currentTutType); tutPhase = 1; }
     }
 }
 function spawnHealthBone(i = 0) {
@@ -980,7 +993,7 @@ const BIOMES = [
         { name: 'HERCULES', sub: 'Old town', items: ['herc', 7, 8] },
         { name: 'LADY ALLIE', sub: 'The long night', items: ['allie', 9, 10] },
     ] },
-    { id: 'bridge', name: 'BRIDGE', rows: [{ name: 'THE RIVER', sub: 'Pick your dog', items: [11] }, { name: 'THE WEEKLY GALAXY', sub: 'Meanwhile, at the tower', items: [12] }] },
+    { id: 'bridge', name: 'BRIDGE', rows: [{ name: 'THE RIVER', sub: 'Pick your dog', items: [11] }, { name: 'THE WEEKLY GALAXY', sub: 'Meanwhile, at the tower', items: ['throw', 12] }] },
     { id: 'desert', name: 'DESERT', rows: [] },
     { id: 'cave', name: 'CAVE', rows: [] },
     { id: 'hell', name: 'HELL', rows: [] },
@@ -990,6 +1003,7 @@ const DRILLS = {
     bella: { num: '3.5', name: "Bella's Drills", hero: 'Barky Bella', after: 3, start: () => startBellaTraining() },
     herc: { num: '6.5', name: "Hercules' Drills", hero: 'Hercules', after: 6, start: () => startHercTraining() },
     allie: { num: '8.5', name: "Allie's Drills", hero: 'Lady Allie', after: 8, start: () => startAllieTraining() },
+    throw: { num: '11.5', name: "Super Corg's Drills", hero: 'Super Corg', after: 11, start: () => startThrowTraining() },
 };
 function updateLevelSelectUI() {
     const playable = (b) => b.rows.some(r => r.items.some(i => typeof i !== 'number' || i <= TOTAL_LEVELS));
@@ -1086,6 +1100,7 @@ function startTraining() { trainingMode = 'basic'; startGame('TUTORIAL', null, [
 function startBellaTraining() { trainingMode = 'bella'; startGame('TUTORIAL', null, ['bellajump', 'bellashout']); }
 function startHercTraining() { trainingMode = 'herc'; startGame('TUTORIAL', null, ['hercbite']); }
 function startAllieTraining() { trainingMode = 'allie'; startGame('TUTORIAL', null, ['allieghost', 'allievan']); }
+function startThrowTraining() { trainingMode = 'throw'; startGame('TUTORIAL', null, ['throwball', 'throwenemy']); }
 // PLAY: training first if it hasn't been cleared yet
 addBtnListener('start-btn', playMain);
 addBtnListener('level-select-btn', () => { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); });
@@ -1785,7 +1800,7 @@ function afterResults() {
     const scripts = { 1: [preLevel2Cutscene, go], 2: [postLevel2Cutscene, go], 3: [postLevel3Cutscene, startBellaTraining],
         4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, go],
         8: [postLevel8Cutscene, startAllieTraining], 9: [postLevel9Cutscene, go], 10: [postLevel10Cutscene, () => showHeroPick(11)],
-        11: [postLevel11Cutscene, go], 12: [postLevel12Cutscene, () => startCredits()] };
+        11: [postLevel11Cutscene, startThrowTraining], 12: [postLevel12Cutscene, () => startCredits()] };
     const [script, next] = scripts[level] || [[], initMenu];
     clearEntities();
     endBridge();
@@ -1876,7 +1891,7 @@ function frame(t, render) {
                 hudScore.innerText = tutObjective();
                 tutorialProgressHUD.style.display = 'none';
                 hudLevelInd.style.display = 'block';
-                hudLevelInd.innerText = trainingMode === 'basic' ? 'TRAINING' : trainingMode === 'bella' ? "BELLA'S DRILLS" : trainingMode === 'herc' ? "HERCULES' DRILLS" : trainingMode === 'allie' ? "ALLIE'S DRILLS" : 'TUTORIAL';
+                hudLevelInd.innerText = trainingMode === 'basic' ? 'TRAINING' : trainingMode === 'bella' ? "BELLA'S DRILLS" : trainingMode === 'herc' ? "HERCULES' DRILLS" : trainingMode === 'allie' ? "ALLIE'S DRILLS" : trainingMode === 'throw' ? "SUPER CORG'S DRILLS" : 'TUTORIAL';
             } else hudLevelInd.style.display = 'none';
             hudHealth.style.display = 'flex';
         } else {
@@ -1913,11 +1928,12 @@ function frame(t, render) {
             cullEntities();
             gameState = 'WALK_IN';
         } else if (gameState === 'WALK_IN' && galaxy) {
-            // level 12: no walk-in, Super Corg starts on the roof beside Corgi Lane
+            // level 12 (and its drills): no walk-in, Super Corg starts on the roof beside Corgi Lane
             galaxy.placeHero(corg);
             corg.update(frameTime);
             corg.draw(dtSec);
-            gameState = 'COUNTDOWN'; countdownTimer = params.has('nocount') ? 0 : 3000;
+            if (playMode === 'TUTORIAL') { if (!currentTutType) startNextTutorial(true); else gameState = 'PLAY'; lastSpawn = t; }
+            else { gameState = 'COUNTDOWN'; countdownTimer = params.has('nocount') ? 0 : 3000; }
         } else if (gameState === 'WALK_IN') {
             obstacles.forEach(o => { o.update(obstacles, frameTime); o.draw(dtSec); });
             cullEntities();
@@ -2040,6 +2056,11 @@ function frame(t, render) {
                     } else if (tutPhase === 1 && !obstacles.some(o => o.harmful && !o.counted)) {
                         tutPhase = 2; tutWait = 900;
                     } else if (tutPhase === 2 && (tutWait -= frameTime) <= 0) { tutPhase = 1; spawnAllieHazard(); }
+                } else if (currentTutType === 'throwball' || currentTutType === 'throwenemy') {
+                    if (galaxy && galaxy.drillDone() && tutPhase !== 'congrats') {
+                        tutPhase = 'congrats';
+                        setTimeout(() => { if (playMode === 'TUTORIAL' && tutPhase === 'congrats' && gameState === 'PLAY') showTutorialMsg(doneCard(currentTutType === 'throwball' ? 'NICE ARM!' : 'YEET!')); }, 700);
+                    }
                 } else if (currentTutType === 'bellajump') {
                     if (tutPhase === 1 && icons.length === 0) { tutPhase = 'congrats'; showTutorialMsg(doneCard('YAAAS!')); }
                 } else if (currentTutType === 'bellashout') {
@@ -2224,7 +2245,7 @@ async function boot() {
         const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '4' : '0'), 10);
         for (let i = 0; i < skip; i++) advanceCodec();
     } else if (params.has('tut')) startGame('TUTORIAL', null, params.get('tut').split(','));
-    else if (params.has('train')) { const w = params.get('train'); if (w === 'bella') startBellaTraining(); else if (w === 'herc') startHercTraining(); else if (w === 'allie') startAllieTraining(); else startTraining(); }
+    else if (params.has('train')) { const w = params.get('train'); if (w === 'bella') startBellaTraining(); else if (w === 'herc') startHercTraining(); else if (w === 'allie') startAllieTraining(); else if (w === 'throw') startThrowTraining(); else startTraining(); }
     else if (params.has('settings')) openSettings('MENU');
     else if (params.has('credits')) startCredits();
     else if (params.has('board')) $('score-btn').click();

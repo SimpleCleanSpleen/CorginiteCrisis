@@ -54,6 +54,16 @@ export function tutCard(type) {
             'You can\'t jump it and you can\'t outrun it. Ghost right before it hits.',
             'She jumps twice, too. Very elegantly.',
         ], 'ghost through 2 Express Vans.'),
+        throwball: () => card('GRAB & THROW', [
+            `<b>Hold ${L.dash}</b> next to a tennis ball to grab it (on a phone: swipe once to grab, again to throw). Super Corg hovers right where he is.`,
+            `Aim with ${L.move} (up and down too, and diagonals), then <b>let go</b> to throw.`,
+            'Grab the ball on the left, then the one on the right. Then Corgi Lane tosses one up: catch it before it falls and throw it!',
+        ], 'throw 3 tennis balls.'),
+        throwenemy: () => card('THROW THE BAD GUYS', [
+            `Lizards and drones can be grabbed the same way: <b>hold ${L.dash}</b> right next to one.`,
+            'Aim and let go. Whatever you throw knocks other enemies off the tower too.',
+            'Lizards see a straight throw coming and jump aside. Bounce one off something to surprise them.',
+        ], 'grab and throw 3 enemies (at least one lizard and one drone).'),
     };
     return cards[type] ? cards[type]() : '';
 }
