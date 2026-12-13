@@ -12,7 +12,7 @@ import { reportCrash, fetchCrashes } from './crashlog.js';
 import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, makeShadow, placeShadow, groundBlast, updateBlasts } from './fx.js';
 import { Obstacle, Lizard, Truck, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
 import { Hero, initHeroes, heroModels } from './hero.js';
-import { tutCard, doneCard } from './tutorials.js';
+import { tutCard, doneCard, tutTabs } from './tutorials.js';
 import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene } from './story.js';
 import { BridgeRun } from './bridgeplay.js';
 import { GalaxyRun } from './galaxyplay.js';
@@ -31,7 +31,7 @@ import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone,
 import { sfx, setSfxVolume } from './sfx.js';
 import { music } from './music.js';
 import { Credits } from './credits.js';
-import { DEVICES, lastDevice, noteDevice, isPad, padType, labels, controlsHTML } from './controls.js';
+import { DEVICES, deviceListeners, lastDevice, noteDevice, isPad, padType, labels, controlsHTML } from './controls.js';
 // night missions get the creepy theme, Bella's dusk level gets her groove; the boss
 // and Hercules have their own tracks
 const trackFor = (theme) => theme === 'night' ? 'night' : theme === 'dusk' ? 'dusk' : 'day';
@@ -696,12 +696,27 @@ function startNextTutorial(isInitial) {
     clearEntities();
     updateHealthHUD();
     tutorialProgressHUD.style.display = 'none';
-    const cardHtml = tutCard(currentTutType);
+    tutIntro = intro; tutDev = lastDevice(); tutDevPicked = false;
     if (currentTutType === 'sploot' || currentTutType === 'groundbomb' || currentTutType === 'bellashout' || currentTutType === 'hercbite' || currentTutType === 'allieghost') tutGoal = 3;
     if (currentTutType === 'allievan') tutGoal = 2;
     if (currentTutType === 'health') { currentHealth = 1; updateHealthHUD(); }
-    showTutorialMsg(intro + cardHtml);
+    showTutorialMsg(tutCardHTML());
 }
+// a drill's card: tabs for each input device, opened on the one the player last used
+let tutIntro = '', tutDev = 'keyboard', tutDevPicked = false;
+function tutCardHTML() { return tutIntro + tutTabs(tutDev) + `<div class="tut-panel">${tutCard(currentTutType, tutDev)}</div>`; }
+function showTutDev(dev) {
+    tutDev = dev;
+    if (gameState === 'TUTORIAL_TEXT' && tutPhase !== 'congrats' && tutorialMsgBox.querySelector('.tut-tabs')) tutorialMsgBox.innerHTML = tutCardHTML();
+}
+tutorialMsgBox.addEventListener('click', (e) => {
+    const b = e.target.closest('.ctl-tab');
+    if (!b) return;
+    e.stopPropagation();
+    tutDevPicked = true; showTutDev(b.dataset.tab);
+});
+// switching devices while a card is up shows that device's directions (unless a tab was picked by hand)
+deviceListeners.push((d) => { if (!tutDevPicked) showTutDev(d); });
 function tutObjective() {
     switch (currentTutType) {
         case 'movement': return 'MAIL: ' + Math.min(score, 4) + '/4';
@@ -1284,11 +1299,12 @@ function getGameTouch(t) {
     if (window.innerHeight > window.innerWidth) return { x: t.clientY, y: window.innerWidth - t.clientX };
     return { x: t.clientX, y: t.clientY };
 }
-let leftTouch = { active: false }, rightTouch = { active: false };
+let leftTouch = { active: false }, rightTouch = { active: false }, lastTouchAt = -1e9;
 const TAP_THRESHOLD = 30, TIME_THRESHOLD = 300;
 window.addEventListener('touchstart', (e) => {
     noteDevice('touch');
-    if (e.target.closest('.menu-btn') || e.target.closest('#codec-menu')) return;
+    lastTouchAt = performance.now();
+    if (e.target.closest('.menu-btn') || e.target.closest('#codec-menu') || e.target.closest('.ctl-tab')) return;
     sfx.unlock();
     if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') { e.preventDefault(); return; } // only the NEXT button advances
     const gameW = window.innerHeight > window.innerWidth ? window.innerHeight : window.innerWidth;
@@ -1401,7 +1417,8 @@ window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = false;
 });
 window.addEventListener('mousedown', (e) => {
-    if (!isPad(lastDevice())) noteDevice('keyboard');
+    // phones fire a pretend mouse click after each tap: that isn't a switch to mouse and keyboard
+    if (!isPad(lastDevice()) && performance.now() - lastTouchAt > 1500) noteDevice('keyboard');
     if (e.target.closest('.menu-btn') || e.target.closest('#codec-menu')) return;
     sfx.unlock();
     if (gameState === 'VIEWER' && viewer) { viewer.drag = e.clientX; return; }

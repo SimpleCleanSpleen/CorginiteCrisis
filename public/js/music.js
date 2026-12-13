@@ -1,4 +1,5 @@
-// Soundtrack: three songs by Luna (assets/*.m4a), looped gaplessly with WebAudio.
+// Soundtrack: songs by Luna (assets/*.m4a), looped gaplessly with WebAudio. All of them are
+// listed in the credits (index.html), including ones not used in a level yet.
 //   "I Sense Evil"          - the upbeat music: menu, day, dusk, Hercules
 //   "Credits"               - the end credits
 //   "Reptiles"              - creepy night missions (level 2)

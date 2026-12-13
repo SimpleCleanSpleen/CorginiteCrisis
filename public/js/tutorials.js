@@ -1,14 +1,21 @@
 // Tutorial instruction cards. Button names match whatever the player last used
 // (keyboard, touch or a controller).
-import { labels } from './controls.js';
+import { labels, DEVICES, DEVICE_NAMES } from './controls.js';
 
+// folder tabs, one per input device, like the Controls screen (game.js switches them)
+export function tutTabs(dev) {
+    return `<div class="ctl-tabs tut-tabs" role="tablist">${DEVICES.map(d => `<button class="ctl-tab${d === dev ? ' active' : ''}" data-tab="${d}" role="tab">${d === 'keyboard' ? '⌨ ' : d === 'touch' ? '✋ ' : ''}${DEVICE_NAMES[d]}</button>`).join('')}</div>`;
+}
+
+let cardDev;   // the device tab being shown (see tutCard)
 function card(title, steps, goal) {
     return `<h2>${title}</h2><ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol>`
-        + `<div class="tut-goal">GOAL: ${goal}</div><div class="tut-go">${labels().go}</div>`;
+        + `<div class="tut-goal">GOAL: ${goal}</div><div class="tut-go">${labels(cardDev).go}</div>`;
 }
 export const doneCard = (word) => `<h2>${word}</h2><div class="tut-go">Drill complete! ${labels().go.replace('start', 'continue')}</div>`;
-export function tutCard(type) {
-    const L = labels();
+export function tutCard(type, dev) {
+    cardDev = dev;
+    const L = labels(dev), touch = dev === 'touch';
     const cards = {
         movement: () => card('FLY & MOVE', [
             `Press JUMP to flap upward: ${L.jump}. Keep pressing it to stay in the air.`,
@@ -55,13 +62,15 @@ export function tutCard(type) {
             'She jumps twice, too. Very elegantly.',
         ], 'ghost through 2 Express Vans.'),
         throwball: () => card('GRAB & THROW', [
-            `<b>Hold ${L.dash}</b> next to a tennis ball to grab it (on a phone: swipe once to grab, again to throw). Super Corg hovers right where he is.`,
-            `Aim with ${L.move} (up and down too, and diagonals), then <b>let go</b> to throw.`,
+            touch ? `Next to a tennis ball, ${L.dash} to <b>grab</b> it. Super Corg hovers right where he is.`
+                : `<b>Hold ${L.dash}</b> next to a tennis ball to grab it. Super Corg hovers right where he is.`,
+            touch ? '<b>Drag on the left side</b> to aim (up and down too, and diagonals), then <b>swipe up again</b> to throw.'
+                : `Aim with ${L.move} (up and down too, and diagonals), then <b>let go</b> to throw.`,
             'Grab the ball on the left, then the one on the right. Then Corgi Lane tosses one up: catch it before it falls and throw it!',
         ], 'throw 3 tennis balls.'),
         throwenemy: () => card('THROW THE BAD GUYS', [
-            `Lizards and drones can be grabbed the same way: <b>hold ${L.dash}</b> right next to one.`,
-            'Aim and let go. Whatever you throw knocks other enemies off the tower too.',
+            touch ? `Lizards and drones can be grabbed the same way: ${L.dash} right next to one.` : `Lizards and drones can be grabbed the same way: <b>hold ${L.dash}</b> right next to one.`,
+            (touch ? 'Aim and swipe up again to throw.' : 'Aim and let go.') + ' Whatever you throw knocks other enemies off the tower too.',
             'Lizards see a straight throw coming and jump aside. Bounce one off something to surprise them.',
         ], 'grab and throw 3 enemies (at least one lizard and one drone).'),
     };

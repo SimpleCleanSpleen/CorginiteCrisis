@@ -13,8 +13,10 @@ function guessDevice() {
 let last = getItem('cc3d_input');
 if (!DEVICES.includes(last)) last = guessDevice();
 export function lastDevice() { return last; }
+// called with the new device whenever the player switches (tutorial cards follow along)
+export const deviceListeners = [];
 export function noteDevice(d) {
-    if (d !== last && DEVICES.includes(d)) { last = d; setItem('cc3d_input', d); }
+    if (d !== last && DEVICES.includes(d)) { last = d; setItem('cc3d_input', d); deviceListeners.forEach(f => f(d)); }
 }
 export const isPad = (d) => d === 'xbox' || d === 'switch' || d === 'playstation';
 
