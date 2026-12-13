@@ -30,7 +30,7 @@ export const LEVELS = {
     11: { name: 'Bridge Out', theme: 'day', bridge: true, pick: true, cross: true, survive: 90, noMail: true, lizards: true, lizardCap: 6, watch: 0, par: 95 },
     // galaxy: defend Corgi Lane on the roof of The Weekly Galaxy (galaxyplay.js):
     // three waves of climbers and drones, then KING KOMODZILLA
-    12: { name: 'Stop the Presses', theme: 'day', galaxy: true, noMail: true, par: 170 },
+    12: { name: 'Stop the Presses', theme: 'night', galaxy: true, noMail: true, par: 170, track: 'forces' },
 };
 // mail needed to clear a level (0 = survival / boss)
 export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v.goal || 0]));

@@ -211,6 +211,9 @@ export class Obstacle {
                             } else if (other.type === 'mailman' || other.type === 'bike' || other.type === 'truck' || other.type === 'van' || other.type === 'dummy') {
                                 this.markedForDeletion = true;
                                 groundBlast(this.x + this.w / 2, obsArray);
+                            } else if (other.type === 'drone' && !other.isFalling && other.galaxy) {
+                                // level 12: its fall speed comes from RaidDrone (the formula below assumes the street is at the bottom of the screen)
+                                other.knock(Math.sign(other.x - this.x) || 1);
                             } else if (other.type === 'drone' && !other.isFalling) {
                                 other.isFalling = true;
                                 other.fallVy = (SCREEN_HEIGHT - other.y) / ((G.SCREEN_WIDTH / 4) / G.currentObsSpeed);

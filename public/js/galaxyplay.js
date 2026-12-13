@@ -63,16 +63,19 @@ const TOWER_TOP = FLOOR_Y - (780 - 610) * TS;   // px: where the main tower step
 const droneX = () => Math.max(WING_OUT + 110, (G.SCREEN_WIDTH || 1600) / 2 - 110);
 // the side lizard lanes go up the wings close to their outer edges
 const SIDE_X = WING_OUT - 58;
-const MON_LANE = 320;                       // KING KOMODZILLA's three lanes: the middle, and out over the wings
+const MON_LANE = 320;                       // KING KOMODZILLA's three lanes are 'about this far apart' (see Monitor.laneX)
 // how far in front of the tower (z) a climber's middle sits so its hands and
 // feet touch the face without sinking in: the sign and the main face, the wings
 const CLIMB_Z = { mid: -4, wing: -16 };
 // how lizards see thrown things coming: only their first, unbounced flight
 const REACT = { dist: 230, chance: 0.75 };          // climbers: notice from this far away, this often
-const BOSS_REACT = { dist: 80, chance: 0.95, cool: 0.9 };
+const BOSS_REACT = { dist: 260, chance: 0.5, cool: 1.6 };   // KING KOMODZILLA: no sharper than the little ones (a bit slower, being so big)
 const WEAR_MAX = 5;                         // seconds a drone holds KING KOMODZILLA before it gives out
-const BOSS_LEAVE = 3.9;                     // ...and he knows to jump off before then
-const BOSS_Z = { wall: 30, drone: 44 };
+const BOSS_LEAVE = 3.9;
+// KING KOMODZILLA's throw, in seconds from the grab: his hand reaches out and closes
+// round it, it struggles while he stares Super Corg down, he winds up, and throws
+const GRIP_T = { reach: 0.4, hold: 1.4, wind: 2.0 };                     // ...and he knows to jump off before then
+const BOSS_Z = { wall: 30, drone: 44, side: 0 };
 export const ROOF_HALF = 140;               // half the crown roof's width
 const LANE_Z = -80;                         // Lane stands back on the roof, in front of the pedestal
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3, FACE_WALL = Math.PI / 2;
@@ -110,7 +113,7 @@ const NEWS_BOSS = [
 const NEWS_RESCUE = [['chief', "He's hurt! NOW, Olsnout! Drop the ladder!"]];
 const NEWS_ABOARD = [['lane', 'Thank you, boys!'], ['chief', 'Miss Lane is safe! Now get him, Super Corg!']];
 const NEWS_PHASE2 = [
-    [['cub', "He's throwing lizards, Chief!"], ['chief', 'Then catch them, Super Corg! Hold SHIFT!']],
+    [['cub', "He's throwing lizards, Chief!"], ['chief', 'Catch them, Super Corg! Hit SHIFT just as they reach you!']],
     [['lane', 'Be careful, Super Corg!']],
     [['chief', 'Hold the front page!']],
     [['cub', 'Jeepers, what a scoop!', 'flash']],
@@ -430,6 +433,14 @@ class Climber {
             this.z += (zt - this.z) * Math.min(1, dtSec * 8);
         }
         this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2), this.z);
+        if (this.bossGrip) {
+            // in KING KOMODZILLA's fist: squirming, kicking and screaming
+            this.pivot.rotation.z = Math.sin(performance.now() / 70) * 0.22;
+            this.yaw += (FACE_RIGHT * 0.5 - this.yaw) * Math.min(1, dtSec * 10);
+            this.inner.rotation.y = this.yaw;
+            this.inner.userData.update(dtSec, 'struggle');
+            return;
+        }
         // a little side-to-side sway as it hauls itself up
         if (this.state !== 'fling' && this.state !== 'thrown') this.pivot.rotation.z = this.onWall ? (this.inner.userData.climbSway || 0) * 0.07 : 0;
         // facing the wall on a face; side-on (toward the tower) on its side
@@ -483,7 +494,15 @@ class RaidDrone extends Obstacle {
     }
     update(obs, frameTime) {
         const dt = frameTime / 1000, run = this.run, c = G.corg;
-        if (this.held || this.thrown || this.bossGrip || this.bossShot) { this.wobbleTimer += this.wobbleSpeed * G.dt; return; }   // Super Corg (or KING KOMODZILLA) has it
+        if (this.bossGrip) {
+            // in the big lizard's fist: rotors racing, sputtering and throwing sparks
+            this.wobbleTimer += this.wobbleSpeed * 4 * G.dt;
+            this.rotation = Math.sin(performance.now() / 40) * 0.18 + Math.sin(performance.now() / 97) * 0.1;
+            if (Math.random() < dt * 14) spawnParticles(this.x + this.w / 2 + rnd(-this.w * 0.4, this.w * 0.4), this.y + this.h * rnd(0.1, 0.5), ['#FFE070', '#FF9A3A', '#FFFFFF', '#6B6B6B'], 3);
+            return;
+        }
+        if (this.held || this.thrown || this.bossShot) { this.wobbleTimer += this.wobbleSpeed * G.dt; return; }   // Super Corg (or KING KOMODZILLA) has it
+        if (this.isFalling && this.fallVy < 6) this.fallVy = 9;   // never left hanging in the air
         // worn out by the big lizard: once he's had it for long enough, down it goes
         if (this.worn && !this.isFalling) {
             if (!this.rider) this.wear(dt);
@@ -508,6 +527,13 @@ class RaidDrone extends Obstacle {
             }
             if (this.leaving) { tx = this.side * 2 * G.SCREEN_WIDTH; ty = -600; }
             else if (this.carrier) { tx = run.laneX + this.side * 120; ty = ROOF_Y - this.h - 6; }
+            else if (run.laneSafe) {
+                // Lane's off the roof: hang about beside the tower for a while (ammo for the big lizard), then go home
+                if (this.idleX == null) { this.idleX = rnd(220, 430); this.idleY = rnd(ROOF_Y - 140, ROOF_Y + 260); this.idleT = rnd(9, 13); }
+                this.idleT -= dt;
+                if (this.idleT <= 0 && !this.rider) this.leaving = true;
+                tx = run.cx + this.side * this.idleX; ty = this.idleY;
+            }
             else { tx = run.laneX; ty = ROOF_Y - 52 - this.h * 0.65; }
             const dx = tx - (this.x + this.w / 2), dy = ty - this.y, d = Math.hypot(dx, dy);
             const step = Math.min(d, this.v * dt * (this.leaving ? 2.2 : 1) * (this.rider && this.rider.isBoss ? 0.6 : 1));
@@ -582,6 +608,8 @@ class Monitor {
         this.markedForDeletion = false; this.movingRight = false; this.currentWobble = 0;
         this.w = LIZ_W() * 2.3; this.h = LIZ_H() * 2.3;
         this.x = run.cx - this.w / 2; this.y = Math.min(run.camY + SCREEN_HEIGHT + 30, STREET_Y - this.h);
+        this.spawnY = this.y;   // Lane's butt bump sends him all the way back down to here
+        this.sway = 1;
         this.hp = BOSS_HP; this.maxHp = BOSS_HP;
         this.state = 'climb'; this.stun = 0; this.invuln = 0; this.t = 0;
         this.roarT = 5;
@@ -600,11 +628,26 @@ class Monitor {
         this.yaw = FACE_WALL;
         this.inner.rotation.y = FACE_WALL;
         this.pivot.add(this.inner);
+        // a point in each fist, to hold what he grabs
+        this.human = this.inner.userData.human;
+        this.hands = this.human.userData.parts.arms.map(a => { const h = new THREE.Object3D(); h.position.set(0, -27, 0); a.el.add(h); return h; });
+        this.throwPose = 0;
         G.actors.add(this.pivot);
         sfx.bossRoar();
     }
     get alive() { return !this.markedForDeletion && this.state !== 'fling'; }
     get onDrone() { return this.state === 'ride' || this.state === 'hang'; }
+    // where his middle goes in a lane at height y, like the little ones: the middle of the
+    // face; the side lanes up a wing's face, then (once he's over the wing roof) up
+    // the side of the main tower and the crown, side-on
+    laneX(lane, y) {
+        const cx = this.run.cx;
+        if (!lane) return cx;
+        y = y != null ? y : this.y;
+        if (y + this.h * 0.8 > FLOOR_Y) return cx + lane * WING_X;
+        return cx + lane * ((y + this.h * 0.5 > TOWER_TOP ? TOWER_HALF : CROWN_HALF) + this.w * 0.26);
+    }
+    get sideOn() { return this.state === 'climb' && this.lane !== 0 && this.y + this.h * 0.8 <= FLOOR_Y; }
     update(obs, frameTime) {
         const dt = frameTime / 1000, run = this.run;
         this.t += dt;
@@ -628,10 +671,14 @@ class Monitor {
             if (this.hunt) run.add(new Climber(run, 'below', { lane: this.lane, climb: 80 }));
         }
         if (this.hunt && this.state !== 'leap') this.updateThrow(dt);
+        if (this.throwPose > 0) this.throwPose -= dt;
         if (this.state === 'leap') return this.updateLeap(dt);
+        // holding on with one hand while the other's busy: he stays put
+        if ((this.grip || this.throwPose > 0) && this.state === 'climb' && !(this.slip > 0) && this.stun <= 0) return;
         if (this.onDrone) return this.updateDrone(dt);
         // ---- on the wall
-        if (this.slip > 0) { const s = Math.min(this.slip, 520 * dt); this.y += s; this.slip -= s; if (this.y > STREET_Y - this.h) { this.y = STREET_Y - this.h; this.slip = 0; } }
+        if (this.slip > 0) { const s = Math.min(this.slip, (this.slipV || 520) * dt); this.y += s; this.slip -= s; if (this.y > STREET_Y - this.h) { this.y = STREET_Y - this.h; this.slip = 0; } }
+        else this.slipV = 0;
         if (this.stun > 0) { this.stun -= dt; return; }
         // he climbs faster as he gets angrier
         const pull = this.inner.userData.climbPull != null ? this.inner.userData.climbPull : 0.6;
@@ -642,14 +689,14 @@ class Monitor {
             const sp = 75 * (this.y > run.camY + SCREEN_HEIGHT ? 3 : 0.3 + 1.4 * pull);
             this.y += Math.max(-sp * dt, Math.min(sp * dt, ty - this.y));
             this.laneLook -= dt;
-            if (this.laneLook <= 0 && this.hop <= 0) { this.laneLook = rnd(2, 3.5); this.lane = Math.max(-1, Math.min(1, Math.round((c.x + c.w / 2 - run.cx) / MON_LANE))); }
+            if (this.laneLook <= 0 && this.hop <= 0) { this.laneLook = rnd(2, 3.5); const off = c.x + c.w / 2 - run.cx; this.lane = Math.abs(off) < 160 ? 0 : Math.sign(off); }
         } else this.y -= (26 + (this.maxHp - this.hp) * 2) * (this.y > run.camY + SCREEN_HEIGHT ? 3 : 0.3 + 1.4 * pull) * dt;
-        // he shifts between three lanes up the tower, quick as anything when he dodges
-        const tx = this.lane * MON_LANE;
-        this.offX += (tx - this.offX) * Math.min(1, dt * (this.hop > 0 ? 12 : 3));
+        // he shifts between his three lanes, quicker when he dodges (a gentle sway only up the middle)
+        const tx = this.laneX(this.lane) - run.cx;
+        this.offX += (tx - this.offX) * Math.min(1, dt * (this.hop > 0 ? 7 : 3));
         if (this.hop > 0) this.hop -= dt;
-        if (this.vShift) { const k = Math.sign(this.vShift) * Math.min(Math.abs(this.vShift), 1500 * dt); this.y += k; this.vShift -= k; }
-        this.x = run.cx - this.w / 2 + this.offX + Math.sin(this.t * 0.9) * 20;
+        this.sway += ((this.lane === 0 ? 1 : 0) - this.sway) * Math.min(1, dt * 2);
+        this.x = run.cx - this.w / 2 + this.offX + Math.sin(this.t * 0.9) * 20 * this.sway;
         // a drone in reach? jump on it (or grab it from below) and ride it up
         this.droneLook -= dt;
         if (this.droneLook <= 0) {
@@ -657,20 +704,41 @@ class Monitor {
             const d = this.rideCool <= 0 && Math.random() < 0.5 && this.findDrone();
             if (d) this.leapTo(d);
         }
-        if (!this.hunt && this.y <= ROOF_Y - this.h * 0.4) run.laneHit(this);
+        // his hands are over the edge of her roof: at her
+        if (!this.hunt && this.y <= ROOF_Y - this.h * 0.1) run.laneHit(this);
     }
     // phase 2: grab the nearest lizard or drone, hold it up, and throw it at Super Corg
     updateThrow(dt) {
         const run = this.run, c = G.corg;
         if (this.grip) {
             const g = this.grip, e = g.e;
-            if (e.held || e.markedForDeletion || (e instanceof RaidDrone ? e.isFalling : e.state !== 'thrown')) { e.bossGrip = false; this.grip = null; this.throwT = 1; return; }
+            if (e.held || e.markedForDeletion || (e instanceof RaidDrone ? e.isFalling : e.state !== 'thrown')) { this.dropGrip(true); this.throwT = 1; return; }
             g.t += dt;
-            if (c) this.face = Math.sign(c.x + c.w / 2 - (this.x + this.w / 2)) || 1;
-            const k = Math.min(1, g.t / 0.25);
-            const hx = this.x + this.w / 2 + this.face * this.w * 0.12 - e.w / 2, hy = this.y - e.h * 0.55;
-            e.x = g.x0 + (hx - g.x0) * k; e.y = g.y0 + (hy - g.y0) * k;
-            if (g.t >= 0.75) { this.grip = null; e.bossGrip = false; run.bossThrow(e); this.throwT = rnd(2.6, 3.6); }
+            if (c) this.face = Math.sign(c.x + c.w / 2 - (this.x + this.w / 2)) || this.face;
+            // reach: the hand goes out to it, and it's yanked the rest of the way into his fist
+            const hand = this.handAt(g.arm, e);
+            const k = Math.min(1, g.t / GRIP_T.reach), pull = Math.max(0, (k - 0.45) / 0.55);
+            const ease = pull * pull * (3 - 2 * pull);
+            const jig = g.t > GRIP_T.reach ? Math.sin(g.t * 31) * 5 : 0;
+            e.x = g.x0 + (hand.x - g.x0) * ease + jig; e.y = g.y0 + (hand.y - g.y0) * ease;
+            if (e instanceof Climber && ease >= 1) e.z = hand.z;
+            if (g.t >= GRIP_T.reach && !g.yelled) {
+                g.yelled = true;
+                const words = e instanceof Climber ? ['AAAH!', 'HELP!', 'LEMME GO!', 'NOT AGAIN!'] : ['BZZT!', 'MAYDAY!', 'ERROR 404!'];
+                spawnWord(words[Math.floor(Math.random() * words.length)], e.x + e.w / 2 - 60, e.y - 50, 'grump');
+                sfx.hiss();
+            }
+            if (g.t >= GRIP_T.hold && !g.warned) {
+                // the wind-up: he locks eyes with Super Corg
+                g.warned = true;
+                sfx.bossRoar(); G.shake(4);
+                spawnWord(['CATCH!', 'HEADS UP!', 'FETCH THIS!'][Math.floor(Math.random() * 3)], this.x + this.w * 0.3, this.y - 40, 'boss');
+            }
+            if (g.t >= GRIP_T.wind) {
+                this.grip = null; e.bossGrip = false;
+                run.bossThrow(e);
+                this.throwT = rnd(2.6, 3.6); this.throwPose = 0.35; this.throwArm = g.arm;
+            }
             return;
         }
         this.throwT -= dt;
@@ -680,10 +748,56 @@ class Monitor {
         if (e instanceof Climber) { if (e.drone) { e.drone.rider = null; e.drone = null; } e.state = 'thrown'; }
         else if (e.rider && e.rider !== this && e.rider.dropOff) e.rider.dropOff();
         e.bossGrip = true;
-        this.grip = { e, t: 0, x0: e.x, y0: e.y };
+        if (c) this.face = Math.sign(c.x + c.w / 2 - (this.x + this.w / 2)) || this.face;
+        // the arm nearer the camera once he's turned to Super Corg
+        this.grip = { e, t: 0, x0: e.x, y0: e.y, arm: this.face > 0 ? 0 : 1 };
         sfx.hiss();
-        spawnWord(['CATCH!', 'HEADS UP!', 'FETCH THIS!'][Math.floor(Math.random() * 3)], this.x + this.w * 0.3, this.y - 40, 'boss');
     }
+    // where the thing in his fist goes (its middle round the hand), in px; z for a lizard
+    handAt(arm, e) {
+        const v = this.hands[arm].getWorldPosition(new THREE.Vector3());
+        if (e instanceof Climber) return { x: v.x + G.SCREEN_WIDTH / 2 - e.w / 2, y: 450 - v.y - e.h * 0.42, z: v.z + 10 };
+        const p = this.run.toPx(this.hands[arm]);
+        return { x: p.x - e.w / 2, y: p.y - e.h * 0.35, z: 0 };
+    }
+    // lets go of whatever's in his fist: it falls away (or just goes back to normal if it's already gone)
+    dropGrip(quiet) {
+        if (!this.grip) return;
+        const e = this.grip.e;
+        this.grip = null; e.bossGrip = false;
+        if (quiet || e.markedForDeletion || e.held) return;
+        if (e instanceof Climber) e.fling(this.face); else e.knock(this.face);
+    }
+    // the throwing arm's pose for this moment of the grab (see models.js 'grab')
+    grabPose() {
+        const c = G.corg, g = this.grip;
+        const sx = this.x + this.w / 2, sy = this.y + this.h * 0.3;
+        // head and eyes on Super Corg
+        let look = 0;
+        if (c) look = Math.max(-0.6, Math.min(0.6, Math.atan2(sy - (c.y + c.h / 2), Math.abs(c.x + c.w / 2 - sx) + 1)));
+        const angTo = (tx, ty) => Math.atan2(Math.abs(tx - sx), ty - sy);   // 0 down, PI/2 straight ahead, PI up
+        const ease = (k) => k * k * (3 - 2 * k);
+        if (!g) {
+            // the follow-through
+            const k = ease(1 - Math.max(0, this.throwPose) / 0.35);
+            return { arm: this.throwArm, sh: 3.7 + (1.1 - 3.7) * Math.min(1, k * 2.5), el: 0.2, lean: -0.3, headZ: look, glare: 1, snarl: 1, eyeY: look };
+        }
+        const t = g.t, e = g.e;
+        if (t < GRIP_T.reach) {
+            // the hand shoots out toward it
+            const k = ease(Math.min(1, t / (GRIP_T.reach * 0.6)));
+            const a = angTo(e.x + e.w / 2, e.y + e.h / 2);
+            return { arm: g.arm, sh: 0.6 + (a - 0.6) * k, el: 0.9 - 0.8 * k, shx: 0.15, lean: -0.1 * k, headZ: look * 0.5, glare: 0.3 };
+        }
+        if (t < GRIP_T.hold) {
+            // holding it out in front, fist round its middle, while it fights to get free
+            return { arm: g.arm, sh: 1.45 + Math.sin(t * 23) * 0.07, el: 0.55 + Math.sin(t * 17) * 0.05, lean: 0, headZ: look, glare: Math.min(1, (t - GRIP_T.reach) * 2), eyeY: look, snarl: 0.4 };
+        }
+        // the wind-up: slowly back over his shoulder, leaning back, glaring
+        const k = ease(Math.min(1, (t - GRIP_T.hold) / (GRIP_T.wind - GRIP_T.hold)));
+        return { arm: g.arm, sh: 1.45 + (3.7 - 1.45) * k, el: 0.55 + 0.5 * k, shx: 0.1 + 0.25 * k, lean: 0.28 * k, headZ: look, glare: 1, eyeY: look, snarl: 0.5 + 0.5 * k };
+    }
+
     findAmmo() {
         const mx = this.x + this.w / 2, my = this.y + this.h / 2;
         let best = null, bd = 500;
@@ -709,7 +823,9 @@ class Monitor {
         return best;
     }
     leapTo(d) {
-        this.leap = { t: 0, dur: 0.6, x0: this.x, y0: this.y, drone: d, above: this.y + this.h * 0.5 < d.y + d.h * 0.5 };
+        this.dropGrip();
+        // always up onto it (hanging off the bottom of one looks silly on someone his size)
+        this.leap = { t: 0, dur: 0.6, x0: this.x, y0: this.y, drone: d, above: true };
         this.state = 'leap'; this.slip = 0; this.vShift = 0; this.stun = 0;
         this.face = Math.sign(d.x + d.w / 2 - (this.x + this.w / 2)) || 1;
         sfx.hiss();
@@ -718,12 +834,13 @@ class Monitor {
     // back onto the wall, in whichever lane is nearest (or the one given)
     leapToWall(lane) {
         const run = this.run;
+        this.dropGrip();
         if (this.drone) { this.drone.rider = null; this.drone = null; }
         const cxOff = this.x + this.w / 2 - run.cx;
         if (lane == null) lane = Math.max(-1, Math.min(1, Math.round(cxOff / MON_LANE)));
-        const x1 = run.cx - this.w / 2 + lane * MON_LANE;
         // never back on the wall right at the top (that would hit Lane straight away)
-        const y1 = Math.max(ROOF_Y - this.h * 0.3 + 30, this.y + 30);
+        const y1 = Math.max(ROOF_Y - this.h * 0.1 + 40, this.y + 30);
+        const x1 = this.laneX(lane, y1) - this.w / 2;
         this.leap = { t: 0, dur: 0.55, x0: this.x, y0: this.y, x1, y1, lane };
         this.state = 'leap';
         this.rideCool = 2.5; this.safeT = 1.5;
@@ -752,7 +869,8 @@ class Monitor {
             G.shake(6); sfx.thwack();
         } else {
             this.state = 'climb'; this.lane = L.lane;
-            this.offX = this.x + this.w / 2 - this.run.cx - Math.sin(this.t * 0.9) * 20;
+            this.sway = this.lane === 0 ? 1 : 0;
+            this.offX = this.x + this.w / 2 - this.run.cx - Math.sin(this.t * 0.9) * 20 * this.sway;
         }
     }
     updateDrone(dt) {
@@ -778,36 +896,16 @@ class Monitor {
             run.laneHit(this);
         }
     }
-    get onWall() { return (this.state === 'climb' || this.onDrone) && this.stun <= 0 && this.dodgeCool <= 0; }
-    // a much sharper eye than the little ones: jumps to whichever lane is farthest from the hit
+    get onWall() { return this.state === 'climb' && this.stun <= 0 && this.dodgeCool <= 0 && this.hop <= 0; }
+    // no sharper than the little lizards: from the wall only, one lane over, and only if the throw will miss him there
     dodge(hitX, shot, pad) {
         if (!this.onWall) return false;
         const r = this.body();
-        if (this.onDrone) {
-            // bail off the drone to a lane on the wall the throw misses
-            const lanes = [-1, 0, 1].filter(l => !predictHit(shot, { x: this.run.cx + l * MON_LANE - r.w / 2, y: r.y + 30, w: r.w, h: r.h }, 0, pad));
-            if (!lanes.length) return false;
-            lanes.sort((a, b) => Math.abs(this.run.cx + b * MON_LANE - hitX) - Math.abs(this.run.cx + a * MON_LANE - hitX));
-            this.leapToWall(lanes[0]); this.leap.dur = 0.35; this.dodgeCool = BOSS_REACT.cool;
-            spawnWord('MISSED ME!', this.x + this.w * 0.3, this.y - 40, 'boss');
-            return true;
-        }
-        const opts = [-1, 0, 1].filter(l => l !== this.lane
-            && !predictHit(shot, { x: r.x + (l - this.lane) * MON_LANE, y: r.y, w: r.w, h: r.h }, 30, pad));
-        if (!opts.length) {
-            // nowhere safe to the sides (a throw straight across): drop down the wall, or spring up it
-            for (const dy of [-0.65 * r.h, 0.75 * r.h, -0.95 * r.h, 1.1 * r.h]) {
-                if (predictHit(shot, { x: r.x, y: r.y + dy, w: r.w, h: r.h }, 30, pad)) continue;
-                this.slip = 0; this.vShift = dy; this.hop = 0.3; this.dodgeCool = BOSS_REACT.cool;
-                sfx.hiss();
-                spawnWord(dy > 0 ? 'HA!' : 'TOO SLOW!', this.x + this.w * 0.3, this.y - 40, 'boss');
-                return true;
-            }
-            return false;
-        }
-        opts.sort((a, b) => Math.abs(this.run.cx + b * MON_LANE - hitX) - Math.abs(this.run.cx + a * MON_LANE - hitX));
-        this.lane = opts[0];
-        this.hop = 0.3; this.dodgeCool = BOSS_REACT.cool;
+        let opts = (this.lane === 0 ? [-1, 1] : [0]).filter(l => !predictHit(shot, { x: r.x + this.laneX(l) - this.laneX(this.lane), y: r.y, w: r.w, h: r.h }, 0, pad));
+        if (!opts.length) return false;
+        opts.sort((a, b) => Math.abs(this.laneX(b) - hitX) - Math.abs(this.laneX(a) - hitX));
+        this.lane = opts.length > 1 && Math.random() > 0.75 ? opts[1] : opts[0];
+        this.hop = 0.45; this.dodgeCool = BOSS_REACT.cool;
         sfx.hiss();
         spawnWord(['TOO SLOW!', 'MISSED ME!', 'HSSS!'][Math.floor(Math.random() * 3)], this.x + this.w * 0.3, this.y - 40, 'boss');
         return true;
@@ -815,8 +913,11 @@ class Monitor {
     // Lane's butt bump sends him back down the wall (off any drone)
     bumped() {
         if (this.drone) { this.drone.rider = null; this.drone = null; }
-        if (this.state !== 'climb') { this.state = 'climb'; this.lane = 0; this.offX = this.x + this.w / 2 - this.run.cx; this.y = Math.max(this.y, ROOF_Y - this.h * 0.35); }
-        this.slip = 300; this.stun = 1.3; sfx.bossHit();
+        if (this.state !== 'climb') { this.state = 'climb'; this.lane = 0; this.sway = 1; this.offX = this.x + this.w / 2 - this.run.cx; this.y = Math.max(this.y, ROOF_Y - this.h * 0.35); }
+        // all the way back down to where he started, fast
+        this.slip = Math.max(300, this.spawnY - this.y); this.slipV = 1100;
+        this.stun = this.slip / 1100 + 0.6; sfx.bossHit();
+        spawnWord('WHOOOA!', this.x + this.w * 0.3, this.y - 40, 'boss');
     }
     damage(n) {
         if (this.invuln > 0 || this.state === 'fling') return;
@@ -825,6 +926,7 @@ class Monitor {
         if (this.hp > 0 && this.hp <= this.maxHp / 2 && !this.run.phase2) this.run.startPhase2();
         // knocked down the wall (off a drone and back onto the wall, lower down), away from the roof
         const knock = this.h * BOSS_KNOCK;
+        if (this.hp > 0 && this.grip) this.dropGrip();   // hit mid-wind-up: he drops it
         if (this.hp > 0) {
             if (this.state === 'climb') { this.slip = Math.max(this.slip || 0, knock); this.vShift = 0; }
             else if (this.onDrone) { this.leapToWall(); this.leap.y1 = Math.min(STREET_Y - this.h, this.leap.y1 + knock); }
@@ -834,7 +936,7 @@ class Monitor {
         spawnParticles(this.x + this.w / 2, this.y + this.h * 0.2, ['#8D4645', '#DA6A5C', '#EBD188'], 30);
         if (this.hp <= 0) {
             if (this.drone) { this.drone.rider = null; this.drone = null; }
-            if (this.grip) { const e = this.grip.e; e.bossGrip = false; this.grip = null; if (e instanceof Climber) e.fling(1); else e.knock(1); }
+            this.dropGrip();
             this.state = 'fling';
             const c = G.corg;
             const dir = c ? Math.sign(this.x + this.w / 2 - (c.x + c.w / 2)) || 1 : 1;
@@ -855,18 +957,22 @@ class Monitor {
     }
     onHero() { return this.state === 'fling'; }
     draw(dtSec) {
-        const onWall = this.state === 'climb';
-        this.z += ((onWall ? BOSS_Z.wall : BOSS_Z.drone) - this.z) * Math.min(1, dtSec * 6);
+        const onWall = this.state === 'climb', side = this.sideOn;
+        this.z += ((side ? BOSS_Z.side : onWall ? BOSS_Z.wall : BOSS_Z.drone) - this.z) * Math.min(1, dtSec * 6);
         this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2), this.z);
         this.pivot.visible = this.state === 'fling' || !(this.invuln > 0 && Math.floor(performance.now() / 80) % 2 === 0);
         if (this.state !== 'fling') {
-            this.pivot.rotation.z = onWall && this.stun <= 0 && !this.grip ? (this.inner.userData.climbSway || 0) * 0.05 : 0;
+            const busy = this.grip || this.throwPose > 0;
+            this.pivot.rotation.z = onWall && this.stun <= 0 && !busy ? (this.inner.userData.climbSway || 0) * 0.05 : 0;
             // turned side-on to throw
-            const target = onWall && !this.grip ? FACE_WALL : this.face > 0 ? FACE_RIGHT : FACE_LEFT;
+            // facing the wall up a face; side-on, toward the tower, up its side
+            const target = side && !busy ? (this.lane < 0 ? 0 : -Math.PI) : onWall && !busy ? FACE_WALL : this.face > 0 ? FACE_RIGHT : FACE_LEFT;
             this.yaw += (target - this.yaw) * Math.min(1, dtSec * 8);
             this.inner.rotation.y = this.yaw;
         }
-        const pose = this.state === 'fling' || this.state === 'leap' ? 'leap' : this.stun > 0 || this.grip ? 'hiss'
+        const grabbing = this.state !== 'fling' && (this.grip || this.throwPose > 0);
+        this.human.userData.grabPose = grabbing ? this.grabPose() : null;
+        const pose = this.state === 'fling' || this.state === 'leap' ? 'leap' : grabbing ? 'grab' : this.stun > 0 ? 'hiss'
             : this.state === 'ride' ? 'stalk' : this.state === 'hang' ? 'hang' : 'wallclimb';
         this.inner.userData.update(dtSec, pose);
     }
@@ -875,7 +981,7 @@ class Monitor {
         return this.body();
     }
     body() {
-        return { x: this.x + this.w * 0.25, y: this.y + this.h * 0.08, w: this.w * 0.5, h: this.h * 0.85 };
+        return { x: this.x + this.w * 0.18, y: this.y + this.h * 0.05, w: this.w * 0.64, h: this.h * 0.9 };
     }
     remove() { if (this.drone) this.drone.rider = null; G.actors.remove(this.pivot); disposeModel(this.pivot); }
 }
@@ -1153,6 +1259,28 @@ export class GalaxyRun {
         C.m.userData.flash();
         sfx.click();
     }
+    // once she's aboard, Lane lobs Super Corg a tennis ball underhand every few seconds:
+    // a gentle arc right to him, easy to catch (SHIFT) and throw at the big lizard
+    chopperToss(dt) {
+        const C = this.chopper, c = G.corg;
+        if (!this.laneAboard || this.phase !== 'boss' || C.mode !== 'station' || !c || c.scripted || G.gameState !== 'PLAY') return;
+        if (this.held || this.shots.some(s => s.chop)) { C.tossT = Math.max(C.tossT || 0, 1.5); return; }
+        C.tossT = (C.tossT == null ? 2 : C.tossT) - dt;
+        if (C.tossT > 0) return;
+        C.tossT = rnd(4, 5.5);
+        const from = this.toPx(C.lanePass);
+        from.y -= 30;
+        const tx = c.x + c.w / 2, ty = c.y + c.h * 0.3;
+        if (Math.hypot(tx - from.x, ty - from.y) < 120) return;
+        const T = Math.max(0.9, Math.min(1.5, Math.hypot(tx - from.x, ty - from.y) / 700)), g = THROW_GRAVITY.ball;
+        const m = buildTennisBall(BALL_R);
+        this.group.add(m);
+        const dir = Math.sign(tx - from.x) || 1;
+        this.shots.push({ kind: 'ball', lane: true, chop: true, obj: m, x: from.x, y: from.y, vx: (tx - from.x) / T, vy: (ty - from.y) / T - 0.5 * g * T,
+            t: 0, hits: new Set(), seen: new Set(), combo: 0, target: null, homeT: 0, spin: dir * 6 });
+        sfx.toss();
+        if (Math.random() < 0.4) this.newsSay([['lane', ['Catch, Super Corg!', 'Heads up!', 'Here, use this!'][Math.floor(Math.random() * 3)]]]);
+    }
     updateChopper(dt) {
         const C = this.chopper;
         if (!C) return;
@@ -1181,6 +1309,7 @@ export class GalaxyRun {
         C.chief.userData.update(dt, talking === 'chief' ? 'talk' : 'stand');
         C.cub.userData.update(dt, talking === 'cub' ? 'talk' : 'stand');
         if (C.lanePass.visible) C.lanePass.userData.update(dt, talking === 'lane' ? 'talk' : 'stand');
+        this.chopperToss(dt);
         // Timmy snaps away
         if (C.camUp > 0) { C.camUp -= dt; if (C.camUp <= 0) { C.camFace.visible = false; C.camChest.visible = true; } }
         C.flashT -= dt;
@@ -1261,6 +1390,14 @@ export class GalaxyRun {
             if (e instanceof Climber) { e.z = 30; e.pivot.rotation.z -= (Math.sign(s.vx) || 1) * 7 * dt; }
             else e.rotation += 0.25 * (Math.sign(s.vx) || 1);
             const r = { x: s.x - e.w * 0.28, y: s.y - e.h * 0.3, w: e.w * 0.56, h: e.h * 0.6 };
+            // SHIFT pressed in the moment before it gets to him: caught it
+            if (c && !c.scripted && !this.held && G.gameState === 'PLAY' && G.keys.shift && this.t - (this.shiftPressT || -9) < 0.45) {
+                const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+                if (Math.hypot(s.x - cx, s.y - cy) < GRAB_REACH + Math.max(e.w, e.h) * 0.5 + 40) {
+                    s.done = true; this.grabEnemy(c, e instanceof Climber ? 'lizard' : 'drone', e);
+                    continue;
+                }
+            }
             if (c && !c.scripted && G.gameState === 'PLAY' && colliderect(r, c.getRect())) {
                 if (G.invulnTimer <= 0 && this.hooks.hurtHero) this.hooks.hurtHero();
                 this.endBossShot(s); continue;
@@ -1403,7 +1540,7 @@ export class GalaxyRun {
         // Lane's tosses, and balls that have been thrown, can be caught
         for (const s of this.shots) if (s.kind === 'ball' && (s.lane || s.t > 0.25)) out.push({ kind: 'loose', shot: s, rect: { x: s.x - BALL_R, y: s.y - BALL_R, w: BALL_R * 2, h: BALL_R * 2 } });
         for (const e of this.enemies) {
-            if (!e.alive || e.held || e.isBoss) continue;
+            if (!e.alive || e.held || e.isBoss || e.bossGrip) continue;   // not out of KING KOMODZILLA's hand
             if (e instanceof Climber && e.state !== 'drop') out.push({ kind: 'lizard', obj: e, rect: e.body() });
             else if (e instanceof RaidDrone) out.push({ kind: 'drone', obj: e, rect: e.body() });
         }
@@ -1430,8 +1567,13 @@ export class GalaxyRun {
             this.shots = this.shots.filter(s => s !== best.shot);
             this.held = { kind: 'ball', obj: best.shot.obj, from: best.shot.hover ? 'hover' : best.shot.lane ? 'lane' : 'loose' };
             if (best.shot.lane) spawnWord('NICE CATCH!', cx - 60, c.y - 70, 'allie');
-        } else {
-            const e = best.obj;
+        } else this.grabEnemy(c, best.kind, best.obj);
+    }
+    grabEnemy(c, kind, e) {
+        const cx = c.x + c.w / 2;
+        c.hovering = true; c.grabT = 0.22;
+        if (!this.aim) this.aim = { x: c.facing, y: 0 };
+        {
             if (e.bossShot || e.bossGrip) {
                 // caught one of KING KOMODZILLA's throws (or snatched it out of his hands)
                 e.bossShot = false; e.bossGrip = false;
@@ -1442,8 +1584,11 @@ export class GalaxyRun {
             if (e.drone) { e.drone.rider = null; e.drone = null; }
             if (c.ridingDrone === e) c.ridingDrone = null;
             if (e instanceof RaidDrone) { e.isGuidedDescending = false; }
-            this.held = { kind: best.kind, obj: e };
-            spawnWord(best.kind === 'lizard' ? 'GOTCHA!' : 'CHOMP!', cx - 60, c.y - 70);
+            if (e instanceof RaidDrone) e.rotation = 0;
+            else if (e.pivot) e.pivot.rotation.z = 0;
+            this.held = { kind, obj: e };
+            this.heldFrames = 0;
+            spawnWord(kind === 'lizard' ? 'GOTCHA!' : 'CHOMP!', cx - 60, c.y - 70);
         }
     }
     // where the held thing hangs: from Super Corg's mouth
@@ -1661,6 +1806,7 @@ export class GalaxyRun {
         this.lastHP = G.currentHealth;
         if (!playing) { this.shiftWas = !!G.keys.shift; if (this.held) this.carry(c); return; }
         const down = !!G.keys.shift;
+        if (down && !this.shiftWas) this.shiftPressT = this.t;
         // phones only get a quick swipe, so there it's swipe to grab, swipe again to throw
         const toggle = lastDevice() === 'touch';
         if (down && !this.shiftWas) {
@@ -1745,7 +1891,7 @@ export class GalaxyRun {
         this.add(this.monitor);
         this.trickle = 4; this.droneTrickle = 1.5;
         if (this.hooks.banner) this.hooks.banner(BOSS_NAME + ' IS CLIMBING!', 2600);
-        if (this.hooks.music) this.hooks.music('boss');
+        // (the level's song, Forces, keeps playing through the boss)
     }
     onBossDown() {
         this.phase = 'won'; this.timer = 2.4;
@@ -1878,7 +2024,7 @@ export class GalaxyRun {
                 if (e.y < this.camY + SCREEN_HEIGHT) { sfx.crash(); G.shake(3); }
                 e.markedForDeletion = true; continue;
             }
-            if (e.y > this.camY + SCREEN_HEIGHT + 150 || e.x + e.w < -300 || e.x > SW + 300 || e.y + e.h < this.camY - 700) e.markedForDeletion = true;
+            if (e.y > this.camY + SCREEN_HEIGHT + 150 || e.x + e.w < -100 || e.x > SW + 100 || e.y + e.h < this.camY - 700) e.markedForDeletion = true;
         }
         if (playing) { if (this.drillMode) this.updateDrill(dtSec); else this.updateWaves(dtSec); }
         this.updateGrab(dtSec, playing);

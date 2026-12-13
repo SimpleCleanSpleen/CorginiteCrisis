@@ -257,7 +257,8 @@ function startGame(mode, devEnemy, tutList, startLevel) {
     Object.keys(keys).forEach(k => keys[k] = false);
     invulnTimer = 0;
     currentLevel = startLevel;
-    galaxyCheckpoint = 0;
+    // ?boss (testing): level 12 starts at the KING KOMODZILLA checkpoint
+    galaxyCheckpoint = params.has('boss') && params.has('play') ? currentLevel : 0;
     levelCompleteTriggered = false;
     runTime = 0; runHits = 0;
     hideMenus();

@@ -583,8 +583,13 @@ export function buildHuman(o, opts) {
                 const pp = t * 10 + (i ? Math.PI : 0);
                 hip.rotation.z = 1.25 + Math.sin(pp) * 0.25;
                 knee.rotation.z = -1.45 + Math.cos(pp) * 0.3;
-            } else if (state === 'hiss' || state === 'shake') {
+            } else if (state === 'hiss' || state === 'shake' || state === 'grab') {
                 hip.rotation.z = (i ? -0.25 : 0.25); knee.rotation.z = -0.3;
+            } else if (state === 'struggle') {
+                // kicking wildly
+                const kp = t * 17 + (i ? Math.PI : 0);
+                hip.rotation.z = 0.35 + Math.sin(kp) * 0.75;
+                knee.rotation.z = -0.7 - Math.sin(kp + 1.2) * 0.55;
             } else if (state === 'stalk') {
                 // slow, crouched creeping walk
                 const sp = t * 5.5 + (i ? Math.PI : 0);
@@ -618,6 +623,9 @@ export function buildHuman(o, opts) {
         if (state === 'climb') { bob = -10; lean = -0.55 + Math.sin(t * 9) * 0.06; }
         // body kept upright against the wall, lifted by each pull
         if (state === 'wallclimb') { bob = -8 + (root.userData.climbPull || 0) * 8; lean = -0.12; }
+        if (state === 'struggle') lean = Math.sin(t * 13) * 0.18;
+        const gp = state === 'grab' ? root.userData.grabPose : null;
+        if (gp && gp.lean != null) lean = gp.lean;
         if (state !== 'wallclimb') legs.forEach(({ hip }) => { hip.rotation.x = 0; });
         hips.position.y = 84 + bob;
         torso.rotation.z = lean;
@@ -626,6 +634,13 @@ export function buildHuman(o, opts) {
             if (state === 'sit') { sh.rotation.z = 1.05; el.rotation.z = 0.35; sh.rotation.x = 0; return; }
             if (state === 'hiss') { sh.rotation.z = 1.6 + Math.sin(t * 20 + i) * 0.15; el.rotation.z = 0.9; sh.rotation.x = s * -0.2; return; }
             if (state === 'shake') { sh.rotation.z = 0.3 + Math.sin(t * 40 + i) * 0.3; el.rotation.z = 0.5; return; }
+            // flailing: both arms waving over its head
+            if (state === 'struggle') { const ap = t * 15 + (i ? Math.PI : 0); sh.rotation.z = 2.3 + Math.sin(ap) * 0.8; el.rotation.z = 0.6 + Math.sin(ap * 0.8 + i) * 0.5; sh.rotation.x = s * (0.35 + Math.sin(ap) * 0.2); return; }
+            // the big lizard: one arm does the grabbing and throwing (grabPose), the other holds on
+            if (state === 'grab') {
+                if (gp && i === gp.arm) { sh.rotation.z = gp.sh; el.rotation.z = gp.el; sh.rotation.x = s * (gp.shx || 0.1); return; }
+                sh.rotation.z = 2.5 + Math.sin(t * 3) * 0.05; el.rotation.z = 0.5; sh.rotation.x = s * 0.3; return;
+            }
             if (state === 'stalk') { sh.rotation.z = 1.25 + Math.sin(t * 2.7 + i * 1.3) * 0.18; el.rotation.z = 0.75 + Math.sin(t * 3.1 + i) * 0.2; sh.rotation.x = s * -0.15; return; }
             if (state === 'reach') { sh.rotation.z = 2.5 + Math.sin(t * 4 + i * 2) * 0.25; el.rotation.z = 0.3 + Math.sin(t * 5 + i) * 0.2; sh.rotation.x = s * 0.2; return; }
             if (state === 'leap') { sh.rotation.z = 2.2; el.rotation.z = 0.4; sh.rotation.x = s * 0.35; return; }
@@ -661,7 +676,18 @@ export function buildHuman(o, opts) {
             const ph = (t * 1.3 + st.phase) % 2.2;
             head.userData.tongue.scale.x = ph < 0.35 ? Math.sin(ph / 0.35 * Math.PI) + 0.01 : 0.01;
         }
-        if (jaw) jaw.rotation.z = state === 'hiss' ? -0.45 - Math.sin(t * 25) * 0.1
+        if (state === 'struggle') { head.rotation.z = 0.3 + Math.sin(t * 19) * 0.15; head.rotation.y = Math.sin(t * 11) * 0.4; }
+        // he looks (head and eyes) where grabPose says: at Super Corg, eyes narrowed
+        if (gp && gp.headZ != null) head.rotation.z = gp.headZ;
+        for (const p of pupils) {
+            if (!p.userData.base) p.userData.base = p.position.clone();
+            const b = p.userData.base, glare = gp ? gp.glare || 0 : 0;
+            p.position.set(b.x + glare * 1.5, b.y + (gp ? gp.eyeY || 0 : 0) * 2.5, b.z);
+            p.scale.y = 1 - glare * 0.5;
+        }
+        if (jaw) jaw.rotation.z = state === 'struggle' ? -0.75 - Math.sin(t * 22) * 0.12
+            : state === 'grab' ? -0.25 - (gp ? gp.snarl || 0 : 0) * 0.35 - Math.sin(t * 25) * 0.05
+            : state === 'hiss' ? -0.45 - Math.sin(t * 25) * 0.1
             : (state === 'reach' || state === 'leap' || state === 'climb' || state === 'wallclimb') ? -0.5 - Math.sin(t * 8) * 0.08
             : -0.1 - Math.max(0, Math.sin(t * 2)) * 0.15;
         if (state === 'wallclimb') { head.rotation.z = 0.35; head.rotation.y = (root.userData.climbSway || 0) * 0.25; }   // looking up the wall, toward the reaching hand
