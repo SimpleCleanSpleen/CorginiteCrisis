@@ -274,8 +274,9 @@ function startGame(mode, devEnemy, tutList, startLevel) {
     if (playMode === 'DEV') currentDevEnemy = devEnemy;
     world.setTheme(playMode === 'NORMAL' ? levelCfg().theme : 'day');
     const track = playMode === 'NORMAL' ? levelTrack() : 'day';
-    // Lady Allie has her own daytime theme
-    music.play(currentHero() === 'allie' && (track === 'day' || track === 'dusk') ? 'allieDay' : track);
+    // Lady Allie and Hercules have their own daytime themes
+    const dayish = track === 'day' || track === 'dusk';
+    music.play(dayish && currentHero() === 'allie' ? 'allieDay' : dayish && currentHero() === 'hercules' ? 'herc' : track);
     if (playMode === 'NORMAL' && levelCfg().boss) spawnBoss();
     setupBridge();
     // camera swoops out from a close-up while the corgi walks in
