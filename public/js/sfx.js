@@ -7,8 +7,31 @@ export function getCtx() {
     if (!ctx) {
         try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
     }
-    if (ctx.state === 'suspended') { try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* autoplay blocked until a gesture */ } }
+    // iOS also has 'interrupted' (a call, Siri, or the home-screen app going to the background)
+    if (ctx.state !== 'running' && ctx.state !== 'closed') { try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* autoplay blocked until a gesture */ } }
     return ctx;
+}
+// iOS only lets audio start from the END of a tap (touchend / click), never from touchstart,
+// and our menu buttons act on touchstart and cancel the click. In a Safari tab the tap that
+// opened the page usually unlocks audio already; launched from the Home Screen nothing does,
+// so the game stayed silent. Listen for real gestures on the whole page, and also play one
+// silent sample in that gesture, which is what finally wakes WebKit's audio up.
+function gestureUnlock() {
+    if (ctx && ctx.state === 'running') return;
+    getCtx();
+    try {
+        const src = ctx.createBufferSource();
+        src.buffer = ctx.createBuffer(1, 1, 22050);
+        src.connect(ctx.destination);
+        src.start(0);
+    } catch (e) { /* ignore */ }
+}
+if (typeof document !== 'undefined') {
+    for (const ev of ['touchend', 'click', 'pointerup', 'keydown', 'mousedown']) {
+        document.addEventListener(ev, gestureUnlock, { capture: true, passive: true });
+    }
+    // coming back to the app: try again (the next tap will finish the job if this is refused)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') getCtx(); });
 }
 function ac() {
     if (sfx.muted || volume <= 0) return null;
