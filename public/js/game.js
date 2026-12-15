@@ -274,8 +274,8 @@ function startGame(mode, devEnemy, tutList, startLevel) {
     if (playMode === 'DEV') currentDevEnemy = devEnemy;
     world.setTheme(playMode === 'NORMAL' ? levelCfg().theme : 'day');
     const track = playMode === 'NORMAL' ? levelTrack() : 'day';
-    // Bella, Hercules and Lady Allie have their own daytime themes
-    const HERO_DAY = { bella: 'bellaDay', hercules: 'herc', allie: 'allieDay' };
+    // every dog has its own theme outside of night levels and boss fights
+    const HERO_DAY = { corgi: 'corgiDay', bella: 'bellaDay', hercules: 'herc', allie: 'allieDay' };
     const dayish = track === 'day' || track === 'dusk';
     music.play((dayish && HERO_DAY[currentHero()]) || track);
     if (playMode === 'NORMAL' && levelCfg().boss) spawnBoss();

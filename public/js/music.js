@@ -1,7 +1,7 @@
 // Soundtrack: songs by Luna (assets/*.m4a), looped gaplessly with WebAudio. All of them are
 // listed in the credits (index.html), including ones not used in a level yet.
 //   "Hope Is Somewhere"     - the main menu
-//   "I Sense Evil"          - the upbeat music: day, dusk
+//   "I Sense Evil"          - Super Corg's daytime theme (and any other day/dusk run)
 //   "Credits"               - the end credits
 //   "Reptiles"              - creepy night missions (level 2)
 //   "Bring On the Mailmen"  - the boss battle
@@ -125,7 +125,7 @@ const SONGS = {
     hope: { url: 'assets/Hope is somewhere.m4a', len: 64 },
     badass: { url: 'assets/Certified Badass.m4a', len: 24.96 }, // 13 bars at 125 bpm; the file ends on a silent bar
 };
-const SONG_FOR = { menu: 'hope', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces' };
+const SONG_FOR = { menu: 'hope', corgiDay: 'evil', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces' };
 const SONG_GAIN = 0.9;
 
 class Music {
