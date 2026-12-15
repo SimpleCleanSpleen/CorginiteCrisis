@@ -241,7 +241,7 @@ function initMenu() {
     playMode = 'NORMAL';
     currentLevel = 1;
     world.setTheme('day');
-    music.play('day');
+    music.play('menu');
     resetCamera();
     lastTime = performance.now();
     updateDevButtonVisibility();

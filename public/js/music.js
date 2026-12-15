@@ -1,6 +1,7 @@
 // Soundtrack: songs by Luna (assets/*.m4a), looped gaplessly with WebAudio. All of them are
 // listed in the credits (index.html), including ones not used in a level yet.
-//   "I Sense Evil"          - the upbeat music: menu, day, dusk
+//   "Hope Is Somewhere"     - the main menu
+//   "I Sense Evil"          - the upbeat music: day, dusk
 //   "Credits"               - the end credits
 //   "Reptiles"              - creepy night missions (level 2)
 //   "Bring On the Mailmen"  - the boss battle
@@ -121,9 +122,10 @@ const SONGS = {
     credits: { url: 'assets/Credits.m4a', len: 64 },
     forces: { url: 'assets/Forces.m4a', len: 40 },
     grumpy: { url: 'assets/Grumpy.m4a', len: 68 },
+    hope: { url: 'assets/Hope is somewhere.m4a', len: 64 },
     badass: { url: 'assets/Certified Badass.m4a', len: 24.96 }, // 13 bars at 125 bpm; the file ends on a silent bar
 };
-const SONG_FOR = { day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces' };
+const SONG_FOR = { menu: 'hope', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces' };
 const SONG_GAIN = 0.9;
 
 class Music {
