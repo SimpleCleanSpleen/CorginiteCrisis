@@ -6,6 +6,7 @@
 //   "Bring On the Mailmen"  - the boss battle
 //   "Spectre of the Crown"  - Lady Allie's daytime theme
 //   "Grumpy"                - Hercules' daytime theme
+//   "Certified Badass"      - Barky Bella's daytime theme
 // Each loops on its exact musical length (the files carry a few ms of encoder
 // padding at the end that would cause a hiccup).
 //
@@ -120,8 +121,9 @@ const SONGS = {
     credits: { url: 'assets/Credits.m4a', len: 64 },
     forces: { url: 'assets/Forces.m4a', len: 40 },
     grumpy: { url: 'assets/Grumpy.m4a', len: 68 },
+    badass: { url: 'assets/Certified Badass.m4a', len: 24.96 }, // 13 bars at 125 bpm; the file ends on a silent bar
 };
-const SONG_FOR = { day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', forces: 'forces' };
+const SONG_FOR = { day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces' };
 const SONG_GAIN = 0.9;
 
 class Music {
