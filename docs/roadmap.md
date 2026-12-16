@@ -54,6 +54,8 @@ level 12, then the ending, then the credits.
    - the crystal boss: a faceted violet crystal lizard with a pulsing pink heart,
      shard claws, a crystal crown and orbiting crystals. Poses: idle, attack, hurt.
    Preview: `?viewer=1&solo=cave`, `solo=crystalboss`.
+   Music: the crystal boss fight uses Luna's "Spelunking"
+   (`public/assets/Spelunking.m4a`, 84 s; in the credits, not wired up yet).
 5. **Descent into hell**: through the cave and down. Lizards in dark hooded
    robes, glowing pentagrams on the ground. Assets in `underworld3d.js`:
    - a basalt road with glowing cracks, a cliff edge over a lava lake, and rock
@@ -106,7 +108,8 @@ expose the big lizard in the middle, then jump on his head to do damage.
   ceiling for parts of the level.
 
 ## Music
-Each dog gets a day-mission song by Luna. Night missions keep "Reptiles". Short
+Each dog gets a day-mission song by Luna. Night missions keep "Reptiles". The cave's
+crystal boss fight gets "Spelunking". Short
 per-character riffs play during dialogue. See `bridge-mission.md`.
 
 ## Characters
