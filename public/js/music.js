@@ -8,6 +8,12 @@
 //   "Spectre of the Crown"  - Lady Allie's daytime theme
 //   "Grumpy"                - Hercules' daytime theme
 //   "Certified Badass"      - Barky Bella's daytime theme
+//   "Forces"                - level 12
+//   "Level complete"        - the results card after a win, carrying on into the cutscene
+//   "Limbo"                 - kept for hell (not built yet)
+//   "Spelunking"            - planned for the cave crystal boss fight
+//   "Old Memories", "He's Right Behind Me, Isn't He?", "Mischievous",
+//   "Gardens of Forever"    - in assets/, not used yet
 // Each loops on its exact musical length (the files carry a few ms of encoder
 // padding at the end that would cause a hiccup).
 //
@@ -124,8 +130,15 @@ const SONGS = {
     grumpy: { url: 'assets/Grumpy.m4a', len: 68 },
     hope: { url: 'assets/Hope is somewhere.m4a', len: 64 },
     badass: { url: 'assets/Certified Badass.m4a', len: 24.96 }, // 13 bars at 125 bpm; the file ends on a silent bar
+    levelComplete: { url: 'assets/Level complete.m4a', len: 32 },
+    // in the game's files but not played anywhere yet, so not preloaded
+    limbo: { url: 'assets/Limbo.m4a', len: 64, later: true },              // Luna: "for somewhere in hell"
+    oldMemories: { url: 'assets/Old memories.m4a', len: 64, later: true },
+    behindMe: { url: 'assets/Hes right behind me.m4a', len: 49.9, later: true },   // check the loop point before using it
+    mischievous: { url: 'assets/Mischievous.m4a', len: 72, later: true },
+    gardens: { url: 'assets/Gardens of forever.m4a', len: 64, later: true },
 };
-const SONG_FOR = { menu: 'hope', corgiDay: 'evil', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces' };
+const SONG_FOR = { menu: 'hope', levelComplete: 'levelComplete', limbo: 'limbo', corgiDay: 'evil', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces' };
 const SONG_GAIN = 0.9;
 
 class Music {
@@ -153,6 +166,7 @@ class Music {
     preload() {
         for (const k of Object.keys(SONGS)) {
             const song = SONGS[k];
+            if (song.later) continue;
             if (!song.bytes) { song.bytes = fetch(encodeURI(song.url)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }); song.bytes.catch(() => {}); }
         }
     }

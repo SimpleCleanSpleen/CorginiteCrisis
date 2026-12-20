@@ -70,7 +70,16 @@ level 12, then the ending, then the credits.
    - **pentagram circles are hazards** (decided): stepping on one costs 1 heart
      and summons hooded lizards on either side of you
    Preview: `?viewer=1&solo=hell`, `solo=hooded`.
-6. **Final boss**: a Satan-like figure who turns out to be an Anunnaki god: a
+6. **Final boss (hell)**: the Anunnaki, now **Luna's design** (decided
+   2026-12-19; we'll revisit it when hell gets built). `buildAnunnaki()` is her
+   drawing minus the hat, plus horns: a bone-pale reptile skull in profile with
+   sunken red eyes, curling black ram horns and her bony crest; a tapered body
+   with a V collar and a great eye in the chest; black scythe-claw arms edged
+   with spines and cracked with embers; and no legs, just a spiked mass of
+   shadow full of blinking eyes. He hovers. Poses: idle, attack, roar. Preview
+   `?viewer=1&solo=anunnaki`. Music for hell: Luna's "Limbo".
+   The first design is kept as `buildAnunnakiClassic()` (`solo=anunnakiclassic`):
+   a Satan-like figure who turns out to be an Anunnaki god: a
    reptilian alien. `buildAnunnaki()` has crimson scales, devil horns, the tiered
    horned crown of the Mesopotamian gods, a braided beard, raised feathered
    wings, a glowing third eye and an arrow-tipped tail. He carries the "pine cone
@@ -111,6 +120,16 @@ expose the big lizard in the middle, then jump on his head to do damage.
 Each dog gets a day-mission song by Luna. Night missions keep "Reptiles". The cave's
 crystal boss fight gets "Spelunking". Short
 per-character riffs play during dialogue. See `bridge-mission.md`.
+
+New from Luna (2026-12-19), all in the credits:
+- "Level Complete": the results card after a win, carrying on into the cutscene ("bees into cutscenes").
+- "Limbo": for somewhere in hell.
+- "Old Memories", "He's Right Behind Me, Isn't He?", "Mischievous", "Gardens of Forever": no job yet.
+
+## Overworld map
+PLAY opens the story map (`overworld.js`), with the main menu theme ("I Sense
+Evil"). New levels need a node: add it to `NODES` in story order (with `via`
+corners if the path has to go round something) and to `mapInfo()` in game.js.
 
 ## Characters
 - Super Corg: a boy-scout, Superman-type hero.

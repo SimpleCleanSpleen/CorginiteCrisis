@@ -24,13 +24,14 @@ import { buildCruiseShip, buildContainerShip, buildBannerPlane } from './vehicle
 import { ActionScene } from './cutscene.js';
 import { buildBridgePreview, buildFerret, ferretPortrait } from './bridge3d.js';
 import { buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid, buildGiza } from './desert3d.js';
-import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki } from './underworld3d.js';
+import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, buildAnunnakiClassic } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
 import { sfx, setSfxVolume } from './sfx.js';
 import { music } from './music.js';
 import { Credits } from './credits.js';
+import { Overworld } from './overworld.js';
 import { DEVICES, deviceListeners, lastDevice, noteDevice, isPad, padType, labels, controlsHTML } from './controls.js';
 // night missions get the creepy theme, Bella's dusk level gets her groove; the boss
 // and Hercules have their own tracks
@@ -214,7 +215,8 @@ function clearEntities() {
     clearParticles();
 }
 
-const allMenus = [startMenu, levelMenu, scoreMenu, pauseMenu, controlsMenu, objectiveMenu, devMenu, tutorialMenu, codecMenu, settingsMenu, resultsMenu, pickMenu];
+const mapHud = $('map-hud') || document.createElement('div');
+const allMenus = [startMenu, levelMenu, scoreMenu, pauseMenu, controlsMenu, objectiveMenu, devMenu, tutorialMenu, codecMenu, settingsMenu, resultsMenu, pickMenu, mapHud];
 function hideMenus() { allMenus.forEach(m => m.style.display = 'none'); }
 
 function initMenu() {
@@ -549,8 +551,8 @@ const actionApi = {
     flashScreen: () => { if (settings.reduceMotion) return; flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on'); },
 };
 
-function startCodecSequence(script, onComplete) {
-    music.stop();
+function startCodecSequence(script, onComplete, keepMusic) {
+    if (!keepMusic) music.stop();
     gameState = 'CUTSCENE';
     activeCutscene = script;
     cutsceneIndex = 0;
@@ -880,7 +882,8 @@ function openViewer() {
             camel: [0, 1, 2].map(i => () => buildCamelRider(i, i + 2)),
             hooded: WALKERS.map((_, i) => () => buildWalker(i, i, 'hooded')),
             crystalboss: [() => buildCrystalBoss(), () => buildCrystalBoss()],
-            anunnaki: [() => buildAnunnaki(), () => buildAnunnaki()],
+            anunnaki: [() => buildAnunnaki(), () => buildAnunnaki(), () => buildAnunnaki()],
+            anunnakiclassic: [() => buildAnunnakiClassic(), () => buildAnunnakiClassic()],
             temple: [() => buildTempleRuin()],
             pyramid: [() => buildPyramid(600, { cap: true, gold: true })],
             giza: [() => buildGiza(0.4)],
@@ -891,20 +894,20 @@ function openViewer() {
         };
         const lm = LANDMARKS.find(L => L.id === solo);
         const list = sets[solo] || (lm ? [() => lm.build()] : sets.corgi);
-        const sp = solo === 'lane' ? 420 : solo === 'crystalboss' || solo === 'anunnaki' ? 760 : solo === 'chariot' ? 420 : solo === 'camel' ? 340 : solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
+        const sp = solo === 'lane' ? 420 : solo === 'crystalboss' || solo === 'anunnaki' || solo === 'anunnakiclassic' ? 760 : solo === 'chariot' ? 420 : solo === 'camel' ? 340 : solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
         list.forEach((make, i) => {
             const m = make();
             const holder = new THREE.Group();
             holder.add(m);
             const isDrone = solo === 'drones' || solo === 'newdrones';
-            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm || solo === 'sphinx' || solo === 'temple' || solo === 'pyramid' || solo === 'giza' || solo === 'galaxy' || solo === 'cruise' || solo === 'container' || solo === 'crystalboss' || solo === 'anunnaki') ? -330 : -150, 0);
+            holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm || solo === 'sphinx' || solo === 'temple' || solo === 'pyramid' || solo === 'giza' || solo === 'galaxy' || solo === 'cruise' || solo === 'container' || solo === 'crystalboss' || solo === 'anunnaki' || solo === 'anunnakiclassic') ? -330 : -150, 0);
             if (solo === 'corgi' || solo === 'lane') m.scale.setScalar(2.2);
             if (solo === 'pickups') m.scale.setScalar(3);
             viewer.group.add(holder);
             if (solo === 'bella') m.scale.setScalar(2);
             if (solo === 'herc') m.scale.setScalar(2.4);
             if (solo === 'allie') m.scale.setScalar(2);
-            viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'allie' ? (params.get('pose') || 'stand,walk,ghost').split(',')[i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : solo === 'ferret' ? ['idle', 'run', 'stretch'][i] : solo === 'crystalboss' ? ['idle', 'attack'][i] : solo === 'anunnaki' ? ['idle', 'cast'][i] : null });
+            viewer.items.push({ m, holder, kind: (solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie') ? 'corgi' : 'other', pose: solo === 'corgi' ? ['walk', 'jump', 'dive'][i] : solo === 'bella' ? ['walk', 'jump', 'shout'][i] : solo === 'allie' ? (params.get('pose') || 'stand,walk,ghost').split(',')[i] : solo === 'herc' ? (params.get('pose') || 'stand,glide,bite').split(',')[i] : solo === 'ferret' ? ['idle', 'run', 'stretch'][i] : solo === 'crystalboss' ? ['idle', 'attack'][i] : solo === 'anunnaki' ? (params.get('pose') || 'idle,attack,roar').split(',')[i] : solo === 'anunnakiclassic' ? ['idle', 'cast'][i] : null });
             if (solo === 'ferret') { m.scale.setScalar(2.4); m.userData.span = 260; }
             if (solo === 'hooded') m.rotation.y = Math.PI + 0.45;
             if (solo === 'plane') { m.rotation.set(0.18, -0.5, 0.05); m.position.x = 250; }   // three-quarter view so the wings show   // turned toward the camera like in game, so you can see into the hood
@@ -991,9 +994,71 @@ function updatePlayButton() {
     sub.textContent = (account.maxLevelBeaten >= TOTAL_LEVELS ? 'Replay ' : 'Level ') + n + ': ' + LEVELS[n].name;
 }
 function playMain() {
-    if (!account.trainingDone) { startTraining(); return; }
-    const n = account.maxLevelBeaten >= TOTAL_LEVELS ? 1 : nextLevelToPlay();
-    playLevel(n);
+    if (!account.trainingDone && !params.has('unlock')) { startTraining(); return; }
+    // the map, with the pack standing on the next level to play
+    openMap({ at: Math.max(1, Math.min(TOTAL_LEVELS, mapProgress() + 1)) });
+}
+
+// ------------------------------------------------------------------ overworld map
+// The story map for picking missions (overworld.js). ?map opens it straight away;
+// ?unlock=N shows it as if levels 1-N were beaten (the map only, nothing is saved).
+let overworld = null;
+const mapProgress = () => params.has('unlock') ? (parseInt(params.get('unlock'), 10) || 0) : (account.maxLevelBeaten || 0);
+const MAP_DRILL_AFTER = { bella: 3, herc: 6, allie: 8, throw: 11 };
+function mapInfo(id) {
+    const done = mapProgress(), dev = account.isDev && !params.has('unlock');
+    if (id === 'desert' || id === 'cave' || id === 'hell') {
+        const name = { desert: 'The Desert', cave: 'The Cave', hell: 'Hell' }[id];
+        return { soon: true, open: false, cleared: false, num: '?', name, sub: 'Coming soon', tag: '', best: '' };
+    }
+    if (id === 'train') {
+        const ok = account.trainingDone || done >= 1 || params.has('unlock');
+        return { open: true, cleared: ok, num: '★', name: 'Training', sub: 'Super Corg', tag: 'DRILLS', best: ok ? '✓ Done' : 'Start here!' };
+    }
+    if (DRILLS[id]) {
+        const d = DRILLS[id], open = dev || done >= MAP_DRILL_AFTER[id];
+        return { open, cleared: open && done > MAP_DRILL_AFTER[id], num: d.num, name: d.name, sub: d.hero, tag: 'DRILLS', best: 'Practice' };
+    }
+    const L = LEVELS[id];
+    const open = dev || (id === 1 ? (account.trainingDone || done >= 1 || params.has('unlock')) : id <= done + 1);
+    const best = params.has('unlock') ? null : bestFor(id);
+    const bestTxt = best ? (L.survive ? best.hits + (best.hits === 1 ? ' hit' : ' hits') : fmtTime(best.time)) : id <= done ? '✓ Cleared' : 'Not cleared';
+    return { open, cleared: id <= done, medal: best ? best.medal : (id <= done ? 'gold' : 'none'), num: String(id), name: L.name,
+        sub: HERO_LABEL[L.pick ? 'pick' : (L.hero || 'corgi')], tag: L.boss ? 'BOSS' : L.galaxy ? 'DEFEND' : L.cross ? 'CROSS' : L.survive ? 'SURVIVE' : '',
+        best: `<span class="medal-dot ${best ? best.medal : 'none'}"></span>${bestTxt}` };
+}
+function mapLeave() { if (overworld) overworld.leave(); mapHud.style.display = 'none'; }
+function openMap(opts) {
+    trainingMode = null;
+    endBridge();
+    clearEntities();
+    stopAction();
+    hideMenus();
+    if (corg) corg.hide();
+    hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none'; tutorialProgressHUD.style.display = 'none';
+    bossHud.style.display = 'none';
+    gameState = 'MAP';
+    music.play('menu');   // the main menu theme, 'Hope Is Somewhere'
+    if (!overworld) {
+        overworld = new Overworld({
+            info: mapInfo,
+            unlocks: () => {
+                const done = mapProgress();
+                return { bella: done >= 3, herc: done >= 6, allie: done >= 8, ferret: done >= 10, bridgeFixed: done >= 11,
+                    chopper: getItem('cc3d_chopper') === '1' || done >= 12 };
+            },
+            play: (id) => {
+                mapLeave();
+                sfx.click();
+                if (id === 'train') startTraining();
+                else if (DRILLS[id]) DRILLS[id].start();
+                else playLevel(id);
+            },
+            back: () => { mapLeave(); initMenu(); },
+            zoom: params.has('mapzoom') ? parseFloat(params.get('mapzoom')) || 1 : 1,   // dev: ?mapzoom=3 to see more of it
+        });
+    }
+    overworld.enter(opts || {});
 }
 function updateDevButtonVisibility() {
     updateBellaTutButtons();
@@ -1400,6 +1465,7 @@ window.addEventListener('keydown', (e) => {
         if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) userAdvance();
         return;
     }
+    if (gameState === 'MAP') { if (!e.repeat && overworld) overworld.key(e.code); e.preventDefault(); return; }
     if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
     if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
     if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
@@ -1530,6 +1596,16 @@ function pollGamepad(frameTime) {
     keys.left = keys.right = keys.down = keys.shift = keys.jump = keys.up = false;
     if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') { if (edge(3)) userAdvance(); return; } // top face button only
     if (gameState === 'PAUSE' && edge(9)) { goBack(); return; }
+    if (gameState === 'MAP' && overworld) {
+        // d-pad / stick walks the path (held, it keeps walking), south plays, east or START goes back
+        const dir = right || down ? 1 : left || up ? -1 : 0;
+        padRepeat -= frameTime;
+        if (dir && (dir !== padDir || padRepeat <= 0)) { padRepeat = dir !== padDir ? 380 : 200; overworld.step(dir); }
+        padDir = dir;
+        if (edge(0)) overworld.confirm();
+        else if (edge(1) || edge(9)) overworld.hooks.back();
+        return;
+    }
     if (gameState === 'CREDITS' && (edge(9) || edge(1) || (credits && credits.box.classList.contains('ended') && edge(0)))) { endCredits(); return; }
     // menus: d-pad / stick to move the highlight, south to select, east to go back
     const menu = activeMenuEl();
@@ -1768,8 +1844,7 @@ function onLevelComplete() {
     const L = levelCfg();
     gameState = 'RESULTS';
     Object.keys(keys).forEach(k => keys[k] = false);
-    music.stop();
-    sfx.fanfare();
+    music.play('levelComplete');
     setTimeout(() => sfx.medal(), 450);
     bossHud.style.display = 'none';
     hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none'; tutorialProgressHUD.style.display = 'none';
@@ -1821,16 +1896,17 @@ addBtnListener('credits-menu-btn', () => endCredits());
 function afterResults() {
     if (gameState !== 'RESULTS') return;
     const level = currentLevel;
-    const go = () => startGame('NORMAL', null, [], level + 1);
-    const scripts = { 1: [preLevel2Cutscene, go], 2: [postLevel2Cutscene, go], 3: [postLevel3Cutscene, startBellaTraining],
-        4: [postLevel4Cutscene, go], 5: [postLevel5Cutscene, go], 6: [postLevel6Cutscene, startHercTraining], 7: [postLevel7Cutscene, go],
-        8: [postLevel8Cutscene, startAllieTraining], 9: [postLevel9Cutscene, go], 10: [postLevel10Cutscene, () => showHeroPick(11)],
-        11: [postLevel11Cutscene, startThrowTraining], 12: [postLevel12Cutscene, () => startCredits()] };
+    // then the map, where the pack walks on to the next level (or the next dog's drills)
+    const go = (to) => () => openMap({ at: level, walkTo: to });
+    const scripts = { 1: [preLevel2Cutscene, go(2)], 2: [postLevel2Cutscene, go(3)], 3: [postLevel3Cutscene, go('bella')],
+        4: [postLevel4Cutscene, go(5)], 5: [postLevel5Cutscene, go(6)], 6: [postLevel6Cutscene, go('herc')], 7: [postLevel7Cutscene, go(8)],
+        8: [postLevel8Cutscene, go('allie')], 9: [postLevel9Cutscene, go(10)], 10: [postLevel10Cutscene, go(11)],
+        11: [postLevel11Cutscene, go('throw')], 12: [postLevel12Cutscene, () => startCredits()] };
     const [script, next] = scripts[level] || [[], initMenu];
     clearEntities();
     endBridge();
     corg.hide();
-    startCodecSequence(script, next);
+    startCodecSequence(script, next, true);   // Luna's "Level complete" carries on into the cutscene
 }
 
 function hurtCorg(knock) {
@@ -1884,6 +1960,11 @@ function frame(t, render) {
         else if (!gamePaused && music.paused) music.resume();
         updateNextBtn();
         if (bot && gameState === 'TUTORIAL_TEXT' && (frameCount++ % 30 === 0)) dismissTutorialMsg();
+        if (gameState === 'MAP' && overworld) {
+            overworld.update(dtSec);
+            if (render) { overworld.render(renderer); requestAnimationFrame(loop); }
+            return;
+        }
         if (paused) { if (render) { renderer.render(scene, camera); requestAnimationFrame(loop); } return; }
         // hit-pause: freeze the action for a split second when something big lands
         if (hitStopT > 0 && gameState === 'PLAY') {
@@ -2259,6 +2340,7 @@ async function boot() {
     // debug / testing hooks
     if (params.has('nofog')) scene.fog = null;
     if (params.has('viewer')) openViewer();
+    else if (params.has('map')) openMap({ at: params.get('map') && params.get('map') !== '1' ? (isNaN(+params.get('map')) ? params.get('map') : +params.get('map')) : Math.min(12, mapProgress() + 1) });
     else if (params.has('play')) {
         const lvl = parseInt(params.get('play'), 10) || 1;
         startGame('NORMAL', null, [], lvl);

@@ -654,3 +654,24 @@ canvas {
 #tutorial-msg-box .tut-tabs .ctl-tab.active { padding-bottom: 11px; margin-bottom: -3px; }
 #tutorial-msg-box .tut-panel { border: 3px solid #8D4645; border-radius: 0 14px 14px 14px; padding: 4px 14px 6px; background: rgba(255, 248, 234, 0.55); }
 #ui-root[data-size="phone"] #tutorial-msg-box .tut-tabs .ctl-tab { font-size: 15px; padding: 4px 8px 6px; }
+
+/* ---- overworld map (overworld.js) */
+#map-hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+#map-top { position: absolute; top: 18px; left: 18px; display: flex; align-items: center; gap: 6px; }
+#map-area { font-size: 26px; padding: 8px 20px; }
+#map-card { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px;
+    padding: 12px 14px 12px 18px; min-width: 520px; text-align: left; pointer-events: auto; transition: opacity 0.2s, transform 0.2s; }
+#map-card.hidden { opacity: 0; transform: translate(-50%, 16px); pointer-events: none; }
+#map-card .mc-num { min-width: 74px; height: 74px; padding: 0 8px; box-sizing: border-box; border-radius: 37px; border: 4px solid #8D4645; background: #D9646B; color: #FFF8EA;
+    font-size: 34px; display: flex; align-items: center; justify-content: center; }
+#map-card .mc-num.boss { background: #8D4645; }
+#map-card .mc-num.drill { background: #5E9C8A; font-size: 26px; }
+#map-card .mc-body { flex: 1; }
+#map-card .mc-name { font-size: 30px; line-height: 1.1; }
+#map-card .mc-sub { font-family: 'Fredoka', sans-serif; font-size: 18px; opacity: 0.85; }
+#map-card .mc-best { font-family: 'Fredoka', sans-serif; font-size: 18px; margin-top: 2px; }
+#map-card .mc-best .medal-dot { margin-left: 0; }
+#map-card #mc-play { margin: 0; }
+#map-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font-family: 'Lilita One', sans-serif; font-size: 17px; color: #FFF8EA;
+    text-shadow: 0 2px 0 #5E2C2C, 0 0 6px #5E2C2C; white-space: nowrap; }
+#ui-root[data-size="phone"] #map-hint { display: none; }

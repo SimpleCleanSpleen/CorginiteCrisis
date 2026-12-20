@@ -11,7 +11,8 @@
 //  HELL: a basalt road over a lava lake, obsidian pillars with braziers,
 //  glowing pentagram circles, a ziggurat burning on the horizon.
 //    buildBrazierPillar(h), buildRockSpire(h), buildZiggurat(), buildRitualCircle(r)
-//    buildAnunnaki()                    the final boss (poses idle / cast / roar)
+//    buildAnunnaki()                    the final boss, Luna's demon lizard (poses idle / attack / roar)
+//    buildAnunnakiClassic()             the first design, kept (poses idle / cast / roar)
 //    buildHellPreview()                 dev preview (?viewer=1&solo=hell)
 //
 // Units are world units like the street: ground at GROUND_Y, z toward camera.
@@ -432,7 +433,9 @@ export function buildRitualCircle(radius) {
 // braided beard, great feathered wings, a glowing third eye, and in his hands
 // the god's pine cone and bucket from the old carvings.
 // Faces +x; feet at y=0. userData.update(dt, 'idle' | 'cast' | 'roar').
-export function buildAnunnaki() {
+// The first Anunnaki design (crimson, feathered wings, the horned crown), kept
+// for reference now that Luna's design is the boss. Preview solo=anunnakiclassic.
+export function buildAnunnakiClassic() {
     const root = new THREE.Group();
     const rig = Grp(root);
     const SC = 0x7A1E22, SC2 = 0x5A1418, BELLY = 0xC98A4A, GOLD = 0xE8B84A, LAPIS = 0x2F5DA8, DARK = 0x1A0E10, KILT = 0x2A1A2A;
@@ -560,6 +563,203 @@ export function buildAnunnaki() {
     };
     root.userData.update(0.016, 'idle');
     root.userData.width = 600;
+    return root;
+}
+
+// ---------------------------------------------------------------- THE ANUNNAKI (Luna's design)
+// The final boss, in hell: a demon lizard from Luna's drawing (minus the hat,
+// plus horns). A bone-pale reptile skull with sunken red eyes, curling black
+// ram horns and her bony crest; a tapered body with a V collar and a great eye
+// in the chest; black scythe-claw arms edged with spines and cracked with
+// embers; and no legs: below the waist he trails off into a spiked mass of
+// shadow full of blinking eyes. He hovers.
+// The body faces the camera (+z) and the head turns in profile toward +x, like
+// the drawing (mirror with scale.x = -1 to face left). Bottom of the shadow at
+// y = 0, about 640 tall and 760 across the claws.
+// userData.update(dt, 'idle' | 'attack' | 'roar').
+export function buildAnunnaki() {
+    const root = new THREE.Group();
+    const rig = Grp(root);
+    const BONE = 0xD8CDB8, BONE_DK = 0xA99B86, ASH = 0x2E2428, BODY = 0x2B151B, BODY2 = 0x4A1E28, SHADOW = 0x140B10, HORN = 0x1E1418, HORN_TIP = 0x8E7E6C;
+    // its own glow materials (they pulse, so they can't be the shared cached ones)
+    const RED = toon(0xFF2A1A, { emissive: 0xFF2A1A, emissiveIntensity: 1.6, unique: true });
+    const EMBER = noOutline(toon(0xFF6A1A, { emissive: 0xFF6A1A, emissiveIntensity: 1.2, unique: true }));
+    const WHITE = toon(0xF4EDE0), BLACK = toon(0x0A0608);
+    const r = rng(666);
+    // an eye: dark socket, white ball, glowing iris, slit pupil. The ball blinks.
+    const eyes = [];
+    const eye = (parent, rad, x, y, z, ry, sx) => {
+        const g = Grp(parent, x, y, z);
+        g.rotation.y = ry || 0;
+        S(g, BLACK, rad * 1.3 * (sx || 1), rad * 1.05, rad * 0.5, 0, 0, 0);
+        const ball = Grp(g, 0, 0, rad * 0.2);
+        S(ball, WHITE, rad * (sx || 1), rad * 0.8, rad * 0.45, 0, 0, 0);
+        S(ball, RED, rad * 0.52, rad * 0.52, rad * 0.22, 0, 0, rad * 0.32);
+        B(ball, BLACK, rad * 0.16, rad * 0.78, rad * 0.06, 0, 0, rad * 0.54);
+        eyes.push({ ball, next: 1 + r() * 4, shut: 0 });
+        return g;
+    };
+
+    // ---- the shadow below the waist: a spiked mass, eyes peering out of it
+    const mass = Grp(rig, 0, 0, 0);
+    S(mass, SHADOW, 150, 105, 115, 0, 130, 0);
+    S(mass, SHADOW, 110, 70, 90, 0, 60, 0);
+    const spikes = [];
+    for (let i = 0; i < 16; i++) {
+        const a = i / 16 * Math.PI * 2 + r() * 0.25;
+        const front = Math.sin(a) > 0.55;           // the ones in front stay short, so the eyes show
+        const h = front ? 70 + r() * 40 : 120 + r() * 130;
+        const sp = Grp(mass, Math.cos(a) * 105, 110 + r() * 50, Math.sin(a) * 85);
+        Co(sp, SHADOW, 30 + r() * 16, h, 0, h / 2, 0, 6);
+        const rx = Math.sin(a) * 0.65, rz = -Math.cos(a) * 0.65;
+        sp.rotation.set(rx, 0, rz);
+        spikes.push({ sp, rx, rz, ph: r() * 6 });
+    }
+    // wisps trailing off underneath
+    const wisps = [];
+    for (let i = 0; i < 7; i++) {
+        const a = i / 7 * Math.PI * 2;
+        const w = Grp(mass, Math.cos(a) * 70, 40, Math.sin(a) * 55);
+        const L = 70 + r() * 60;
+        Co(w, SHADOW, 22, L, 0, -L / 2, 0, 6).rotation.x = Math.PI;
+        wisps.push({ w, ph: r() * 6 });
+    }
+    // five eyes in the front of the shadow, like the drawing
+    for (const [x, y, z, rad] of [[-100, 150, 100, 20], [-38, 92, 116, 23], [40, 168, 112, 19], [100, 108, 100, 22], [0, 205, 104, 16]]) eye(mass, rad, x, y, z, Math.atan2(x, 220));
+
+    // ---- the body: tapered, wider at the shoulders, with the V collar and the chest eye
+    const torso = Grp(rig, 0, 215, 0);
+    const flat = Grp(torso); flat.scale.z = 0.62;
+    Cy(flat, BODY, 150, 95, 220, 0, 110, 0, 4).rotation.y = Math.PI / 4;
+    // crimson seams down the body and ridged shoulders
+    for (const x of [-46, 46]) B(torso, BODY2, 8, 200, 4, x, 108, 50 + (x > 0 ? 0 : 0)).rotation.x = -0.11;
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const c = Co(torso, BODY2, 10, 40 - i * 6, s * (60 + i * 18), 222, 0, 5); c.rotation.z = -s * 0.4; }
+    const vPlate = Co(torso, BONE, 52, 90, 0, 176, 64, 3); vPlate.rotation.x = Math.PI; vPlate.scale.z = 0.12;
+    const vIn = Co(torso, ASH, 34, 60, 0, 186, 67, 3); vIn.rotation.x = Math.PI; vIn.scale.z = 0.12;
+    eye(torso, 34, 0, 92, 52, 0, 1.6);
+    const chestIris = eyes[eyes.length - 1];
+
+    // ---- the neck and head: a long reptile skull in profile, facing +x
+    Cy(torso, BODY2, 36, 48, 80, 14, 240, 0, 12).rotation.z = -0.2;
+    const head = Grp(torso, 34, 300, 0);
+    head.scale.setScalar(1.4);
+    S(head, BONE, 64, 54, 52, 0, 0, 0);
+    S(head, BONE, 92, 30, 37, 74, -14, 0);
+    for (let i = 0; i < 5; i++) S(head, BONE_DK, 8 - i, 6, 10, 40 + i * 22, 14 - i * 3, 0);         // knobbly ridge down the snout
+    for (let i = 0; i < 14; i++) { const a = r() * Math.PI * 2; S(head, BONE_DK, 6 + r() * 5, 4 + r() * 3, 6, -20 + r() * 60, 10 + r() * 30, Math.cos(a) * 48); }   // scales
+    for (const s of [-1, 1]) S(head, BLACK, 6, 4, 4, 156, -6, s * 13);                                // nostrils
+    // jaws full of teeth, and two long fangs
+    const jaw = Grp(head, 14, -34, 0);
+    S(jaw, BONE_DK, 82, 14, 31, 64, -4, 0);
+    S(jaw, BLACK, 70, 6, 26, 66, 8, 0);                    // the dark inside of the mouth
+    for (let i = 0; i < 7; i++) for (const s of [-1, 1]) {
+        Co(head, WHITE, 3.6, 15, 36 + i * 17, -46, s * 24, 5).rotation.x = Math.PI;
+        Co(jaw, WHITE, 3, 12, 30 + i * 16, 10, s * 22, 5);
+    }
+    for (const s of [-1, 1]) Co(head, WHITE, 6, 34, 120, -54, s * 27, 6).rotation.x = Math.PI;
+    // sunken eyes under a heavy, angry brow
+    for (const s of [-1, 1]) {
+        eye(head, 15, 36, 10, s * 44, s * Math.PI / 2);
+        const brow = S(head, ASH, 28, 9, 15, 38, 27, s * 42);
+        brow.rotation.z = -0.38;
+    }
+    // her crest: three bony spikes fanning back off the skull, crimson webbing between
+    for (const [a, L] of [[0.75, 80], [1.15, 96], [1.55, 74]]) {
+        const sp = Grp(head, -40, 20, 0);
+        sp.rotation.z = a;
+        Co(sp, BONE_DK, 11, L, 0, L / 2 + 20, 0, 6);
+    }
+    const web = S(head, BODY2, 48, 40, 5, -78, 40, 0); web.rotation.z = 0.5;
+    // the horns: thick ram's horns curling up, back and down
+    const horns = [];
+    for (const s of [-1, 1]) {
+        const hn = Grp(head, -8, 38, s * 30);
+        hn.rotation.set(s * 0.55, 0, 0.35);
+        let p = hn;
+        for (let i = 0; i < 9; i++) {
+            const seg = Grp(p, 0, i ? 24 : 0, 0);
+            Cy(seg, i < 6 ? HORN : HORN_TIP, Math.max(4, 21 - i * 2.1), Math.max(5, 23 - i * 2.1), 26, 0, 12, 0, 10);
+            if (i < 6) Tor(seg, ASH, 21 - i * 2.1, 1.6, 0, 6, 0).rotation.x = Math.PI / 2;   // growth rings
+            seg.rotation.set(s * 0.12, 0, i ? 0.33 : 0);
+            p = seg;
+        }
+        horns.push(hn);
+    }
+
+    // ---- the arms: black scythe claws curving down from the shoulders, spined along the back, embers in the cracks
+    const arms = [];
+    for (const s of [-1, 1]) {
+        const sh = Grp(torso, s * 104, 196, 0);
+        S(sh, BODY, 42, 42, 40, 0, 0, 0);
+        const segs = [];
+        let p = sh;
+        for (let i = 0; i < 5; i++) {
+            const L = 66 - i * 6, th = 46 - i * 6;
+            const seg = Grp(p, i ? s * (66 - (i - 1) * 6) : 0, 0, 0);
+            S(seg, SHADOW, L * 0.56, th, th * 0.75, s * L / 2, 0, 0);
+            S(seg, EMBER, L * 0.42, 2.6, 2.6, s * L / 2, -th * 0.55, th * 0.45);     // a glowing crack on the inside edge
+            for (const f of [0.25, 0.75]) { const spn = Co(seg, SHADOW, 9, 30 + (4 - i) * 6, s * L * f, th * 0.9, 0, 5); spn.rotation.z = -s * 0.5; }
+            segs.push(seg);
+            p = seg;
+        }
+        // talons at the tip
+        const tip = Grp(p, s * 38, 0, 0);
+        for (const [a, z] of [[-0.6, -12], [0, 0], [0.6, 12]]) { const c = Co(tip, BLACK, 8, 58, s * 26, 0, z, 6); c.rotation.z = -s * (Math.PI / 2) + a * s - s * 0.5; }
+        arms.push({ sh, segs, s });
+    }
+
+    // embers drifting up around him
+    const embers = [];
+    for (let i = 0; i < 14; i++) {
+        const e = S(rig, EMBER, 5, 5, 5, 0, 0, 0);
+        embers.push({ e, a: r() * Math.PI * 2, rad: 140 + r() * 160, ph: r(), sp: 0.15 + r() * 0.2 });
+    }
+    addOutlines(root);
+
+    const st = { t: 0, atk: 0, roar: 0 };
+    root.userData.update = (dt, state) => {
+        st.t += dt; const t = st.t;
+        st.atk += ((state === 'attack' ? 1 : 0) - st.atk) * Math.min(1, dt * 6);
+        st.roar += ((state === 'roar' ? 1 : 0) - st.roar) * Math.min(1, dt * 6);
+        const atk = st.atk, roar = st.roar;
+        rig.position.y = 60 + Math.sin(t * 1.3) * 16;                    // he hovers
+        torso.rotation.z = -atk * 0.14 + Math.sin(t * 0.9) * 0.02;
+        torso.rotation.x = roar * -0.08;
+        // the shadow seethes: spikes flex and flare, wisps sway
+        const flare = 1 + roar * 0.45 + atk * 0.15;
+        for (const k of spikes) k.sp.rotation.set(k.rx * flare + Math.sin(t * 2.2 + k.ph) * 0.07, 0, k.rz * flare + Math.cos(t * 1.9 + k.ph) * 0.07);
+        for (const k of wisps) { k.w.rotation.z = Math.sin(t * 1.6 + k.ph) * 0.25; k.w.rotation.x = Math.cos(t * 1.3 + k.ph) * 0.2; }
+        // arms: a slow menacing sway; attack raises them and swipes; roar throws them wide
+        for (const { sh, segs, s } of arms) {
+            const swipe = atk * (1.1 + Math.sin(t * 7) * 0.35);
+            sh.rotation.z = s * (0.1 + Math.sin(t * 1.5 + s) * 0.08 + swipe * 0.8 + roar * 0.35);
+            sh.rotation.y = -s * atk * 0.5;
+            // a crescent: out and up from the shoulder, hooking down to the talons (curling tighter on attack)
+            const bend = 0.5 + atk * 0.12 - roar * 0.2;
+            segs.forEach((g, i) => { if (i) g.rotation.z = -s * (bend + Math.sin(t * 1.7 - i * 0.5) * 0.06); else g.rotation.z = s * (0.5 + roar * 0.2); });
+        }
+        // head: bob, lunge on attack, rear back on roar; jaw opens
+        head.position.x = 34 + atk * 50;
+        head.rotation.z = Math.sin(t * 0.8) * 0.05 - atk * 0.12 + roar * 0.5;
+        jaw.rotation.z = -0.05 - atk * 0.45 - roar * 0.75 - Math.max(0, Math.sin(t * 0.7)) * 0.06;
+        // eyes blink now and then (all at once when he roars, they burn brighter instead)
+        for (const e of eyes) {
+            e.next -= dt;
+            if (e.next <= 0 && e.shut <= 0) { e.shut = 0.16; e.next = 2 + Math.random() * 5; }
+            if (e.shut > 0) e.shut -= dt;
+            e.ball.scale.y = e.shut > 0 && roar < 0.5 ? 0.12 : 1;
+        }
+        chestIris.ball.scale.x = 1 + atk * 0.25 + roar * 0.35;
+        RED.emissiveIntensity = 1.4 + Math.sin(t * 3) * 0.25 + roar * 1.6 + atk * 0.6;
+        EMBER.emissiveIntensity = 1.0 + Math.sin(t * 5) * 0.3 + roar;
+        for (const k of embers) {
+            const u = (k.ph + t * k.sp) % 1;
+            k.e.position.set(Math.cos(k.a + t * 0.3) * k.rad, 40 + u * 520, Math.sin(k.a + t * 0.3) * k.rad * 0.6);
+            k.e.scale.setScalar(5 * (1 - u) + 1);
+        }
+    };
+    root.userData.update(0.016, 'idle');
+    root.userData.width = 760;
     return root;
 }
 

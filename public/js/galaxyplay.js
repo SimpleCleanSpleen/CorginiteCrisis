@@ -34,6 +34,7 @@ import { lastDevice } from './controls.js';
 import { Obstacle, Pickup, spawnWord } from './entities.js';
 import { disposeModel, toon, noOutline, addOutlines, G as Grp, S, B, Cy, Co, Tor, Rod } from './toon.js';
 import { sfx } from './sfx.js';
+import { setItem } from './storage.js';
 import { spawnParticles } from './fx.js';
 
 export const LANE_HP = 3;
@@ -1115,6 +1116,7 @@ export class GalaxyRun {
     // roof to lift Lane out), outro (alongside Super Corg on the roof at the end)
     startChopper(instant) {
         if (this.chopper) return;
+        setItem('cc3d_chopper', '1');     // from now on it circles the tower on the overworld map
         const m = buildNewsChopper();
         m.scale.setScalar(CHOPPER_SCALE);
         this.group.add(m);
