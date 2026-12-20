@@ -996,7 +996,9 @@ function updatePlayButton() {
 function playMain() {
     if (!account.trainingDone && !params.has('unlock')) { startTraining(); return; }
     // the map, with the pack standing on the next level to play
-    openMap({ at: Math.max(1, Math.min(TOTAL_LEVELS, mapProgress() + 1)) });
+    // (once every level is beaten, the pack waits on the desert side, where the story carries on)
+    const done = mapProgress();
+    openMap({ at: done >= TOTAL_LEVELS ? 'desert' : Math.max(1, done + 1) });
 }
 
 // ------------------------------------------------------------------ overworld map
@@ -1009,7 +1011,8 @@ function mapInfo(id) {
     const done = mapProgress(), dev = account.isDev && !params.has('unlock');
     if (id === 'desert' || id === 'cave' || id === 'hell') {
         const name = { desert: 'The Desert', cave: 'The Cave', hell: 'Hell' }[id];
-        return { soon: true, open: false, cleared: false, num: '?', name, sub: 'Coming soon', tag: '', best: '' };
+        // you can walk out to them (not play them) once every level is beaten
+        return { soon: true, open: done >= TOTAL_LEVELS, cleared: false, num: '?', name, sub: 'Coming soon', tag: '', best: '' };
     }
     if (id === 'train') {
         const ok = account.trainingDone || done >= 1 || params.has('unlock');
@@ -1044,7 +1047,7 @@ function openMap(opts) {
             info: mapInfo,
             unlocks: () => {
                 const done = mapProgress();
-                return { bella: done >= 3, herc: done >= 6, allie: done >= 8, ferret: done >= 10, bridgeFixed: done >= 11,
+                return { progress: done, bella: done >= 3, herc: done >= 6, allie: done >= 8, ferret: done >= 10, bridgeFixed: done >= 11,
                     chopper: getItem('cc3d_chopper') === '1' || done >= 12 };
             },
             play: (id) => {
@@ -1063,7 +1066,11 @@ function openMap(opts) {
 function updateDevButtonVisibility() {
     updateBellaTutButtons();
     $('dev-start-btn').style.display = (account.isDev || params.has('dev')) ? '' : 'none'; // dev account only
-    $('padtest-btn').style.display = (account.isDev || params.has('dev')) ? '' : 'none';   // the controller test page (padtest.html), dev account only
+    $('padtest-btn').style.display = (account.isDev || params.has('dev')) ? '' : 'none';
+    // the old level list: dev only now (PLAY opens the overworld map)
+    const lv = account.isDev || params.has('dev');
+    $('level-select-btn').style.display = lv ? '' : 'none';
+    const mg = $('menu-grid'); if (mg) mg.className = 'menu-grid ' + (lv ? 'three' : 'two');   // the controller test page (padtest.html), dev account only
     // Classic 2D unlocks once every current level is beaten
     const classic = account.isDev || account.maxLevelBeaten >= TOTAL_LEVELS;
     $('classic-btn').style.display = classic ? '' : 'none';
@@ -2340,7 +2347,11 @@ async function boot() {
     // debug / testing hooks
     if (params.has('nofog')) scene.fog = null;
     if (params.has('viewer')) openViewer();
-    else if (params.has('map')) openMap({ at: params.get('map') && params.get('map') !== '1' ? (isNaN(+params.get('map')) ? params.get('map') : +params.get('map')) : Math.min(12, mapProgress() + 1) });
+    else if (params.has('map')) {
+        const m = params.get('map');
+        if (m && m !== '1') openMap({ at: isNaN(+m) ? m : +m });
+        else playMain();
+    }
     else if (params.has('play')) {
         const lvl = parseInt(params.get('play'), 10) || 1;
         startGame('NORMAL', null, [], lvl);

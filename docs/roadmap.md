@@ -127,9 +127,14 @@ New from Luna (2026-12-19), all in the credits:
 - "Old Memories", "He's Right Behind Me, Isn't He?", "Mischievous", "Gardens of Forever": no job yet.
 
 ## Overworld map
-PLAY opens the story map (`overworld.js`), with the main menu theme ("I Sense
-Evil"). New levels need a node: add it to `NODES` in story order (with `via`
-corners if the path has to go round something) and to `mapInfo()` in game.js.
+PLAY (the only way in now; the old level list is dev-only) opens the story map
+(`overworld.js`), with the main menu theme ("Hope Is Somewhere"). New levels need a stop: add it to `NODES` in story order, a path to `EDGES`
+(with corners if it has to go round something), and an entry in `mapInfo()` in
+game.js. The paths form a tree: the Weekly Galaxy is a spur off the bridgehead.
+On the map: Squiggly rides on Bella's back; Bella sits caged between 3 and her
+drills until level 3 frees her; between levels 10 and 12 Super Corg is at the
+tower on his own while the team crosses the bridge (after 11 they wait at its
+far end), and they meet on the desert side once 12 is beaten.
 
 ## Characters
 - Super Corg: a boy-scout, Superman-type hero.

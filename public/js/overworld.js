@@ -5,18 +5,24 @@
 // then the desert, the cave and hell (greyed out until they're built).
 // Ships sail round the islands, the banner plane flies over, and the Weekly
 // Galaxy news chopper circles its tower once you've seen it in level 12.
+// Squiggly rides on Bella's back. Before level 3 is beaten Bella is locked in a
+// cage beside the path (between 3 and her drills), complaining. Between levels
+// 10 and 12 Super Corg is off at the Weekly Galaxy on his own while the rest of
+// the team crosses the bridge: the map shows them apart, and whichever node you
+// pick, the group it belongs to walks there. They meet up on the desert side.
 //
 // It has its own scene and camera; game.js renders it while gameState is 'MAP'.
 // game.js passes hooks:
 //   info(id)   -> { open, cleared, medal, soon, num, name, sub, tag, best }
-//   unlocks()  -> { bella, herc, allie, ferret, chopper, bridgeFixed }
+//   unlocks()  -> { progress (levels beaten), bella, herc, allie, ferret, chopper, bridgeFixed }
 //   play(id)   start that node's level or drills
 //   back()     back to the main menu
 // Node ids: 'train', 1-12, the drills 'bella' 'herc' 'allie' 'throw', and the
 // coming-soon biomes 'desert' 'cave' 'hell'.
 import * as THREE from 'three';
-import { toon, noOutline, basic, G, S, B, Cy, Co, Rod, addOutlines, disposeModel } from './toon.js';
-import { buildCorgi, buildBella, buildHercules, buildAllie, buildTree, buildMailTruck } from './models.js';
+import { toon, noOutline, basic, G, S, B, Cy, Co, Rod, Tor, addOutlines, disposeModel } from './toon.js';
+import { buildCorgi, buildBella, buildHercules, buildAllie, buildTree, buildMailTruck, bubbleTexture } from './models.js';
+import { facadeTex, FACADE_COUNT } from './textures.js';
 import { buildFerret } from './bridge3d.js';
 import { LANDMARKS, BACKDROP_MID, buildWeeklyGalaxy } from './buildings3d.js';
 import { buildCruiseShip, buildContainerShip, buildBannerPlane, pickBannerLine, buildNewsChopper } from './vehicles3d.js';
@@ -68,31 +74,50 @@ function bridgeT(x, z) {
 }
 
 // ---------------------------------------------------------------- the nodes
-// In story order. via: corners the path goes round on the way from the node before.
+// The stops, in story order (the order the arrows step through them).
 const NODES = [
     { id: 'train', p: [-4050, -2550], area: 'THE STREET' },
     { id: 1, p: [-3350, -2650], area: 'THE STREET' },
     { id: 2, p: [-2650, -2250], area: 'THE STREET' },
     { id: 3, p: [-1950, -2650], area: 'THE STREET' },
     { id: 'bella', p: [-1250, -2250], area: 'THE STREET' },
-    { id: 4, p: [-1800, -1500], via: [[-1250, -1800]], area: 'SORTING DISTRICT' },
+    { id: 4, p: [-1800, -1500], area: 'SORTING DISTRICT' },
     { id: 5, p: [-2700, -1250], area: 'SORTING DISTRICT' },
     { id: 6, p: [-3650, -1050], area: 'SORTING DISTRICT' },
     { id: 'herc', p: [-3950, -250], area: 'OLD TOWN' },
     { id: 7, p: [-3650, 650], area: 'OLD TOWN' },
     { id: 8, p: [-3150, 1450], area: 'OLD TOWN' },
-    { id: 'allie', p: [-2000, 250], via: [[-2850, 650]], area: 'THE LONG NIGHT' },
-    { id: 9, p: [-700, 1750], via: [[-1050, 850]], area: 'THE LONG NIGHT' },
+    { id: 'allie', p: [-2000, 250], area: 'THE LONG NIGHT' },
+    { id: 9, p: [-700, 1750], area: 'THE LONG NIGHT' },
     { id: 10, p: [-150, 700], area: 'THE LONG NIGHT' },
-    { id: 11, p: [1348, -253], via: [[620, -60], [940, -290]], area: 'THE RIVER BRIDGE' },
-    { id: 'throw', p: [330, -780], via: [[940, -290], [640, -440]], area: 'THE WEEKLY GALAXY' },
+    { id: 11, p: [1348, -253], area: 'THE RIVER BRIDGE' },
+    { id: 'throw', p: [330, -780], area: 'THE WEEKLY GALAXY' },
     { id: 12, p: [480, -1330], area: 'THE WEEKLY GALAXY' },
-    { id: 'desert', p: [2700, 420], via: [[640, -460], [940, -290], [1960, -200], [2250, 60]], area: 'THE DESERT' },
-    { id: 'cave', p: [3950, 2050], via: [[2850, 1850], [3550, 2350]], area: 'THE CAVE' },
-    { id: 'hell', p: [3250, -2050], via: [[4350, 900], [4150, -900], [3550, -1600]], under: true, area: 'HELL' },
+    { id: 'desert', p: [2700, 420], area: 'THE DESERT' },
+    { id: 'cave', p: [3950, 2050], area: 'THE CAVE' },
+    { id: 'hell', p: [3250, -2050], area: 'HELL' },
 ];
+// Corners where the paths meet, with no stop of their own: the city end of the
+// bridge, and its far end on the edge of the desert (where the team waits for
+// Super Corg after level 11).
+const JUNCTIONS = { J: [940, -290], E: [1960, -200] };
+// The paths: [from, to, corners on the way]. They form a tree: the tower is a
+// spur off the bridgehead, so the team crosses straight over to the desert.
+const EDGES = [
+    ['train', '1'], ['1', '2'], ['2', '3'], ['3', 'bella'], ['bella', '4', [[-1250, -1800]]], ['4', '5'], ['5', '6'],
+    ['6', 'herc'], ['herc', '7'], ['7', '8'], ['8', 'allie', [[-2850, 650]]], ['allie', '9', [[-1050, 850]]], ['9', '10'],
+    ['10', 'J', [[620, -60]]], ['J', '11'], ['11', 'E'],
+    ['J', 'throw', [[640, -440]]], ['throw', '12'],
+    ['E', 'desert', [[2250, 60]]], ['desert', 'cave', [[2850, 1850], [3550, 2350]]],
+    ['cave', 'hell', [[4350, 900], [4150, -900], [3550, -1600]], true],   // underground
+];
+const CORG_NODES = ['throw', '12'];     // Super Corg's own stops while he's away from the team
+const BELLA_LINES = ['Help! What\'s going on?!', 'I need a snack. Like, NOW.', 'This cage is SO not my aesthetic.', 'Somebody call my groomer!',
+    'These bars are giving prison.', 'Corg? Bestie? Anyone??', 'I did NOT sign up for this. Periodt.', 'Is that a treat? Gimme!', 'Let me OUT, I have a brunch!'];
 const DRILL_IDS = ['train', 'bella', 'herc', 'allie', 'throw'];
 const SOON_IDS = ['desert', 'cave', 'hell'];
+// parks: [x, z, radius] (trees, no buildings)
+const PARKS = [[-4750, -500, 420], [-2350, 300, 300], [-500, 1250, 300], [-3700, 2000, 360], [-4800, -3250, 380]];
 
 function textTex(str, size, fill, stroke) {
     const c = document.createElement('canvas');
@@ -136,16 +161,19 @@ export class Overworld {
         this.buildSea();
         this.buildLand();
         this.buildBridge();
+        this.foot = [];             // footprints of everything placed on the land: {x, z, r}
         this.buildPath();
         this.buildPads();
         this.buildCity();
+        this.buildCage();
+        this.buildCityFill();
         this.buildDesert();
         this.buildCave();
         this.buildHell();
         this.buildTrees();
         this.buildBoats();
         this.buildPack();
-        this.cur = 0; this.s = 0; this.goal = 0;
+        this.target = 0;
         this.hud = {
             root: document.getElementById('map-hud'), area: document.getElementById('map-area'), card: document.getElementById('map-card'),
             num: document.getElementById('mc-num'), name: document.getElementById('mc-name'), sub: document.getElementById('mc-sub'),
@@ -277,49 +305,36 @@ export class Overworld {
         this.scene.add(g);
     }
 
-    // ------------------------------------------------------------ the path
+    // ------------------------------------------------------------ the paths
     buildPath() {
-        this.segs = [];
-        this.pts = [];          // the whole route as one line, in story order (Vector3)
-        this.cum = [];          // distance along it
-        this.nodeS = [];
-        const push = (v) => {
-            const prev = this.pts[this.pts.length - 1];
-            this.cum.push(prev ? this.cum[this.cum.length - 1] + prev.distanceTo(v) : 0);
-            this.pts.push(v);
-        };
-        NODES.forEach((n, i) => {
-            n.v = new THREE.Vector3(n.p[0], this.groundY(n.p[0], n.p[1]), n.p[1]);
-            if (i === 0) { push(n.v.clone()); this.nodeS.push(0); return; }
-            const prev = NODES[i - 1];
-            const ctrl = [prev.p, ...(n.via || []), n.p].map(([x, z]) => new THREE.Vector3(x, 0, z));
+        this.pos = {};              // map position of every stop and junction, by key
+        NODES.forEach(n => { n.key = String(n.id); n.v = new THREE.Vector3(n.p[0], this.groundY(n.p[0], n.p[1]), n.p[1]); this.pos[n.key] = n.v; });
+        for (const [k, [x, z]] of Object.entries(JUNCTIONS)) this.pos[k] = new THREE.Vector3(x, this.groundY(x, z), z);
+        this.edges = [];
+        this.adj = {};
+        this.allPts = [];
+        for (const [a, b, via, under] of EDGES) {
+            const ctrl = [this.pos[a], ...(via || []).map(([x, z]) => new THREE.Vector3(x, 0, z)), this.pos[b]].map(v => new THREE.Vector3(v.x, 0, v.z));
             const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal', 0.3);
-            const len = curve.getLength(), k = Math.max(2, Math.ceil(len / 20));
-            const seg = { from: i - 1, to: i, under: !!n.under, pts: [] };
-            curve.getSpacedPoints(k).forEach((p, j) => {
-                p.y = n.under ? 6 : this.groundY(p.x, p.z) + 3;
-                seg.pts.push(p);
-                if (j > 0) push(p.clone());
-            });
-            this.segs.push(seg);
-            this.nodeS.push(this.cum[this.cum.length - 1]);
-        });
-        // draw it: a cream road with dark dashes (dots underground). A stretch the
-        // route goes back over (the spur to the tower) is only drawn once.
-        const seen = new Set(), key = (p) => Math.round(p.x / 30) + ',' + Math.round(p.z / 30);
+            const k = Math.max(2, Math.ceil(curve.getLength() / 20));
+            const pts = curve.getSpacedPoints(k).map(p => { p.y = under ? 6 : this.groundY(p.x, p.z) + 3; return p; });
+            const e = { a, b, pts, under: !!under };
+            this.edges.push(e);
+            (this.adj[a] = this.adj[a] || []).push({ to: b, e, fwd: true });
+            (this.adj[b] = this.adj[b] || []).push({ to: a, e, fwd: false });
+            if (!under) this.allPts.push(...pts);
+        }
+        // draw them: a cream road with dark dashes (glowing embers underground)
         const road = [], dashes = [], dots = [];
-        for (const seg of this.segs) {
-            const P = seg.pts;
+        for (const e of this.edges) {
+            const P = e.pts;
             for (let j = 0; j < P.length - 1; j++) {
-                const a = P[j], b = P[j + 1], kk = key(a.clone().add(b).multiplyScalar(0.5));
-                if (seen.has(kk)) continue;
-                seen.add(kk);
-                if (seg.under) { if (j % 3 === 0) dots.push(a); continue; }
+                const a = P[j], b = P[j + 1];
+                if (e.under) { if (j % 3 === 0) dots.push(a); continue; }
                 road.push([a, b]);
                 if (j % 3 === 0) dashes.push([a, b]);
             }
         }
-        // the road as quads
         const pos = [];
         const W = 34;
         for (const [a, b] of road) {
@@ -344,19 +359,42 @@ export class Overworld {
             o.updateMatrix(); dm.setMatrixAt(i, o.matrix);
         });
         this.scene.add(dm);
-        // the way down to hell runs underground: glowing embers under the sea
         this.dotMat = noOutline(basic(0xFF6A3A, { transparent: true, opacity: 0.7 }));
-        const dotGeo = new THREE.SphereGeometry(11, 8, 6);
-        const em = new THREE.InstancedMesh(dotGeo, this.dotMat, dots.length);
+        const em = new THREE.InstancedMesh(new THREE.SphereGeometry(11, 8, 6), this.dotMat, dots.length);
         dots.forEach((p, i) => { o.position.copy(p); o.rotation.set(0, 0, 0); o.scale.set(1, 0.4, 1); o.updateMatrix(); em.setMatrixAt(i, o.matrix); });
         this.scene.add(em);
     }
-    posAt(s) {
-        s = Math.max(0, Math.min(this.cum[this.cum.length - 1], s));
-        let lo = 0, hi = this.cum.length - 1;
-        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (this.cum[m] <= s) lo = m; else hi = m; }
-        const span = this.cum[hi] - this.cum[lo] || 1;
-        return this.pts[lo].clone().lerp(this.pts[hi], (s - this.cum[lo]) / span);
+    // the stops on the way from a to b (the paths are a tree, so there's one way)
+    keysBetween(a, b) {
+        const prev = { [a]: null }, q = [a];
+        while (q.length) { const k = q.shift(); if (k === b) break; for (const n of this.adj[k] || []) if (!(n.to in prev)) { prev[n.to] = k; q.push(n.to); } }
+        const out = [];
+        for (let k = b; k != null; k = prev[k]) out.unshift(k);
+        return out[0] === a ? out : [a];
+    }
+    // the points along the paths from a to b
+    ptsBetween(a, b) {
+        const keys = this.keysBetween(a, b), out = [this.pos[a].clone()];
+        for (let i = 0; i < keys.length - 1; i++) {
+            const n = this.adj[keys[i]].find(x => x.to === keys[i + 1]);
+            const P = n.fwd ? n.e.pts : n.e.pts.slice().reverse();
+            for (let j = 1; j < P.length; j++) out.push(P[j].clone());
+        }
+        return out;
+    }
+    lenOf(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += pts[i].distanceTo(pts[i - 1]); return L; }
+    makeRoute(pts, from, to) {
+        const cum = [0];
+        for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+        return { pts, cum, len: cum[cum.length - 1], s: 0, from, to };
+    }
+    routeAt(r, s) {
+        s = Math.max(0, Math.min(r.len, s));
+        let lo = 0, hi = r.cum.length - 1;
+        if (hi === 0) return r.pts[0].clone();
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (r.cum[m] <= s) lo = m; else hi = m; }
+        const span = r.cum[hi] - r.cum[lo] || 1;
+        return r.pts[lo].clone().lerp(r.pts[hi], (s - r.cum[lo]) / span);
     }
 
     buildPads() {
@@ -400,6 +438,8 @@ export class Overworld {
         w.position.set(x, opts.y != null ? opts.y : this.groundY(x, z), z);
         if (opts.ry) w.rotation.y = opts.ry;
         this.scene.add(w);
+        const sz = new THREE.Box3().setFromObject(w).getSize(new THREE.Vector3());
+        this.foot.push({ x, z, r: Math.max(sz.x, sz.z) / 2 });
         if (obj.userData.update) this.anim.push(obj);
         return w;
     }
@@ -411,7 +451,7 @@ export class Overworld {
     nudge(x, z, r) {
         for (let k = 0; k < 40; k++) {
             let best = null, bd = r;
-            for (let i = 0; i < this.pts.length; i += 2) { const p = this.pts[i], d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
+            for (let i = 0; i < this.allPts.length; i += 2) { const p = this.allPts[i], d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
             if (!best) break;
             const dx = x - best.x, dz = z - best.z, d = Math.hypot(dx, dz) || 1;
             x += dx / d * 40; z += dz / d * 40;
@@ -506,13 +546,11 @@ export class Overworld {
         this.place(buildRitualCircle(200), 3250, -2050, { w: 420, y: LAND_Y + 1 });
     }
     nearPath(x, z, d) {
-        for (let i = 0; i < this.pts.length; i += 3) { const p = this.pts[i]; if (Math.abs(p.x - x) < d && Math.abs(p.z - z) < d && Math.hypot(p.x - x, p.z - z) < d) return true; }
+        for (let i = 0; i < this.allPts.length; i += 3) { const p = this.allPts[i]; if (Math.abs(p.x - x) < d && Math.abs(p.z - z) < d && Math.hypot(p.x - x, p.z - z) < d) return true; }
         return false;
     }
     buildTrees() {
         const r = rng(77);
-        const spots = [];
-        this.scene.traverse(o => { if (o.parent === this.scene && o.isGroup && o.children.length === 1) spots.push(o); });
         const pine = () => {
             const g = new THREE.Group();
             Cy(g, 0x8D5A48, 7, 9, 40, 0, 20, 0, 8);
@@ -521,19 +559,120 @@ export class Overworld {
             return addOutlines(g);
         };
         let n = 0;
-        for (let i = 0; i < 900 && n < 95; i++) {
-            const x = -5400 + r() * 6200, z = -3700 + r() * 6200;
-            // well inside the mainland, not on the shore
-            if ([[0, 0], [140, 0], [-140, 0], [0, 140], [0, -140]].some(([dx, dz]) => !inPoly(x + dx, z + dz, this.coasts.main))) continue;
-            if (this.nearPath(x, z, 150)) continue;
-            if (NODES.some(nd => Math.hypot(nd.p[0] - x, nd.p[1] - z) < 200)) continue;
-            if (spots.some(s => Math.hypot(s.position.x - x, s.position.z - z) < 290)) continue;
+        for (let i = 0; i < 2500 && n < 110; i++) {
+            // most of them in the parks, a few dotted along the streets
+            const park = PARKS[i % PARKS.length], inPark = r() < 0.8;
+            const x = inPark ? park[0] + (r() - 0.5) * park[2] * 2 : -5400 + r() * 6200;
+            const z = inPark ? park[1] + (r() - 0.5) * park[2] * 2 : -3700 + r() * 6200;
+            if (inPark && Math.hypot(x - park[0], z - park[1]) > park[2]) continue;
+            if ([[0, 0], [120, 0], [-120, 0], [0, 120], [0, -120]].some(([dx, dz]) => !inPoly(x + dx, z + dz, this.coasts.main))) continue;
+            if (this.nearPath(x, z, 120)) continue;
+            if (NODES.some(nd => Math.hypot(nd.p[0] - x, nd.p[1] - z) < 170)) continue;
+            if (this.foot.some(f => Math.hypot(f.x - x, f.z - z) < f.r + 45)) continue;
             const t = r() < 0.55 ? pine() : buildTree();
-            const w = fit(t, null, 150 + r() * 70);
+            const w = fit(t, null, 130 + r() * 60);
             w.position.set(x, LAND_Y, z);
             this.scene.add(w);
+            this.foot.push({ x, z, r: 40 });
             n++;
         }
+    }
+
+    // ---- the city: blocks of plain buildings packed in round the landmarks,
+    // tallest downtown by The Weekly Galaxy, with a few parks left green
+    buildCityFill() {
+        const r = rng(2024);
+        this.facadeMats = new Map();
+        this.unitBox = new THREE.BoxGeometry(1, 1, 1);
+        const GAL = [120, -1800];
+        const STEP = 235;
+        for (let gz = -3650; gz < 2700; gz += STEP) for (let gx = -5450; gx < 950; gx += STEP) {
+            const x = gx + (r() - 0.5) * 60, z = gz + (r() - 0.5) * 60;
+            const w = [150, 190, 230][Math.floor(r() * 3)];
+            if ([[0, 0], [w, 0], [-w, 0], [0, w], [0, -w]].some(([dx, dz]) => !inPoly(x + dx, z + dz, this.coasts.main))) continue;
+            if (PARKS.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + 40)) continue;
+            // distance to the nearest path: buildings near it stay low so they don't hide the pack
+            let dp = 1e9;
+            for (let i = 0; i < this.allPts.length; i += 2) { const p = this.allPts[i]; const d = Math.hypot(p.x - x, p.z - z); if (d < dp) dp = d; }
+            if (dp < 150 + w * 0.55) continue;
+            if (NODES.some(nd => Math.hypot(nd.p[0] - x, nd.p[1] - z) < 240 + w * 0.5)) continue;
+            if (this.foot.some(f => Math.hypot(f.x - x, f.z - z) < f.r + w * 0.55 + 20)) continue;
+            const dd = Math.hypot(x - GAL[0], z - GAL[1]);
+            const downtown = Math.max(0, 1 - dd / 2800);
+            let hmax = 190 + 520 * downtown * downtown;
+            hmax = Math.min(hmax, 110 + (dp - 150) * 1.15);
+            // nothing tall right in front of the tower
+            if (Math.abs(x - GAL[0]) < 450 && z > GAL[1] && z < GAL[1] + 1000) hmax = Math.min(hmax, 200);
+            // and low round Bella's cage
+            if (this.cageAt && Math.hypot(x - this.cageAt[0], z - this.cageAt[1]) < 520) hmax = Math.min(hmax, 160);
+            if (hmax < 120) continue;
+            const H = [150, 220, 300, 400, 520, 640].filter(h => h <= hmax);
+            const h = H[Math.floor(Math.pow(r(), 0.7) * H.length)];
+            const g = this.genericBuilding(w, h, w * 0.85, r);
+            g.position.set(x, LAND_Y, z);
+            this.scene.add(g);
+            this.foot.push({ x, z, r: w * 0.6 });
+        }
+    }
+    genericBuilding(w, h, d, r) {
+        const idx = Math.floor(r() * FACADE_COUNT), cols = Math.max(2, Math.round(w / 64)), rows = Math.max(3, Math.round(h / 72));
+        const key = idx + '_' + cols + '_' + rows;
+        let mats = this.facadeMats.get(key);
+        if (!mats) {
+            const f = facadeTex(idx, cols, rows, 0);
+            const front = toon(0xffffff, { map: f.map, unique: true });
+            const side = toon(new THREE.Color(f.wall).multiplyScalar(0.82).getHex());
+            const roof = toon(new THREE.Color(f.trim).getHex());
+            mats = [side, side, roof, roof, front, side];
+            this.facadeMats.set(key, mats);
+        }
+        const g = new THREE.Group();
+        const box = new THREE.Mesh(this.unitBox, mats);
+        box.scale.set(w, h, d);
+        box.position.y = h / 2;
+        g.add(box);
+        B(g, mats[2], w + 12, 12, d + 12, 0, h + 6, 0);
+        const k = r();
+        if (k < 0.25) {
+            const wt = G(g, (r() - 0.5) * w * 0.5, h + 12, 0);
+            for (const [lx, lz] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) B(wt, 0x6B4B44, 4, 30, 4, lx, 15, lz);
+            Cy(wt, 0xA8746A, 24, 24, 40, 0, 50, 0, 10);
+            Co(wt, 0x8D4645, 27, 20, 0, 80, 0, 10);
+        } else if (k < 0.5) B(g, 0xC9C0A8, 36, 20, 28, (r() - 0.5) * w * 0.5, h + 22, 0);
+        return addOutlines(g);
+    }
+
+    // ---- Bella's cage, beside the path between level 3 and her drills (until she's freed)
+    buildCage() {
+        const a = this.pos['3'], b = this.pos['bella'];
+        const mid = a.clone().lerp(b, 0.5), d = b.clone().sub(a).normalize();
+        let px = -d.z, pz = d.x;
+        if (pz > 0) { px = -px; pz = -pz; }         // the far side of the path, so nothing stands in front of her
+        const x = mid.x + px * 200, z = mid.z + pz * 200;
+        const g = G(this.scene, x, LAND_Y, z);
+        // a big gold birdcage: open-topped bars on a base, so you can see her inside
+        const BAR = 0xD9A85A, BASE = 0x8D4645;
+        Cy(g, BASE, 118, 124, 18, 0, 9, 0, 24);
+        Tor(g, BAR, 108, 5, 0, 175, 0).rotation.x = Math.PI / 2;
+        Tor(g, BAR, 108, 4, 0, 95, 0).rotation.x = Math.PI / 2;
+        for (let i = 0; i < 14; i++) { const t = i / 14 * Math.PI * 2; Cy(g, BAR, 3.5, 3.5, 160, Math.cos(t) * 108, 98, Math.sin(t) * 108, 6); }
+        // the hoop on top
+        for (const t of [0, Math.PI / 2]) { const hp = Tor(g, BAR, 108, 4, 0, 175, 0, Math.PI); hp.rotation.y = t; }
+        const lock = G(g, 0, 92, 112);
+        B(lock, 0xE0B25E, 30, 26, 10, 0, 0, 0);
+        Tor(lock, 0xC99A3A, 10, 3, 0, 15, 0, Math.PI);
+        addOutlines(g);
+        const bella = buildBella();
+        bella.scale.setScalar(1.15);
+        const holder = G(g, 0, 16, 0);
+        holder.add(bella);
+        const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(BELLA_LINES[0]), transparent: true, depthWrite: false }));
+        bubble.scale.set(300, 188, 1);
+        bubble.position.set(150, 400, 0);
+        g.add(bubble);
+        this.cage = { g, bella, holder, bubble, line: 0, t: 0, lineT: 3.5 };
+        this.foot.push({ x, z, r: 220 });
+        this.cageAt = [x, z];
     }
 
     // ------------------------------------------------------------ things that move
@@ -583,21 +722,27 @@ export class Overworld {
     }
 
     buildPack() {
-        const mk = (model, scale, kind) => {
+        const mk = (model, scale) => {
             const w = new THREE.Group();
             model.scale.setScalar(scale);
             w.add(model);
             w.visible = false;
             this.scene.add(w);
-            return { w, m: model, kind, prev: new THREE.Vector3() };
+            return { w, m: model, prev: new THREE.Vector3() };
         };
         this.dogs = {
-            corgi: mk(buildCorgi(), 1.2, 'dog'),
-            bella: mk(buildBella(), 1.1, 'dog'),
-            hercules: mk(buildHercules(), 1.3, 'dog'),
-            allie: mk(buildAllie(), 1.1, 'dog'),
-            ferret: mk(buildFerret(), 1.45, 'ferret'),
+            corgi: mk(buildCorgi(), 1.2),
+            bella: mk(buildBella(), 1.1),
+            hercules: mk(buildHercules(), 1.3),
+            allie: mk(buildAllie(), 1.1),
         };
+        // Squiggly, small, perched on Bella's back (like in the bridge mission)
+        const bb = new THREE.Box3().setFromObject(this.dogs.bella.m), bs = bb.getSize(new THREE.Vector3());
+        this.ferret = buildFerret();
+        this.ferret.scale.setScalar(0.7);
+        this.ferret.position.set(-bs.x * 0.08, bb.max.y * 0.74, 0);
+        this.ferret.rotation.y = -0.3;
+        this.dogs.bella.w.add(this.ferret);
         this.chopper = buildNewsChopper();
         this.chopper.scale.setScalar(0.55);
         this.chopper.visible = false;
@@ -615,25 +760,43 @@ export class Overworld {
         opts = opts || {};
         this.active = true;
         this.refreshPads();
-        const u = this.hooks.unlocks();
+        const u = this.hooks.unlocks(), p = u.progress || 0;
+        this.progress = p;
         this.planks.visible = !!u.bridgeFixed;
         this.chopper.visible = !!u.chopper;
-        this.line = [this.dogs.corgi];
-        if (u.bella) this.line.push(this.dogs.bella);
-        if (u.herc) this.line.push(this.dogs.hercules);
-        if (u.allie) this.line.push(this.dogs.allie);
-        if (u.ferret) this.line.push(this.dogs.ferret);
-        for (const d of Object.values(this.dogs)) d.w.visible = this.line.includes(d);
+        this.cage.g.visible = p < 3;
+        this.ferret.visible = !!u.ferret;
+        // the groups: everyone together, except between levels 10 and 12 when Super Corg is away
+        this.split = p === 10 || p === 11;
+        const team = [];
+        if (u.bella) team.push(this.dogs.bella);
+        if (u.herc) team.push(this.dogs.hercules);
+        if (u.allie) team.push(this.dogs.allie);
+        this.pack = { members: this.split ? team : [this.dogs.corgi, ...team], route: null };
+        this.corg = { members: this.split ? [this.dogs.corgi] : [], route: null };
+        this.groups = this.split ? [this.pack, this.corg] : [this.pack];
+        for (const d of Object.values(this.dogs)) d.w.visible = this.groups.some(g => g.members.includes(d));
+        const home = (g) => g === this.corg ? 'throw' : p === 11 ? 'E' : '11';
         const idx = (id) => NODES.findIndex(n => n.id === id);
-        const at = idx(opts.at);
-        this.cur = at >= 0 ? at : 0;
-        this.s = this.goal = this.nodeS[this.cur];
-        this.target = this.cur;
-        this.resetTrail();
-        const to = idx(opts.walkTo);
-        if (to >= 0 && to !== this.cur) this.walkTo(to, true);
+        const at = Math.max(0, idx(opts.at)), to = idx(opts.walkTo);
+        const atKey = NODES[at].key;
+        this.target = at;
+        if (!this.split) this.placeGroup(this.pack, atKey);
+        else {
+            const own = this.ownerOf(NODES[at].id), other = own === this.pack ? this.corg : this.pack;
+            this.placeGroup(own, atKey);
+            // just back from level 10, Super Corg was still with the team: he sets off from here
+            const wasTogether = to >= 0 && p === 10;
+            this.placeGroup(other, wasTogether ? atKey : home(other));
+        }
+        this.activeGroup = this.ownerOf(NODES[at].id);
+        if (to >= 0 && to !== at) {
+            this.walkTo(to, true);
+            // and the other group heads to where it waits
+            if (this.split) { const other = this.ownerOf(NODES[to].id) === this.pack ? this.corg : this.pack; if (other.at !== home(other)) this.send(other, home(other)); }
+        }
         this.snapCamera = true;
-        this.showCard();
+        if (!this.activeGroup.route) this.showCard(); else this.hideCard();
         if (this.hud.root) this.hud.root.style.display = 'block';
         window.addEventListener('pointerdown', this.onPointer);
     }
@@ -642,35 +805,66 @@ export class Overworld {
         if (this.hud.root) this.hud.root.style.display = 'none';
         window.removeEventListener('pointerdown', this.onPointer);
     }
-    resetTrail() {
-        this.trail = [];
-        for (let j = 0; j < 200; j++) this.trail.push(this.posAt(this.s - j * 8));
-        for (const d of this.line) d.prev.set(0, 0, 0);
+    ownerOf(id) { return this.split && CORG_NODES.includes(String(id)) ? this.corg : this.pack; }
+    // stand a group on a stop, the rest of the line trailing back along the path behind it
+    placeGroup(g, key) {
+        g.at = key; g.route = null;
+        g.pos = this.pos[key].clone();
+        const ni = NODES.findIndex(n => n.key === key);
+        const back = key === 'E' ? '11' : key === 'J' ? '10' : ni > 0 ? NODES[ni - 1].key : '1';
+        const r = this.makeRoute(this.ptsBetween(key, back));
+        g.trail = [];
+        for (let j = 0; j < 200; j++) g.trail.push(this.routeAt(r, j * 8));
+        for (const d of g.members) d.prev.set(0, 0, 0);
+    }
+    // walk a group to a stop (from wherever it is, even mid-walk)
+    send(g, key) {
+        const r = g.route;
+        if (!r) {
+            if (g.at === key) return;
+            g.route = this.makeRoute(this.ptsBetween(g.at, key), g.at, key);
+            return;
+        }
+        if (r.to === key) return;
+        // carry on and come round from where it was heading, or turn back: whichever is shorter
+        const ahead = (r.len - r.s) + this.lenOf(this.ptsBetween(r.to, key));
+        const back = r.from ? r.s + this.lenOf(this.ptsBetween(r.from, key)) : Infinity;
+        if (ahead <= back) {
+            const s0 = r.s, from = r.from;
+            g.route = this.makeRoute(r.pts.concat(this.ptsBetween(r.to, key).slice(1)), from, key);
+            g.route.s = s0;
+        } else {
+            const here = this.routeAt(r, r.s), done = [here];
+            for (let i = r.cum.length - 1; i >= 0; i--) if (r.cum[i] < r.s) done.push(r.pts[i].clone());
+            g.route = this.makeRoute(done.concat(this.ptsBetween(r.from, key).slice(1)), null, key);
+        }
     }
 
     // ------------------------------------------------------------ moving about
     open(i) { const p = this.pads[i]; return !!(p && p.st && p.st.open); }
-    // walk to node j if every node on the way is open
+    // walk to stop j if every stop on the way (in story order) is open
     walkTo(j, force) {
         if (j < 0 || j >= NODES.length) return false;
         const step = j > this.target ? 1 : -1;
         if (!force) for (let k = this.target + step; step > 0 ? k <= j : k >= j; k += step) if (!this.open(k)) { j = k - step; break; }
-        if (j === this.target) return false;
+        if (j === this.target && !force) return false;
         this.target = j;
-        this.goal = this.nodeS[j];
-        this.hideCard();
+        const g = this.ownerOf(NODES[j].id);
+        this.activeGroup = g;
+        this.send(g, NODES[j].key);
+        if (g.route) this.hideCard(); else this.showCard();
         return true;
     }
     step(dir) {
         if (!this.active) return;
         const j = this.target + dir;
         if (j < 0 || j >= NODES.length) return;
-        if (dir > 0 && !this.open(j)) { sfx.click && sfx.click(); this.bump = 0.3; return; }
+        if (dir > 0 && !this.open(j)) { this.bump = 0.3; return; }
         this.walkTo(j);
     }
     confirm() {
-        if (!this.active || this.s !== this.goal) return;
-        const n = NODES[this.cur], st = this.pads[this.cur].st;
+        if (!this.active || this.activeGroup.route) return;
+        const n = NODES[this.target], st = this.pads[this.target].st;
         if (!st || !st.open || st.soon) { this.bump = 0.3; return; }
         this.hooks.play(n.id);
     }
@@ -693,7 +887,7 @@ export class Overworld {
         const hits = this.ray.intersectObjects(this.pads.flatMap(p => [p.top, p.base]), false);
         if (!hits.length) return;
         const i = hits[0].object.userData.node;
-        if (i === this.cur && this.s === this.goal) this.confirm();
+        if (i === this.target && !this.activeGroup.route) this.confirm();
         else this.walkTo(i);
     }
 
@@ -701,7 +895,7 @@ export class Overworld {
     showCard() {
         const h = this.hud;
         if (!h.card) return;
-        const n = NODES[this.cur], st = this.pads[this.cur].st || this.hooks.info(n.id);
+        const n = NODES[this.target], st = this.pads[this.target].st || this.hooks.info(n.id);
         h.area.textContent = n.area;
         h.num.textContent = st.num;
         h.num.className = 'mc-num' + (st.tag === 'BOSS' ? ' boss' : DRILL_IDS.includes(n.id) ? ' drill' : '');
@@ -714,31 +908,24 @@ export class Overworld {
     hideCard() { if (this.hud.card) this.hud.card.classList.add('hidden'); }
 
     // ------------------------------------------------------------ every frame
-    update(dt) {
-        this.t += dt;
-        const t = this.t;
-        // the pack's leader walks along the route toward the goal
-        const moving = this.s !== this.goal;
-        if (moving) {
-            const d = this.goal - this.s, stepLen = Math.min(Math.abs(d), SPEED * dt);
-            this.s += Math.sign(d) * stepLen;
-            // passing a node on the way updates which one we're at
-            for (let i = 0; i < this.nodeS.length; i++) if (Math.abs(this.nodeS[i] - this.s) < 1) this.cur = i;
-            if (Math.abs(this.goal - this.s) < 0.5) {
-                this.s = this.goal; this.cur = this.target;
-                this.showCard();
-                if (sfx.click) sfx.click();
+    updateGroup(g, dt) {
+        if (g.route) {
+            const r = g.route;
+            // long trips speed up, so even walking the whole map takes a few seconds
+            r.s = Math.min(r.len, r.s + Math.max(SPEED, (r.len - r.s) * 1.6) * dt);
+            g.pos = this.routeAt(r, r.s);
+            if (r.s >= r.len) {
+                g.at = r.to; g.route = null;
+                if (g === this.activeGroup && g.at === NODES[this.target].key) { this.showCard(); if (sfx.click) sfx.click(); }
             }
         }
-        const lead = this.posAt(this.s);
-        if (lead.distanceTo(this.trail[0]) > 8) { this.trail.unshift(lead.clone()); if (this.trail.length > 400) this.trail.pop(); }
-        this.line.forEach((dog, k) => {
-            const p = k === 0 ? lead : this.trail[Math.min(this.trail.length - 1, Math.round(k * GAP / 8))].clone();
+        if (g.pos.distanceTo(g.trail[0]) > 8) { g.trail.unshift(g.pos.clone()); if (g.trail.length > 400) g.trail.pop(); }
+        g.members.forEach((dog, k) => {
+            const p = k === 0 ? g.pos.clone() : g.trail[Math.min(g.trail.length - 1, Math.round(k * GAP / 8))].clone();
             if (dog.prev.lengthSq() === 0) dog.prev.copy(p).x -= 1;
             const dx = p.x - dog.prev.x, dz = p.z - dog.prev.z, walking = Math.hypot(dx, dz) > 0.4;
             if (walking) {
-                const want = Math.atan2(-dz, dx);
-                let diff = want - dog.w.rotation.y;
+                let diff = Math.atan2(-dz, dx) - dog.w.rotation.y;
                 diff = Math.atan2(Math.sin(diff), Math.cos(diff));
                 dog.w.rotation.y += diff * Math.min(1, dt * 12);
             } else if (k === 0) {
@@ -748,12 +935,33 @@ export class Overworld {
             }
             dog.w.position.copy(p);
             dog.prev.copy(p);
-            const state = dog.kind === 'ferret' ? (walking ? 'run' : 'idle') : (walking ? 'walk' : 'stand');
-            if (dog.m.userData.update) dog.m.userData.update(dt, state);
+            if (dog.m.userData.update) dog.m.userData.update(dt, walking ? 'walk' : 'stand');
         });
-        // the ring under the node we're on
-        const n = NODES[this.cur], pad = this.pads[this.cur];
-        this.ring.visible = !moving;
+    }
+    update(dt) {
+        this.t += dt;
+        const t = this.t;
+        for (const g of this.groups) this.updateGroup(g, dt);
+        if (this.ferret.visible && this.ferret.userData.update) this.ferret.userData.update(dt, 'idle');
+        const lead = this.activeGroup.pos;
+        // Bella in her cage: pacing, and complaining
+        const c = this.cage;
+        if (c.g.visible) {
+            c.t += dt; c.lineT -= dt;
+            const pace = Math.sin(c.t * 0.9);
+            c.holder.rotation.y = pace * 1.3 - 0.5;
+            c.bella.userData.update(dt, Math.abs(Math.cos(c.t * 0.9)) > 0.3 ? 'walk' : 'stand');
+            if (c.lineT <= 0) {
+                c.line = (c.line + 1) % BELLA_LINES.length;
+                c.bubble.material.map = bubbleTexture(BELLA_LINES[c.line]);
+                c.lineT = 3.5;
+            }
+            const pop = Math.min(1, (3.5 - c.lineT) * 6);
+            c.bubble.scale.set(300 * pop, 188 * pop, 1);
+        }
+        // the ring under the stop the cursor is on
+        const n = NODES[this.target], pad = this.pads[this.target];
+        this.ring.visible = !this.activeGroup.route;
         this.ring.position.set(n.v.x, n.v.y + 26, n.v.z);
         this.ring.scale.setScalar(pad.r + 18 + Math.sin(t * 5) * 6);
         // a red open node pulses

@@ -76,8 +76,9 @@
     <div id="start-menu" class="menu-overlay">
         <div class="menu-title">CorginiteCrisis<span class="title-3d">3D</span></div>
         <button class="ui-box menu-btn primary play-btn" id="start-btn">PLAY<span class="btn-sub" id="play-sub">Training</span></button>
-        <div class="menu-grid three">
-            <button class="ui-box menu-btn" id="level-select-btn">LEVELS</button>
+        <div class="menu-grid two" id="menu-grid">
+            <!-- PLAY opens the overworld map; the old level list is only shown to the dev account -->
+            <button class="ui-box menu-btn" id="level-select-btn" style="display: none;">LEVELS</button>
             <button class="ui-box menu-btn" id="score-btn">LEADERBOARD</button>
             <button class="ui-box menu-btn" id="settings-btn">SETTINGS</button>
         </div>
