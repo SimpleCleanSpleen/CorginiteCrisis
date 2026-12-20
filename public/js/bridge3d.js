@@ -127,6 +127,8 @@ export function buildBridgeSpan(opts) {
     const L = BRIDGE.span, half = L / 2;
     const gap = opts.gap || null;
     const inGap = (x, pad) => gap && x > gap[0] - (pad || 0) && x < gap[1] + (pad || 0);
+    // a long hole can run on past either end of this span: only an edge inside it gets the broken bits
+    const edgeA = !!gap && gap[0] > -half, edgeB = !!gap && gap[1] < half;
     const r = rng(opts.seed || 7);
     const root = new THREE.Group();
     const deckTop = noOutline(toon(0xffffff, { map: deckTex(), unique: true }));
@@ -179,7 +181,8 @@ export function buildBridgeSpan(opts) {
         if (gap[0] > -half + 10) railRun(-half, gap[0] - 8);
         if (gap[1] < half - 10) railRun(gap[1] + 8, half);
         // the rails snapped at the break and bent down into the hole
-        for (const [x, s] of [[gap[0] - 8, 1], [gap[1] + 8, -1]]) for (const y of [44, 72]) {
+        // (only at a break inside this span: a long hole runs on past the span's ends)
+        for (const [x, s] of [[gap[0] - 8, 1], [gap[1] + 8, -1]].filter(([x]) => x > -half && x < half)) for (const y of [44, 72]) {
             const k = y === 72 ? 1 : 0.7;
             Rod(root, STEEL, 2.6, [x, WT + y, railZ], [x + s * 34 * k, WT + y - 26 * k, railZ + 6]);
             Rod(root, STEEL, 2.6, [x + s * 34 * k, WT + y - 26 * k, railZ + 6], [x + s * 46 * k, WT + y - 74 * k, railZ + 14]);
@@ -204,8 +207,8 @@ export function buildBridgeSpan(opts) {
     else {
         if (gap[0] > -half + 10) beam(root, STEEL, -half, yb, gap[0] - 6, yb, 22, 22, tz);
         if (gap[1] < half - 10) beam(root, STEEL, gap[1] + 6, yb, half, yb, 22, 22, tz);
-        beam(root, STEEL, gap[0] - 8, yb, gap[0] + 40, yb - 64, 20, 20, tz);
-        beam(root, STEEL, gap[1] + 8, yb, gap[1] - 52, yb - 50, 20, 20, tz);
+        if (gap[0] > -half) beam(root, STEEL, gap[0] - 8, yb, gap[0] + 40, yb - 64, 20, 20, tz);
+        if (gap[1] < half) beam(root, STEEL, gap[1] + 8, yb, gap[1] - 52, yb - 50, 20, 20, tz);
     }
     for (let i = 0; i < xs.length - 1; i++) {
         const xa = xs[i], xb = xs[i + 1];
@@ -232,16 +235,18 @@ export function buildBridgeSpan(opts) {
             if (gap[1] < half - 10) B(root, STEEL_DK, half - gap[1] - 10, 68, 16, (half + gap[1] + 10) / 2, gy, z);
             // torn girder ends, bent down
             const k = r();
-            beam(root, STEEL_DK, gap[0] - 12, gy, gap[0] + 30 + k * 30, gy - 50 - k * 40, 50, 14, z);
-            beam(root, STEEL_DK, gap[1] + 12, gy, gap[1] - 24 - k * 30, gy - 40 - k * 30, 50, 14, z);
+            if (edgeA) beam(root, STEEL_DK, gap[0] - 12, gy, gap[0] + 30 + k * 30, gy - 50 - k * 40, 50, 14, z);
+            if (edgeB) beam(root, STEEL_DK, gap[1] + 12, gy, gap[1] - 24 - k * 30, gy - 40 - k * 30, 50, 14, z);
         }
     }
     for (let x = -half + 50; x < half; x += 200) if (!inGap(x, 30)) B(root, STEEL_DK, 14, 50, 620, x, gy, -120);
     const pier = Grp(root, -half, 0, -120);
-    const pierTop = gy - 40, pierBot = BRIDGE.water - 80;
+    // a pier standing in the middle of a long hole is snapped off well below the deck (so it doesn't look like a step)
+    const pierInHole = !!gap && gap[0] < -half + 80;
+    const pierTop = pierInHole ? gy - 240 : gy - 40, pierBot = BRIDGE.water - 80;
     B(pier, CONCRETE_DK, 110, pierTop - pierBot, 640, 0, (pierTop + pierBot) / 2, 0);
     for (const s of [-1, 1]) Cy(pier, CONCRETE_DK, 55, 55, pierTop - pierBot, 0, (pierTop + pierBot) / 2, s * 320, 16);
-    B(pier, CONCRETE, 150, 26, 720, 0, pierTop, 0);
+    if (!pierInHole) B(pier, CONCRETE, 150, 26, 720, 0, pierTop, 0);
 
     // ---- the break itself: rebar, cracks, a slab hanging by its bars, cones and a barricade
     if (gap) {
@@ -253,9 +258,10 @@ export function buildBridgeSpan(opts) {
                 if (r() < 0.5) Rod(root, RUST, 1.8, [ex, ey, z], [ex + s * 12, ey - 18 - r() * 20, z]);
             }
         };
-        bar(gap[0], 1); bar(gap[1], -1);
+        if (edgeA) bar(gap[0], 1);
+        if (edgeB) bar(gap[1], -1);
         // hairline cracks running back from each edge
-        for (const [x, s] of [[gap[0], -1], [gap[1], 1]]) for (let i = 0; i < 4; i++) {
+        for (const [x, s] of [[gap[0], -1], [gap[1], 1]].filter(([x]) => x > -half && x < half)) for (let i = 0; i < 4; i++) {
             let cx = x + s * 8, cz = -200 + r() * 460;
             for (let j = 0; j < 3; j++) {
                 const len = 30 + r() * 40, ang = (r() - 0.5) * 1.2;
@@ -265,21 +271,27 @@ export function buildBridgeSpan(opts) {
             }
         }
         // a chunk of road hanging down off the far edge, still held by its bars
-        const hang = Grp(root, gap[1] + 4, GROUND_Y - 6, -40);
-        hang.rotation.z = 1.05;
-        const chunk = B(hang, CONCRETE, 26 + T, 150, 200, -(T / 2 + 6), -80, 0);
-        chunk.rotation.y = 0.05;
-        B(hang, 0xBC8C7C, 4, 146, 196, -2, -80, 0);       // its old road surface
-        for (const z of [-60, 10, 70]) Rod(root, RUST, 1.8, [gap[1] + 2, GROUND_Y - 14, -40 + z], [gap[1] - 18, GROUND_Y - 36, -40 + z]);
+        if (edgeB) {
+            const hang = Grp(root, gap[1] + 4, GROUND_Y - 6, -40);
+            hang.rotation.z = 1.05;
+            const chunk = B(hang, CONCRETE, 26 + T, 150, 200, -(T / 2 + 6), -80, 0);
+            chunk.rotation.y = 0.05;
+            B(hang, 0xBC8C7C, 4, 146, 196, -2, -80, 0);       // its old road surface
+            for (const z of [-60, 10, 70]) Rod(root, RUST, 1.8, [gap[1] + 2, GROUND_Y - 14, -40 + z], [gap[1] - 18, GROUND_Y - 36, -40 + z]);
+        }
         // and a smaller one dangling off the near edge
-        const hang2 = Grp(root, gap[0] - 2, GROUND_Y - 10, 150);
-        hang2.rotation.z = -1.35;
-        B(hang2, CONCRETE, 90, T, 120, 40, 0, 0);
+        if (edgeA) {
+            const hang2 = Grp(root, gap[0] - 2, GROUND_Y - 10, 150);
+            hang2.rotation.z = -1.35;
+            B(hang2, CONCRETE, 90, T, 120, 40, 0, 0);
+        }
         // warning cones and a barricade on the footway side of each edge
-        cone(root, gap[0] - 46, -200); cone(root, gap[0] - 90, -230);
-        cone(root, gap[1] + 50, -205);
-        const bh = sawhorse(root, gap[0] - 150, -228);
-        bh.parent.rotation.y = 0.15;
+        if (edgeA) {
+            cone(root, gap[0] - 46, -200); cone(root, gap[0] - 90, -230);
+            const bh = sawhorse(root, gap[0] - 150, -228);
+            bh.parent.rotation.y = 0.15;
+        }
+        if (edgeB) cone(root, gap[1] + 50, -205);
         root.userData.gap = gap.slice();
     }
     addOutlines(root);

@@ -1,7 +1,8 @@
 // Level 11: the broken river bridge, in play.
 //
-// The street is swapped for bridge spans over the river. Now and then a span
-// has a hole blown in it, too wide for any dog's double jump. Usually a
+// The street is swapped for bridge spans over the river. Now and then a hole
+// is blown in it, too wide for any dog's double jump (dogs jump the same over
+// a hole as anywhere else: the holes are just that big). Usually a
 // drone hovers in the hole to hop on (the level spawns those through onGap);
 // otherwise Squiggly the ferret can stretch across it (E, / or LB/L1, or tap
 // his portrait), once every 15 seconds.
@@ -14,12 +15,13 @@ import { GROUND_Y } from './world.js';
 import { sfx } from './sfx.js';
 import { G } from './state.js';
 
-export const GAP_W = [640, 700];        // too wide to double jump (air steering drops to AIR_GRIP over a hole)
-export const AIR_GRIP = 0.15;
+// Every dog jumps like Lady Allie (hero.js), and the deck keeps scrolling toward
+// them in the air, so a perfect double jump crosses ~1540 px of deck; Hercules,
+// chaining Chupacabra lunges (which hold him up) after it, ~2160 px. A hole is
+// just wider than that, so wider than the screen: it runs across several spans.
+export const GAP_W = [2260, 2340];
 export const FERRET_COOLDOWN = 15;      // seconds
-const SCROLL_PX_S = 2.8 * 1.15 * 60;    // how fast the deck goes by (world.update's speed)
-const GAP_WINDOW = FERRET_COOLDOWN * SCROLL_PX_S;   // no more than 2 holes in this much deck
-const GAP_SPACING = 1300;               // and never two right next to each other
+const GAP_SPACING = 1300;               // at least this much solid deck between holes
 
 export class BridgeRun {
     constructor(scene, renderer, opts) {
@@ -32,7 +34,7 @@ export class BridgeRun {
         this.group.add(this.river);
         this.spans = [];
         this.gaps = [];
-        this.recent = [];       // deck positions of recent holes
+        this.lastEnd = -1e9;    // deck position of the far edge of the last hole
         this.dist = 0;          // how far the deck has scrolled
         this.cursor = -2400;    // world x of the next span's left end
         this.safeTo = 2400;     // no holes before this deck position (the walk-in)
@@ -64,34 +66,37 @@ export class BridgeRun {
         while (this.cursor < reach) this.addSpan();
     }
 
+    // Holes are kept in deck coordinates (d0..d1: distance along the deck, fixed as
+    // it scrolls); a span is cut wherever a hole crosses it.
     addSpan() {
         const L = BRIDGE.span, half = L / 2;
         const deckAt = this.cursor + this.dist;      // deck position of this span's left end
+        let fresh = null;
+        if (deckAt > this.safeTo && Math.random() < 0.6) {
+            const d0 = deckAt + 40 + Math.random() * (L - 80);
+            if (d0 - this.lastEnd > GAP_SPACING) {
+                const w = GAP_W[0] + Math.random() * (GAP_W[1] - GAP_W[0]);
+                fresh = { d0, d1: d0 + w, bridged: false };
+                this.gaps.push(fresh);
+                this.lastEnd = fresh.d1;
+            }
+        }
+        // the part of a hole crossing this span, in the span's own x (past its ends if the hole carries on)
         let gap = null;
-        const inWindow = this.recent.filter(d => d > deckAt - GAP_WINDOW).length;
-        const last = this.recent.length ? this.recent[this.recent.length - 1] : -1e9;
-        if (deckAt > this.safeTo && inWindow < 2 && deckAt - last > GAP_SPACING && Math.random() < 0.6) {
-            const w = GAP_W[0] + Math.random() * (GAP_W[1] - GAP_W[0]);
-            const room = half - w / 2 - 30;
-            const c = (Math.random() * 2 - 1) * room;
-            gap = [c - w / 2, c + w / 2];
-            this.recent.push(deckAt + half + c);
-            if (this.recent.length > 6) this.recent.shift();
+        for (const g of this.gaps) {
+            if (g.d1 <= deckAt || g.d0 >= deckAt + L) continue;
+            gap = [g.d0 <= deckAt ? -half - 60 : g.d0 - deckAt - half, g.d1 >= deckAt + L ? half + 60 : g.d1 - deckAt - half];
         }
         const s = buildBridgeSpan({ gap, seed: this.seed++ });
         s.position.x = this.cursor + half;
         this.group.add(s);
         this.spans.push(s);
-        if (gap) {
-            const g = { span: s, a: gap[0], b: gap[1], bridged: false };
-            this.gaps.push(g);
-            if (this.onGap) this.onGap(this.p0(g), this.p1(g), g);
-        }
+        if (fresh && this.onGap) this.onGap(this.p0(fresh), this.p1(fresh), fresh);
         this.cursor += L;
     }
 
-    p0(g) { return this.px(g.span.position.x + g.a); }
-    p1(g) { return this.px(g.span.position.x + g.b); }
+    p0(g) { return this.px(g.d0 - this.dist); }
+    p1(g) { return this.px(g.d1 - this.dist); }
 
     // the open hole (not bridged by Squiggly) under play-field x, if any.
     // margin: how far inside the hole x has to be
@@ -105,13 +110,22 @@ export class BridgeRun {
         for (const g of this.gaps) if (!g.bridged && x > this.p0(g) && x < this.p1(g)) return true;
         return false;
     }
-    // a solid spot to drop the dog back onto after a fall
+    // a solid spot to drop the dog back onto after a fall, or null if the hole
+    // fills the whole screen (then Squiggly catches them: see rescue)
     landingX(g, w) {
         const SW = G.SCREEN_WIDTH;
         const far = this.p1(g) + 40;
         if (far < SW - w - 30) return far;
         const near = this.p0(g) - w - 40;
-        return near > 0 ? near : 60;
+        return near > 0 ? near : null;
+    }
+    // nothing solid on screen to land on: Squiggly stretches across the hole for them
+    rescue(g) {
+        const fs = this.fs;
+        if (fs.gap && fs.gap !== g) fs.gap.bridged = false;
+        fs.mode = 'bridge'; fs.gap = g; fs.cool = 0;
+        g.bridged = true;
+        sfx.squiggly('stretch');
     }
 
     // Squiggly, to the rescue. Returns true if he went.
@@ -144,8 +158,9 @@ export class BridgeRun {
             const s = this.spans.shift();
             this.group.remove(s);
             s.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
-            this.gaps = this.gaps.filter(g => g.span !== s);
         }
+        // a hole is gone once its far edge is off the left of the screen
+        this.gaps = this.gaps.filter(g => this.p1(g) > -400);
         this.fill();
         this.river.userData.update(dtSec, dx);
         this.updateFerret(dx, dtSec, hero);

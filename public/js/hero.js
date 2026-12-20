@@ -9,7 +9,6 @@
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GRAVITY, FLAP_STRENGTH, BACKGROUND_SCROLL_SPEED, heroStats } from './config.js';
-import { AIR_GRIP } from './bridgeplay.js';
 import { buildCorgi, buildBella, buildHercules, buildAllie } from './models.js';
 import { noOutline } from './toon.js';
 import { sfx } from './sfx.js';
@@ -105,9 +104,9 @@ export class Hero {
     flap() {
         if (this.isDashing || this.hovering || this.scripted || G.gameState === 'WALK_IN' || G.gameState === 'CUTSCENE') return;
         if (this.hero !== 'corgi') {
-            const herc = this.hero === 'hercules';
-            if (this.isGrounded() || this.ridingDrone || this.onTruck) { this.airJumps = 1; this.velocity = herc ? -14 : -14.8; }
-            else if (this.airJumps > 0) { this.airJumps--; this.velocity = herc ? -13 : -13.8; this.flipT = 0.5; }
+            // every dog jumps like Lady Allie (the bridge's holes are sized for it)
+            if (this.isGrounded() || this.ridingDrone || this.onTruck) { this.airJumps = 1; this.velocity = -14.8; }
+            else if (this.airJumps > 0) { this.airJumps--; this.velocity = -13.8; this.flipT = 0.5; }
             else return;
             this.ridingDrone = null;
             sfx.jump();
@@ -171,16 +170,14 @@ export class Hero {
             if (keys.shift && this.dashCooldown <= 0 && !this.isDashing && playing) {
                 this.startDash(210, 2.3);
                 this.dashCooldown = 620;
-                if (!this.overHole()) this.velocity = Math.min(this.velocity, 0);
+                this.velocity = Math.min(this.velocity, 0);
                 sfx.lunge();
                 if (Math.random() < 0.4) spawnGrumble(this);
             }
         }
         // Super Corg has no SHIFT move until level 12, where it's grab and throw (galaxyplay.js)
         if (this.isDashing) {
-            // over a hole in the bridge a dash can't carry you across (or hold you up)
-            if (this.overHole()) { this.x += this.dashSpeed * AIR_GRIP * dt; this.velocity += GRAVITY * dt; this.y += this.velocity * dt; }
-            else { this.x += this.dashSpeed * dt; this.velocity = 0; }
+            this.x += this.dashSpeed * dt; this.velocity = 0;
             this.dashTimer -= frameTime;
             if (this.hero === 'corgi' && this.dashTimer % 40 < 20) this.afterImages.push({ x: this.x, y: this.y, life: 0.8, ghost: null });
             if (this.hero === 'hercules' && Math.random() < 0.5) spawnParticles(this.x + this.w / 2 - this.facing * this.w * 0.4, this.y + this.h * 0.8, ['#E8D3A8', '#CF9579'], 1);
@@ -258,8 +255,8 @@ export class Hero {
         }
         const isGrounded = this.y >= bottomLimit - 1 || !!this.onTruck;
         if (playing && !this.isDashing && !this.ridingDrone) {
-            // the wind through a hole in the bridge: hardly any air steering over it
-            const moveSpeed = this.stats.speed * dt * (!isGrounded && this.overHole() ? AIR_GRIP : 1);
+            // in the air every dog (but flying Super Corg) moves at Lady Allie's speed, so they all jump the same distance
+            const moveSpeed = (!isGrounded && this.hero !== 'corgi' ? heroStats('allie').speed : this.stats.speed) * dt;
             const driftSpeed = BACKGROUND_SCROLL_SPEED * 0.2 * dt;
             if (keys.left) this.x -= moveSpeed;
             else if (keys.right) this.x += moveSpeed;
