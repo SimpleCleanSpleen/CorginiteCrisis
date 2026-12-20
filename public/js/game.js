@@ -998,7 +998,10 @@ function playMain() {
     // the map, with the pack standing on the next level to play
     // (once every level is beaten, the pack waits on the desert side, where the story carries on)
     const done = mapProgress();
-    openMap({ at: done >= TOTAL_LEVELS ? 'desert' : Math.max(1, done + 1) });
+    // the first time after level 12, Super Corg flies over from the tower to join the team
+    const flyIn = done >= TOTAL_LEVELS && ((getItem('cc3d_corgflew') !== '1' && !params.has('unlock')) || params.has('corgfly'));
+    if (flyIn && !params.has('unlock')) setItem('cc3d_corgflew', '1');
+    openMap({ at: done >= TOTAL_LEVELS ? 'desert' : Math.max(1, done + 1), flyIn });
 }
 
 // ------------------------------------------------------------------ overworld map
@@ -1604,10 +1607,11 @@ function pollGamepad(frameTime) {
     if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') { if (edge(3)) userAdvance(); return; } // top face button only
     if (gameState === 'PAUSE' && edge(9)) { goBack(); return; }
     if (gameState === 'MAP' && overworld) {
-        // d-pad / stick walks the path (held, it keeps walking), south plays, east or START goes back
-        const dir = right || down ? 1 : left || up ? -1 : 0;
+        // d-pad / stick walks the path (held, it keeps walking): right on, left back, up / down at a fork;
+        // south plays, east or START goes back
+        const dir = right ? 'fwd' : left ? 'back' : up ? 'up' : down ? 'down' : '';
         padRepeat -= frameTime;
-        if (dir && (dir !== padDir || padRepeat <= 0)) { padRepeat = dir !== padDir ? 380 : 200; overworld.step(dir); }
+        if (dir && (dir !== padDir || padRepeat <= 0)) { padRepeat = dir !== padDir ? 380 : 200; overworld.move(dir); }
         padDir = dir;
         if (edge(0)) overworld.confirm();
         else if (edge(1) || edge(9)) overworld.hooks.back();
@@ -2378,7 +2382,7 @@ async function boot() {
         for (let i = 0; i < n; i++) { ft += 16.67; frame(ft, false); }
         if (params.has('setscore')) score = parseInt(params.get('setscore'), 10);
     }
-    if (LOCAL_TESTING) window.__corg = { G, Lizard, music, get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, get galaxy() { return galaxy; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, camera, scene: typeof scene !== 'undefined' ? scene : null };
+    if (LOCAL_TESTING) window.__corg = { G, Lizard, music, get overworld() { return overworld; }, get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, get galaxy() { return galaxy; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, camera, scene: typeof scene !== 'undefined' ? scene : null };
     if (!params.has('sim')) lastTime = performance.now();
     requestAnimationFrame(loop);
 }

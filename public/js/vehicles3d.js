@@ -1,5 +1,6 @@
 // Ships for the river behind the bridge, and a banner plane for any sky.
-// Not wired into a level yet.
+// The side-view ships sail behind the bridge (level 11); the plan-built ones
+// (buildLiner, buildFreighter, buildTugboat) sail round the overworld map.
 //
 //  buildCruiseShip()          cream liner: portholes, cabin balconies, lifeboats,
 //                             twin funnels and a string of signal flags
@@ -424,4 +425,163 @@ export function buildNewsChopper() {
         },
     };
     return addOutlines(root);
+}
+
+// ------------------------------------------------------------------ SHIPS SEEN FROM ABOVE
+// The overworld map looks down on its boats from every side, so these are built
+// from their deck plan (pointed bow, round stern) rather than a side profile:
+// each layer is the plan extruded upward. All face +x with the waterline at y=0.
+//
+//  buildLiner()       a cruise liner: tiers of cabins with windows all round,
+//                     a pool and waterslide on top, lifeboats both sides, a funnel
+//  buildFreighter()   a container ship, rows of boxes, the bridge at the stern
+//  buildTugboat()     a little red tug with a black fender and a wheelhouse
+function planShape(L, W, bow, stern, x) {
+    x = x || 0;
+    const s = new THREE.Shape(), h = W / 2, b = L / 2 - bow, a = -L / 2 + stern;
+    // shape y is minus world z (the plan is laid flat by rotateX below)
+    s.moveTo(x + a, -h);
+    s.lineTo(x + b, -h);
+    s.quadraticCurveTo(x + L / 2 - bow * 0.15, -h, x + L / 2, 0);
+    s.quadraticCurveTo(x + L / 2 - bow * 0.15, h, x + b, h);
+    s.lineTo(x + a, h);
+    s.quadraticCurveTo(x - L / 2, h, x - L / 2, 0);
+    s.quadraticCurveTo(x - L / 2, -h, x + a, -h);
+    return s;
+}
+// one layer of the plan, from y0 up to y1: [top and bottom, sides]
+function layer(parent, shape, y0, y1, top, side) {
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false, curveSegments: 8 });
+    geo.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, [asM(top), asM(side)]);
+    m.position.y = y0;
+    parent.add(m);
+    return m;
+}
+const asM = (c) => (c && c.isMaterial) ? c : toon(c);
+// a band of windows that repeats round an extruded layer (its side UVs are in world units)
+function windowMat(period, height, draw) {
+    const t = canvasTex(64, 64, draw);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1 / period, 1 / height);
+    return toon(0xffffff, { map: t, unique: true });
+}
+
+export function buildLiner() {
+    const root = new THREE.Group();
+    const CREAM = 0xF6EAD2, TEAL = 0x6E9C94, RED = 0xD9735E, DECK = 0xE3C79A;
+    const L = 1400, W = 210;
+    // hull: red below the waterline band, cream above, a teal stripe, a row of portholes
+    layer(root, planShape(L, W, 300, 80), -20, 26, RED, RED);
+    const ports = windowMat(46, 120, (c, w, h) => {
+        c.fillStyle = '#F6EAD2'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#E8D7B8'; c.fillRect(0, 44, w, 20);
+        c.fillStyle = '#6E9C94'; c.beginPath(); c.arc(32, 26, 8, 0, 7); c.fill();
+        c.strokeStyle = OUT; c.lineWidth = 2; c.stroke();
+    });
+    layer(root, planShape(L, W, 300, 80), 26, 146, DECK, ports);
+    layer(root, planShape(L + 6, W + 6, 302, 82), 120, 132, TEAL, TEAL);
+    // the cabin tiers, each a little shorter, windows and balconies all round
+    const cabins = windowMat(40, 64, (c, w, h) => {
+        c.fillStyle = '#F6EAD2'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#6E9C94'; c.fillRect(8, 14, 24, 26);
+        c.fillStyle = '#F1D9A8'; c.fillRect(0, 44, w, 8);
+        c.strokeStyle = OUT; c.lineWidth = 2; c.strokeRect(8, 14, 24, 26);
+        c.beginPath(); c.moveTo(0, 44); c.lineTo(w, 44); c.stroke();
+    });
+    const tiers = [[1180, 180, 320, 70, -60], [1020, 160, 300, 60, -80], [840, 140, 260, 50, -110]];
+    let y = 146;
+    for (const [l, w, bow, stern, x] of tiers) { layer(root, planShape(l, w, bow, stern, x), y, y + 64, DECK, cabins); y += 64; }
+    // the bridge across the front of the second tier, with wings out over the sides
+    const bridge = windowMat(30, 40, (c, w, h) => { c.fillStyle = '#F6EAD2'; c.fillRect(0, 0, w, h); c.fillStyle = '#8FBFB4'; c.fillRect(6, 14, 52, 34); c.strokeStyle = OUT; c.lineWidth = 2; c.strokeRect(6, 14, 52, 34); });
+    const br = new THREE.Mesh(new THREE.BoxGeometry(70, 40, W + 30), [bridge, bridge, toon(CREAM), toon(CREAM), bridge, bridge]);
+    br.position.set(330, 256, 0); root.add(br);
+    // lifeboats down both sides of the first tier
+    for (const s of [-1, 1]) for (const x of [-420, -250, -80, 90, 260]) {
+        const lb = G(root, x, 176, s * 98);
+        S(lb, 0xE8865E, 54, 15, 15, 0, 0, 0);
+        S(lb, CREAM, 48, 8, 11, 0, 9, 0);
+    }
+    // the sun deck: a pool, loungers, and a waterslide looping off the stern
+    const top = y;      // 338
+    B(root, 0xF1D9A8, 300, 8, 110, -40, top + 4, 0);
+    B(root, 0x7FC6D6, 230, 4, 70, -40, top + 9, 0).userData.noHull = true;
+    for (const x of [-180, -150, 80, 110]) for (const z of [-48, 48]) B(root, RED, 22, 6, 12, x, top + 11, z);
+    const slide = G(root, -330, top, 0);
+    Cy(slide, 0xF3DDB0, 8, 8, 120, 0, 60, 40, 8);
+    for (let i = 0; i < 3; i++) { const t = Tor(slide, i % 2 ? 0xF3C46A : RED, 40, 9, 0, 110 - i * 34, 0, Math.PI * 1.5); t.rotation.set(Math.PI / 2, 0, i * 1.6); }
+    // one big funnel at the back, in the line's colors
+    const f = G(root, -260, top, 0);
+    const fun = Cy(f, CREAM, 46, 58, 140, 0, 70, 0, 20); fun.scale.z = 0.7;
+    const b1 = Cy(f, RED, 47.5, 49, 18, 0, 112, 0, 20); b1.scale.z = 0.7;
+    const b2 = Cy(f, TEAL, 46.5, 47.5, 16, 0, 129, 0, 20); b2.scale.z = 0.7;
+    const cap = Cy(f, 0x4A3A3A, 42, 42, 3, 0, 139, 0, 20); cap.scale.z = 0.7;
+    // mast and radome over the bridge
+    Rod(root, CREAM, 5, [280, top, 0], [270, top + 120, 0]);
+    Rod(root, CREAM, 3, [272, top + 90, -40], [272, top + 90, 40]);
+    S(root, 0xFFFFFF, 20, 20, 20, 200, top + 24, 0);
+    // rails round the bow, and a flag at the stern
+    Rod(root, 0xB89070, 1.6, [400, 156, -88], [640, 156, -20]);
+    Rod(root, 0xB89070, 1.6, [400, 156, 88], [640, 156, 20]);
+    Cy(root, 0x6B4B44, 2, 2, 60, -680, 176, 0, 6);
+    B(root, RED, 36, 22, 2, -698, 196, 0);
+    addOutlines(root);
+    root.userData.width = 1400;
+    return root;
+}
+
+export function buildFreighter() {
+    const root = new THREE.Group();
+    const RED = 0xC9705A, DARK = 0xA85A4A, WHITE = 0xF3E9D6;
+    const L = 1500, W = 230;
+    layer(root, planShape(L, W, 260, 60), -20, 40, DARK, DARK);
+    layer(root, planShape(L, W, 260, 60), 40, 120, 0x8D4E44, RED);
+    layer(root, planShape(L + 6, W + 6, 262, 62), 96, 104, WHITE, WHITE);
+    // the bow breakwater
+    const bw = B(root, 0xE8DCC8, 22, 30, W - 70, 520, 132, 0); bw.rotation.y = 0;
+    // rows of containers, in bays across the beam, stacked unevenly
+    const rnd = (() => { let a = 11; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+    for (let bay = 0; bay < 12; bay++) {
+        const x = -420 + bay * 78;
+        for (const z of [-62, 0, 62]) {
+            const tiers = 2 + Math.floor(rnd() * 3);
+            for (let t = 0; t < tiers; t++) {
+                const m = new THREE.Mesh(new THREE.BoxGeometry(74, 34, 58), boxMat(BOX_COLORS[Math.floor(rnd() * BOX_COLORS.length)]));
+                m.position.set(x, 138 + t * 35, z); root.add(m);
+            }
+        }
+    }
+    // the white block and bridge at the stern
+    const win = windowMat(40, 48, (c, w, h) => { c.fillStyle = '#F3E9D6'; c.fillRect(0, 0, w, h); c.fillStyle = '#6E9C94'; c.fillRect(14, 16, 20, 24); c.strokeStyle = OUT; c.lineWidth = 2; c.strokeRect(14, 16, 20, 24); });
+    const blk = new THREE.Mesh(new THREE.BoxGeometry(120, 220, W - 40), [win, win, toon(WHITE), toon(WHITE), win, win]);
+    blk.position.set(-560, 230, 0); root.add(blk);
+    const brg = new THREE.Mesh(new THREE.BoxGeometry(110, 40, W + 20), [win, win, toon(WHITE), toon(WHITE), win, win]);
+    brg.position.set(-545, 360, 0); root.add(brg);
+    const fn = G(root, -620, 340, 0);
+    B(fn, RED, 44, 80, 64, 0, 40, 0);
+    B(fn, 0x4A3A3A, 46, 10, 66, 0, 84, 0);
+    Rod(root, WHITE, 4, [-520, 380, 0], [-520, 470, 0]);
+    Rod(root, WHITE, 2.5, [-520, 450, -30], [-520, 450, 30]);
+    addOutlines(root);
+    root.userData.width = 1500;
+    return root;
+}
+
+export function buildTugboat() {
+    const root = new THREE.Group();
+    const RED = 0xC9645A, CREAM = 0xF4E6C8;
+    layer(root, planShape(150, 60, 50, 22), -8, 24, 0xB89070, RED);
+    const fender = layer(root, planShape(160, 68, 54, 26), 4, 14, 0x3E3236, 0x3E3236);
+    fender.userData.noHull = true;
+    B(root, CREAM, 56, 30, 40, -12, 39, 0);
+    const wh = windowMat(16, 22, (c, w, h) => { c.fillStyle = '#F4E6C8'; c.fillRect(0, 0, w, h); c.fillStyle = '#8FBFB4'; c.fillRect(8, 10, 48, 40); c.strokeStyle = OUT; c.lineWidth = 3; c.strokeRect(8, 10, 48, 40); });
+    const w2 = new THREE.Mesh(new THREE.BoxGeometry(36, 22, 34), [wh, wh, toon(0x5E8C7C), toon(0x5E8C7C), wh, wh]);
+    w2.position.set(-4, 65, 0); root.add(w2);
+    Cy(root, 0x3E3236, 7, 8, 30, -34, 70, 0, 10);
+    Cy(root, RED, 8.5, 8.5, 6, -34, 82, 0, 10);
+    // a tyre on each side of the bow
+    for (const s of [-1, 1]) { const t = Tor(root, 0x3E3236, 6, 2.5, 50, 12, s * 30); t.rotation.y = Math.PI / 2; }
+    addOutlines(root);
+    root.userData.width = 160;
+    return root;
 }

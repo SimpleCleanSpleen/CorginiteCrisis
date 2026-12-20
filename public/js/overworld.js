@@ -2,14 +2,21 @@
 // spirit of the old platformer world maps. The pack (every dog unlocked so far,
 // and Squiggly once he has joined) walks a dotted path from node to node in story
 // order: the city's four districts, the broken river bridge, The Weekly Galaxy,
-// then the desert, the cave and hell (greyed out until they're built).
+// then the desert and the cave (greyed out until they're built). Hell will be
+// under the ground, reached through the cave, so it isn't on the map yet. Out
+// in the north-east sea is a bonus island: a cave, a lighthouse and one grey
+// stop, not joined to the paths yet (an easter egg for later).
 // Ships sail round the islands, the banner plane flies over, and the Weekly
 // Galaxy news chopper circles its tower once you've seen it in level 12.
 // Squiggly rides on Bella's back. Before level 3 is beaten Bella is locked in a
 // cage beside the path (between 3 and her drills), complaining. Between levels
 // 10 and 12 Super Corg is off at the Weekly Galaxy on his own while the rest of
 // the team crosses the bridge: the map shows them apart, and whichever node you
-// pick, the group it belongs to walks there. They meet up on the desert side.
+// pick, the group it belongs to walks there. Once 12 is beaten Super Corg flies
+// over to the team on the desert side.
+// Controls: right walks on (in story order), left walks back; where the path
+// forks, up or down takes the branch that heads that way. The mouse wheel or a
+// pinch zooms; tap a stop to walk to it.
 //
 // It has its own scene and camera; game.js renders it while gameState is 'MAP'.
 // game.js passes hooks:
@@ -18,16 +25,16 @@
 //   play(id)   start that node's level or drills
 //   back()     back to the main menu
 // Node ids: 'train', 1-12, the drills 'bella' 'herc' 'allie' 'throw', and the
-// coming-soon biomes 'desert' 'cave' 'hell'.
+// coming-soon biomes 'desert' 'cave'.
 import * as THREE from 'three';
 import { toon, noOutline, basic, G, S, B, Cy, Co, Rod, Tor, addOutlines, disposeModel } from './toon.js';
 import { buildCorgi, buildBella, buildHercules, buildAllie, buildTree, buildMailTruck, bubbleTexture } from './models.js';
 import { facadeTex, FACADE_COUNT } from './textures.js';
 import { buildFerret } from './bridge3d.js';
 import { LANDMARKS, BACKDROP_MID, buildWeeklyGalaxy } from './buildings3d.js';
-import { buildCruiseShip, buildContainerShip, buildBannerPlane, pickBannerLine, buildNewsChopper } from './vehicles3d.js';
+import { buildLiner, buildFreighter, buildTugboat, buildBannerPlane, pickBannerLine, buildNewsChopper } from './vehicles3d.js';
 import { buildGiza, buildSphinx, buildObelisk, buildPalm, buildDune } from './desert3d.js';
-import { buildCrystalCluster, buildZiggurat, buildRockSpire, buildBrazierPillar, buildRitualCircle } from './underworld3d.js';
+import { buildCrystalCluster } from './underworld3d.js';
 import { sfx } from './sfx.js';
 
 const LAND_Y = 40;          // top of the land (the sea is at 0)
@@ -47,7 +54,7 @@ const COASTS = {
     main: [[-5600, -3900], [900, -3900], [1000, -2600], [720, -1800], [900, -1000], [1000, -300], [800, 300], [520, 900], [320, 1600], [220, 2300],
         [-300, 2750], [-900, 2650], [-1220, 2000], [-1320, 1200], [-1600, 720], [-2100, 700], [-2500, 1100], [-2700, 1800], [-3300, 2250], [-5600, 2500]],
     desert: [[2000, -150], [2700, -620], [3600, -420], [4300, 200], [4650, 1300], [4350, 2450], [3300, 2980], [2100, 2880], [1500, 2300], [1400, 1300], [1700, 500]],
-    hell: [[2250, -2400], [2650, -3150], [3600, -3350], [4450, -2850], [4550, -1900], [3950, -1320], [2950, -1300], [2350, -1700]],
+    isle: [[2250, -2400], [2650, -3150], [3600, -3350], [4450, -2850], [4550, -1900], [3950, -1320], [2950, -1300], [2350, -1700]],
 };
 function coast(points, seed, n) {
     const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
@@ -95,7 +102,6 @@ const NODES = [
     { id: 12, p: [480, -1330], area: 'THE WEEKLY GALAXY' },
     { id: 'desert', p: [2700, 420], area: 'THE DESERT' },
     { id: 'cave', p: [3950, 2050], area: 'THE CAVE' },
-    { id: 'hell', p: [3250, -2050], area: 'HELL' },
 ];
 // Corners where the paths meet, with no stop of their own: the city end of the
 // bridge, and its far end on the edge of the desert (where the team waits for
@@ -109,13 +115,16 @@ const EDGES = [
     ['10', 'J', [[620, -60]]], ['J', '11'], ['11', 'E'],
     ['J', 'throw', [[640, -440]]], ['throw', '12'],
     ['E', 'desert', [[2250, 60]]], ['desert', 'cave', [[2850, 1850], [3550, 2350]]],
-    ['cave', 'hell', [[4350, 900], [4150, -900], [3550, -1600]], true],   // underground
 ];
+// side branches (up or down takes them at a fork; right keeps to the main path)
+const BRANCHES = ['J-throw'];
+// the bonus island: its cave, the grey stop you come out to, and the lighthouse
+const ISLE = { cave: [3350, -2700], out: [3335, -2530], stop: [3100, -1850], light: [4250, -2000] };
 const CORG_NODES = ['throw', '12'];     // Super Corg's own stops while he's away from the team
 const BELLA_LINES = ['Help! What\'s going on?!', 'I need a snack. Like, NOW.', 'This cage is SO not my aesthetic.', 'Somebody call my groomer!',
     'These bars are giving prison.', 'Corg? Bestie? Anyone??', 'I did NOT sign up for this. Periodt.', 'Is that a treat? Gimme!', 'Let me OUT, I have a brunch!'];
 const DRILL_IDS = ['train', 'bella', 'herc', 'allie', 'throw'];
-const SOON_IDS = ['desert', 'cave', 'hell'];
+const SOON_IDS = ['desert', 'cave'];
 // parks: [x, z, radius] (trees, no buildings)
 const PARKS = [[-4750, -500, 420], [-2350, 300, 300], [-500, 1250, 300], [-3700, 2000, 360], [-4800, -3250, 380]];
 
@@ -145,6 +154,53 @@ function fit(obj, w, h) {
     return wrap;
 }
 
+// Merge every mesh under root (which must sit at the origin, unparented) into one
+// mesh per material, in root's own space. Things that can't be merged (sprites,
+// instanced meshes) and anything marked userData.keep (with its children) are
+// moved across as they are. Returns a group holding the lot.
+function bake(root) {
+    root.updateMatrixWorld(true);
+    const out = new THREE.Group(), buckets = new Map(), keep = [];
+    const walk = (o) => {
+        if (!o.visible) return;
+        const vc = o.isMesh && (o.geometry.attributes.color || [].concat(o.material).some(m => m.vertexColors));     // vertex colours aren't merged
+        if (o !== root && (vc || o.userData.keep || o.isSprite || o.isInstancedMesh || o.isLine || o.isPoints || o.isSkinnedMesh)) { keep.push(o); return; }
+        if (o.isMesh) {
+            const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+            geo.applyMatrix4(o.matrixWorld);
+            const mats = Array.isArray(o.material) ? o.material : null;
+            const groups = mats && o.geometry.groups.length ? o.geometry.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
+            const n = geo.attributes.position.count;
+            const P = geo.attributes.position.array, N = geo.attributes.normal && geo.attributes.normal.array, U = geo.attributes.uv && geo.attributes.uv.array;
+            for (const gr of groups) {
+                const m = mats ? mats[gr.materialIndex] : o.material;
+                const s0 = gr.start, s1 = Math.min(n, gr.start + gr.count);
+                if (s1 <= s0 || !m) continue;
+                let b = buckets.get(m);
+                if (!b) buckets.set(m, b = { pos: [], nrm: [], uv: [], hull: !!o.userData.isHull });
+                b.pos.push(P.subarray(s0 * 3, s1 * 3));
+                if (N) b.nrm.push(N.subarray(s0 * 3, s1 * 3)); else { const f = new Float32Array((s1 - s0) * 3); for (let i = 1; i < f.length; i += 3) f[i] = 1; b.nrm.push(f); }
+                b.uv.push(U ? U.subarray(s0 * 2, s1 * 2) : new Float32Array((s1 - s0) * 2));
+            }
+        }
+        for (const c of o.children) walk(c);
+    };
+    walk(root);
+    const cat = (arrs) => { const r = new Float32Array(arrs.reduce((a, x) => a + x.length, 0)); let i = 0; for (const x of arrs) { r.set(x, i); i += x.length; } return r; };
+    for (const [m, b] of buckets) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(cat(b.pos), 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(cat(b.nrm), 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(cat(b.uv), 2));
+        geo.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geo, m);
+        if (b.hull) { mesh.userData.isHull = true; mesh.raycast = () => {}; }
+        out.add(mesh);
+    }
+    for (const o of keep) { const mw = o.matrixWorld.clone(); out.add(o); mw.decompose(o.position, o.quaternion, o.scale); }
+    return out;
+}
+
 export class Overworld {
     constructor(hooks) {
         this.hooks = hooks;
@@ -162,6 +218,7 @@ export class Overworld {
         this.buildLand();
         this.buildBridge();
         this.foot = [];             // footprints of everything placed on the land: {x, z, r}
+        this.statics = this.statics || new THREE.Group();   // still things, merged into a few meshes once built (bakeStatic)
         this.buildPath();
         this.buildPads();
         this.buildCity();
@@ -169,8 +226,9 @@ export class Overworld {
         this.buildCityFill();
         this.buildDesert();
         this.buildCave();
-        this.buildHell();
+        this.buildIsle();
         this.buildTrees();
+        this.bakeStatic();
         this.buildBoats();
         this.buildPack();
         this.target = 0;
@@ -182,8 +240,30 @@ export class Overworld {
         if (this.hud.play) this.hud.play.addEventListener('click', () => this.confirm());
         const back = document.getElementById('map-back-btn');
         if (back) back.addEventListener('click', () => { if (this.active) this.hooks.back(); });
-        this.onPointer = (e) => this.pointer(e);
         this.ray = new THREE.Raycaster();
+        this.userZoom = 1;
+        // taps walk, the wheel and a pinch zoom
+        this.touches = new Map();
+        this.onDown = (e) => { this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); if (this.touches.size > 1) this.pinched = true; };
+        this.onMove = (e) => {
+            const t = this.touches.get(e.pointerId);
+            if (!t) return;
+            if (this.touches.size === 2) {
+                const [a, b] = [...this.touches.values()];
+                const d0 = Math.hypot(a.x - b.x, a.y - b.y);
+                t.x = e.clientX; t.y = e.clientY;
+                const d1 = Math.hypot(a.x - b.x, a.y - b.y);
+                if (d0 > 0 && d1 > 0) this.zoomBy(d0 / d1);
+            } else { t.x = e.clientX; t.y = e.clientY; }
+        };
+        this.onUp = (e) => {
+            const t = this.touches.get(e.pointerId);
+            this.touches.delete(e.pointerId);
+            if (!t) return;
+            if (!this.pinched && Math.hypot(t.x - t.x0, t.y - t.y0) < 14) this.pointer(e);
+            if (this.touches.size === 0) this.pinched = false;
+        };
+        this.onWheel = (e) => { if (!this.active) return; this.zoomBy(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004)); e.preventDefault(); };
     }
 
     // ------------------------------------------------------------ scenery
@@ -202,17 +282,17 @@ export class Overworld {
         this.waves = [];
         const r = rng(9);
         this.waveMat = noOutline(basic(0xEAF4F2, { transparent: true, opacity: 0.8 }));
-        const geo = new THREE.TorusGeometry(26, 3, 4, 12, Math.PI);
+        // each mark is two little arcs, all drawn as one instanced mesh
+        const geo = new THREE.TorusGeometry(26, 3, 4, 12, Math.PI).rotateX(-Math.PI / 2);
         for (let i = 0; i < 140; i++) {
             const x = -5600 + r() * 11400, z = -3800 + r() * 7600;
             if (this.onLand(x, z, 120)) continue;
-            const w = new THREE.Group();
-            for (const dx of [-26, 26]) { const m = new THREE.Mesh(geo, this.waveMat); m.position.x = dx; m.rotation.x = -Math.PI / 2; w.add(m); }
-            w.position.set(x, 2, z);
-            w.userData.ph = r() * 6;
-            this.scene.add(w);
-            this.waves.push(w);
+            this.waves.push({ x, z, ph: r() * 6 });
         }
+        this.waveMesh = new THREE.InstancedMesh(geo, this.waveMat, this.waves.length * 2);
+        this.waveMesh.frustumCulled = false;
+        this.scene.add(this.waveMesh);
+        this.waveObj = new THREE.Object3D();
     }
     onLand(x, z, pad) {
         for (const k of Object.keys(this.coasts)) {
@@ -232,7 +312,7 @@ export class Overworld {
         return this.onLand(x, z) ? LAND_Y : 0;
     }
     buildLand() {
-        const looks = { main: [0x9DC47B, 0x8C6A4C], desert: [0xEACB89, 0xB98A57], hell: [0x5A4248, 0x33262B] };
+        const looks = { main: [0x9DC47B, 0x8C6A4C], desert: [0xEACB89, 0xB98A57], isle: [0xB3AE8C, 0x7A6A5E] };
         for (const k of Object.keys(this.coasts)) {
             const shape = new THREE.Shape(this.coasts[k].map(([x, z]) => new THREE.Vector2(x, -z)));
             const geo = new THREE.ExtrudeGeometry(shape, { depth: 160, bevelEnabled: false, curveSegments: 1 });
@@ -279,6 +359,7 @@ export class Overworld {
         const h2 = B(g, DECK, 60, 12, 110, L * BR_GAP[1] - 20, DECK_Y - 30, 0); h2.rotation.z = 0.8;
         // planks Squiggly's friends laid over the hole (shown once level 11 is beaten)
         this.planks = G(g);
+        this.planks.userData.keep = true;
         for (let i = 0; i < 7; i++) B(this.planks, 0xB98A5E, L * (BR_GAP[1] - BR_GAP[0]) + 50, 8, 14, L * (BR_GAP[0] + BR_GAP[1]) / 2, DECK_Y + 1, -48 + i * 16);
         // two towers and their piers
         const towers = [L * 0.24, L * 0.8];
@@ -302,7 +383,7 @@ export class Overworld {
             }
         }
         addOutlines(g);
-        this.scene.add(g);
+        (this.statics = this.statics || new THREE.Group()).add(g);
     }
 
     // ------------------------------------------------------------ the paths
@@ -310,20 +391,27 @@ export class Overworld {
         this.pos = {};              // map position of every stop and junction, by key
         NODES.forEach(n => { n.key = String(n.id); n.v = new THREE.Vector3(n.p[0], this.groundY(n.p[0], n.p[1]), n.p[1]); this.pos[n.key] = n.v; });
         for (const [k, [x, z]] of Object.entries(JUNCTIONS)) this.pos[k] = new THREE.Vector3(x, this.groundY(x, z), z);
+        this.pos.isleOut = new THREE.Vector3(ISLE.out[0], LAND_Y, ISLE.out[1]);
+        this.pos.isleStop = new THREE.Vector3(ISLE.stop[0], LAND_Y, ISLE.stop[1]);
         this.edges = [];
         this.adj = {};
         this.allPts = [];
-        for (const [a, b, via, under] of EDGES) {
+        for (const [a, b, via, under] of EDGES.concat([['isleOut', 'isleStop', [], false]])) {
             const ctrl = [this.pos[a], ...(via || []).map(([x, z]) => new THREE.Vector3(x, 0, z)), this.pos[b]].map(v => new THREE.Vector3(v.x, 0, v.z));
             const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal', 0.3);
             const k = Math.max(2, Math.ceil(curve.getLength() / 20));
             const pts = curve.getSpacedPoints(k).map(p => { p.y = under ? 6 : this.groundY(p.x, p.z) + 3; return p; });
-            const e = { a, b, pts, under: !!under };
+            const e = { a, b, pts, under: !!under, branch: BRANCHES.includes(a + '-' + b) };
             this.edges.push(e);
+            if (!under) this.allPts.push(...pts);
+            if (a === 'isleOut') continue;          // the island's path isn't joined to the rest (yet)
             (this.adj[a] = this.adj[a] || []).push({ to: b, e, fwd: true });
             (this.adj[b] = this.adj[b] || []).push({ to: a, e, fwd: false });
-            if (!under) this.allPts.push(...pts);
         }
+        // the way back to the start from every point
+        this.parent = { train: null };
+        const q = ['train'];
+        while (q.length) { const k = q.shift(); for (const n of this.adj[k] || []) if (!(n.to in this.parent)) { this.parent[n.to] = k; q.push(n.to); } }
         // draw them: a cream road with dark dashes (glowing embers underground)
         const road = [], dashes = [], dots = [];
         for (const e of this.edges) {
@@ -435,13 +523,39 @@ export class Overworld {
         opts = opts || {};
         if (opts.clear) [x, z] = this.nudge(x, z, opts.clear);
         const w = fit(obj, opts.w, opts.h);
-        w.position.set(x, opts.y != null ? opts.y : this.groundY(x, z), z);
         if (opts.ry) w.rotation.y = opts.ry;
-        this.scene.add(w);
         const sz = new THREE.Box3().setFromObject(w).getSize(new THREE.Vector3());
-        this.foot.push({ x, z, r: Math.max(sz.x, sz.z) / 2 });
+        const hw = Math.max(sz.x, sz.z) / 2;
+        // too tall to stand between the camera and a stop or the path? find a spot nearby where it isn't
+        if (opts.y == null && this.maxHeightAt(x, z, hw) < sz.y) [x, z] = this.findSpot(x, z, hw, sz.y);
+        w.position.set(x, opts.y != null ? opts.y : this.groundY(x, z), z);
+        // still things get merged with the rest of the scenery; moving ones stay as they are
+        (obj.userData.update || opts.live ? this.scene : this.statics).add(w);
+        this.foot.push({ x, z, r: hw });
         if (obj.userData.update) this.anim.push(obj);
         return w;
+    }
+    // the tallest a thing hw wide can be at x, z without hiding the path behind it
+    // (the camera looks north, down at about 40 degrees: it rises 1 for every 1.23 south)
+    maxHeightAt(x, z, hw) {
+        let h = Infinity;
+        for (let i = 0; i < this.allPts.length; i += 2) {
+            const p = this.allPts[i];
+            if (p.z >= z || Math.abs(p.x - x) > hw + 70) continue;
+            h = Math.min(h, (z - p.z - hw - 60) / 1.23);
+        }
+        return h;
+    }
+    findSpot(x, z, hw, h) {
+        const home = this.onLand(x, z);
+        for (let rad = 120; rad < 2400; rad += 120) for (let k = 0; k < 16; k++) {
+            const a = k / 16 * Math.PI * 2, cx = x + Math.cos(a) * rad, cz = z + Math.sin(a) * rad;
+            if (this.onLand(cx, cz) !== home || [[hw, 0], [-hw, 0], [0, hw], [0, -hw]].some(([dx, dz]) => this.onLand(cx + dx, cz + dz) !== home)) continue;
+            if (this.nearPath(cx, cz, hw + 70) || NODES.some(n => Math.hypot(n.p[0] - cx, n.p[1] - cz) < hw + 150)) continue;
+            if (this.foot.some(f => Math.hypot(f.x - cx, f.z - cz) < f.r + hw)) continue;
+            if (this.maxHeightAt(cx, cz, hw) >= h) return [cx, cz];
+        }
+        return [x, z];
     }
     landmark(id, x, z, w) {
         const L = LANDMARKS.find(l => l.id === id) || BACKDROP_MID.find(l => l.id === id);
@@ -470,7 +584,7 @@ export class Overworld {
         this.landmark('charlottes', -2850, -1850, 442);
         this.place((BACKDROP_MID.find(l => l.id === 'gotmilk')).build(), -1600, -3150, { h: 400, clear: 220 });
         this.place(this.buildDepot(), -4250, -1450, { w: 380, clear: 280 });
-        for (const [x, z, ry] of [[-3900, -1250, 0.3], [-4500, -1000, -0.4]]) this.place(buildMailTruck(false), x, z, { w: 190, ry });
+        for (const [x, z, ry] of [[-3900, -1250, 0.3], [-4500, -1000, -0.4]]) { const t = buildMailTruck(false); delete t.userData.update; this.place(t, x, z, { w: 190, ry }); }   // parked: no need to animate
         // old town (Hercules): the church, the antique shop, Sugar & Sash
         this.landmark('church', -4650, 250, 442);
         this.landmark('antiques', -3050, 900, 442);
@@ -516,7 +630,84 @@ export class Overworld {
         }
     }
     buildCave() {
-        // the cave mouth at the far end of the desert, crystals glowing inside
+        // the cave mouth at the far end of the desert, crystals glowing inside (the way down to hell, some day)
+        this.place(this.caveMouth(), 4250, 1750, { w: 600 });
+    }
+    // ---- the bonus island: a cave in the hill, a grey stop where you come out, and a lighthouse
+    buildIsle() {
+        this.place(this.caveMouth(), ISLE.cave[0], ISLE.cave[1], { w: 620 });
+        // the stop (grey, coming some day): a pad like the others, not on the paths
+        const g = G(this.scene, ISLE.stop[0], LAND_Y, ISLE.stop[1]);
+        Cy(g, toon(0x6B4B44), 66, 70, 14, 0, 7, 0, 28);
+        Cy(g, toon(0x8E8290), 58, 62, 16, 0, 20, 0, 28);
+        const dec = new THREE.Mesh(new THREE.PlaneGeometry(92, 92), noOutline(basic(0xffffff, { map: textTex('?', 256, '#FFF8EA', '#5E2C2C'), transparent: true, depthWrite: false })));
+        dec.rotation.x = -Math.PI / 2; dec.position.y = 29; g.add(dec);
+        addOutlines(g);
+        this.foot.push({ x: ISLE.stop[0], z: ISLE.stop[1], r: 90 });
+        // the lighthouse on the point, its beam sweeping round
+        const lh = new THREE.Group();
+        const RED = 0xC9645A, WHITE = 0xF6EAD2;
+        Cy(lh, 0x9A8F84, 92, 104, 40, 0, 20, 0, 18);
+        const bands = 6;
+        for (let i = 0; i < bands; i++) { const r0 = 70 - i * 6, r1 = 70 - (i + 1) * 6; Cy(lh, i % 2 ? RED : WHITE, r1, r0, 70, 0, 40 + 35 + i * 70, 0, 18); }
+        const top = 40 + bands * 70;
+        Cy(lh, 0x4A3A3A, 52, 52, 10, 0, top + 5, 0, 18);
+        for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; Cy(lh, 0x4A3A3A, 1.6, 1.6, 22, Math.cos(a) * 50, top + 21, Math.sin(a) * 50, 6); }
+        Tor(lh, 0x4A3A3A, 50, 2, 0, top + 32, 0).rotation.x = Math.PI / 2;
+        this.lamp = noOutline(basic(0xFFE9A0, { unique: true }));
+        Cy(lh, this.lamp, 28, 28, 50, 0, top + 35, 0, 14);
+        Co(lh, RED, 38, 40, 0, top + 80, 0, 14);
+        S(lh, 0x4A3A3A, 6, 6, 6, 0, top + 102, 0);
+        addOutlines(lh);
+        // the beam: two soft cones sweeping round the lamp
+        this.beam = new THREE.Group();
+        this.beam.position.y = top + 35;
+        const bm = new THREE.MeshBasicMaterial({ color: 0xFFE7A0, transparent: true, opacity: 0.11, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+        for (const s of [-1, 1]) {
+            const c = new THREE.Mesh(new THREE.ConeGeometry(110, 900, 16, 1, true), bm);
+            c.userData.noHull = true;
+            c.rotation.z = s * Math.PI / 2; c.position.x = s * 450;      // the narrow end at the lamp
+            this.beam.add(c);
+        }
+        this.place(lh, ISLE.light[0], ISLE.light[1], { h: top + 110, live: true });
+        lh.add(this.beam);
+        // the keeper's cottage
+        const ck = new THREE.Group();
+        B(ck, WHITE, 130, 80, 100, 0, 40, 0);
+        const roof = G(ck, 0, 80, 0);
+        for (const sd of [-1, 1]) { const r = B(roof, RED, 80, 10, 112, sd * 32, 22, 0); r.rotation.z = -sd * 0.6; }
+        B(ck, 0x8D5A48, 26, 46, 4, 20, 23, 51);
+        addOutlines(ck);
+        this.place(ck, ISLE.light[0] - 260, ISLE.light[1] - 120, { w: 150 });
+        // rocks, grass and a few pines
+        const r = rng(303);
+        for (let i = 0; i < 40; i++) {
+            const x = 2350 + r() * 2200, z = -3300 + r() * 1950;
+            if (this.onLand(x, z, 90) !== 'isle' || this.nearPath(x, z, 110)) continue;
+            if (this.foot.some(f => Math.hypot(f.x - x, f.z - z) < f.r + 60)) continue;
+            if (i % 3 === 0) {
+                const p = new THREE.Group();
+                Cy(p, 0x8D5A48, 7, 9, 40, 0, 20, 0, 8);
+                Co(p, 0x5E8F62, 46, 90, 0, 80, 0, 10);
+                Co(p, 0x6E9F6C, 36, 70, 0, 120, 0, 10);
+                addOutlines(p);
+                p.position.set(x, LAND_Y, z);
+                this.statics.add(p);
+            } else if (i % 3 === 1) {
+                const g2 = new THREE.Group();
+                S(g2, 0x8C8278, 50 + r() * 40, 30 + r() * 30, 40 + r() * 30, 0, 0, 0);
+                S(g2, 0x7A7068, 30, 22, 28, 40, 0, 20);
+                addOutlines(g2);
+                g2.position.set(x, LAND_Y, z);
+                this.statics.add(g2);
+            } else {
+                const gr = S(this.statics, noOutline(toon(0x93B072)), 90 + r() * 60, 3, 60 + r() * 40, x, LAND_Y + 1, z);
+                gr.rotation.y = r() * 3;
+            }
+            this.foot.push({ x, z, r: 50 });
+        }
+    }
+    caveMouth() {
         const g = new THREE.Group();
         const ROCK = 0x8C7A6A, ROCK_DK = 0x6E5E52;
         S(g, ROCK, 300, 210, 210, 0, 0, -40);
@@ -528,22 +719,13 @@ export class Overworld {
             c.position.set(x, 10, 175);
             g.add(c);
         }
-        addOutlines(g);
-        this.place(g, 4250, 1750, { w: 600 });
+        return addOutlines(g);
     }
-    buildHell() {
-        // lava pools, rock spires, braziers and a ritual circle round the burning ziggurat
-        this.place(buildZiggurat(), 3500, -2650, { w: 700 });
-        this.lava = [];
-        const lavaMat = noOutline(basic(0xFF7A2E));
-        for (const [x, z, r] of [[2700, -2000, 150], [4000, -1900, 190], [2900, -2850, 120], [3950, -2700, 110]]) {
-            const m = Cy(this.scene, lavaMat, r, r, 4, x, LAND_Y + 2, z, 24);
-            m.scale.z = 0.7;
-            this.lava.push(m);
-        }
-        for (const [x, z, h] of [[2500, -2500, 260], [4250, -2350, 300], [2800, -1550, 200], [3800, -3050, 240]]) this.place(buildRockSpire(h), x, z, { h });
-        for (const [x, z] of [[3000, -2350], [3550, -1700]]) this.place(buildBrazierPillar(180), x, z, { h: 200 });
-        this.place(buildRitualCircle(200), 3250, -2050, { w: 420, y: LAND_Y + 1 });
+    // merge everything in this.statics (the city blocks, landmarks, trees, rocks) into
+    // a few big meshes, one per material, so the map costs dozens of draw calls, not thousands
+    bakeStatic() {
+        this.scene.add(bake(this.statics));
+        this.statics = null;
     }
     nearPath(x, z, d) {
         for (let i = 0; i < this.allPts.length; i += 3) { const p = this.allPts[i]; if (Math.abs(p.x - x) < d && Math.abs(p.z - z) < d && Math.hypot(p.x - x, p.z - z) < d) return true; }
@@ -569,10 +751,12 @@ export class Overworld {
             if (this.nearPath(x, z, 120)) continue;
             if (NODES.some(nd => Math.hypot(nd.p[0] - x, nd.p[1] - z) < 170)) continue;
             if (this.foot.some(f => Math.hypot(f.x - x, f.z - z) < f.r + 45)) continue;
+            const th = 130 + r() * 60;
+            if (this.maxHeightAt(x, z, 45) < th) continue;
             const t = r() < 0.55 ? pine() : buildTree();
-            const w = fit(t, null, 130 + r() * 60);
+            const w = fit(t, null, th);
             w.position.set(x, LAND_Y, z);
-            this.scene.add(w);
+            this.statics.add(w);
             this.foot.push({ x, z, r: 40 });
             n++;
         }
@@ -600,7 +784,7 @@ export class Overworld {
             const dd = Math.hypot(x - GAL[0], z - GAL[1]);
             const downtown = Math.max(0, 1 - dd / 2800);
             let hmax = 190 + 520 * downtown * downtown;
-            hmax = Math.min(hmax, 110 + (dp - 150) * 1.15);
+            hmax = Math.min(hmax, this.maxHeightAt(x, z, w * 0.55));
             // nothing tall right in front of the tower
             if (Math.abs(x - GAL[0]) < 450 && z > GAL[1] && z < GAL[1] + 1000) hmax = Math.min(hmax, 200);
             // and low round Bella's cage
@@ -610,7 +794,7 @@ export class Overworld {
             const h = H[Math.floor(Math.pow(r(), 0.7) * H.length)];
             const g = this.genericBuilding(w, h, w * 0.85, r);
             g.position.set(x, LAND_Y, z);
-            this.scene.add(g);
+            this.statics.add(g);
             this.foot.push({ x, z, r: w * 0.6 });
         }
     }
@@ -679,34 +863,26 @@ export class Overworld {
     buildBoats() {
         this.boats = [];
         const route = (pts) => new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
-        // the cruise liner goes round the burning island; the container ship plies the south channel
+        // the cruise liner goes round the bonus island; the container ships ply the channels
         const north = route([[1600, -1000], [1500, -2500], [2200, -3750], [4000, -3850], [5000, -2600], [5000, -1150], [3600, -930], [2400, -950]]);
         const south = route([[1250, 2200], [1300, 950], [1130, 520], [880, 900], [800, 1800], [650, 2950], [1000, 3600], [1600, 3350]]);
         const add = (m, curve, speed, u, scale, bob) => {
             const w = new THREE.Group();
             m.scale.setScalar(scale);
-            w.add(m);
+            const tmp = new THREE.Group(); tmp.add(m);
+            w.add(bake(tmp));
             this.scene.add(w);
             this.boats.push({ w, curve, len: curve.getLength(), speed, u, bob: bob || 2 });
         };
-        add(buildCruiseShip(), north, 120, 0, 0.3);
-        add(buildContainerShip(), south, 100, 0.3, 0.28);
-        add(buildContainerShip(), north, 95, 0.55, 0.24);
+        add(buildLiner(), north, 120, 0, 0.3);
+        add(buildFreighter(), south, 100, 0.3, 0.26);
+        add(buildFreighter(), north, 95, 0.55, 0.22);
         // little boats potter about in small loops
         const loop = (x, z, rx, rz) => route([0, 1, 2, 3, 4, 5].map(i => [x + Math.cos(i / 6 * Math.PI * 2) * rx, z + Math.sin(i / 6 * Math.PI * 2) * rz]));
-        add(this.buildTug(), loop(-1900, 1650, 220, 160), 90, 0, 1, 4);
+        add(buildTugboat(), loop(-1900, 1650, 220, 160), 90, 0, 1, 3);
         add(this.buildSailboat(), loop(-700, 3200, 380, 200), 70, 0.3, 1, 5);
-        add(this.buildTug(), loop(5000, 600, 220, 380), 80, 0.6, 1, 4);
+        add(buildTugboat(), loop(5000, 600, 220, 380), 80, 0.6, 1, 3);
         add(this.buildSailboat(), loop(1700, -2000, 220, 330), 60, 0.1, 1, 5);
-    }
-    buildTug() {
-        const g = new THREE.Group();
-        S(g, 0xC9645A, 70, 18, 30, 0, 2, 0);
-        B(g, 0xF4E6C8, 50, 36, 40, -10, 34, 0);
-        B(g, 0x9FD0D0, 52, 10, 42, -10, 40, 0);
-        Cy(g, 0x3E3236, 8, 9, 34, -26, 64, 0, 8);
-        B(g, 0x5E8C7C, 54, 6, 44, -10, 54, 0);
-        return addOutlines(g);
     }
     buildSailboat() {
         const g = new THREE.Group();
@@ -798,12 +974,28 @@ export class Overworld {
         this.snapCamera = true;
         if (!this.activeGroup.route) this.showCard(); else this.hideCard();
         if (this.hud.root) this.hud.root.style.display = 'block';
-        window.addEventListener('pointerdown', this.onPointer);
+        window.addEventListener('pointerdown', this.onDown);
+        window.addEventListener('pointermove', this.onMove);
+        window.addEventListener('pointerup', this.onUp);
+        window.addEventListener('pointercancel', this.onUp);
+        window.addEventListener('wheel', this.onWheel, { passive: false });
+        // just after level 12: Super Corg flies over from the tower to join the team
+        this.fly = null;
+        if (opts.flyIn && !this.split && p >= 12) {
+            const d = this.dogs.corgi;
+            d.flying = true;
+            this.fly = { t: 0, dog: d, from: this.pos['12'].clone() };
+        }
     }
     leave() {
         this.active = false;
         if (this.hud.root) this.hud.root.style.display = 'none';
-        window.removeEventListener('pointerdown', this.onPointer);
+        window.removeEventListener('pointerdown', this.onDown);
+        window.removeEventListener('pointermove', this.onMove);
+        window.removeEventListener('pointerup', this.onUp);
+        window.removeEventListener('pointercancel', this.onUp);
+        window.removeEventListener('wheel', this.onWheel);
+        this.touches.clear();
     }
     ownerOf(id) { return this.split && CORG_NODES.includes(String(id)) ? this.corg : this.pack; }
     // stand a group on a stop, the rest of the line trailing back along the path behind it
@@ -842,12 +1034,18 @@ export class Overworld {
 
     // ------------------------------------------------------------ moving about
     open(i) { const p = this.pads[i]; return !!(p && p.st && p.st.open); }
-    // walk to stop j if every stop on the way (in story order) is open
+    idxOf(key) { return NODES.findIndex(n => n.key === key); }
+    // walk to stop j, as far as the stops on the way are open
     walkTo(j, force) {
         if (j < 0 || j >= NODES.length) return false;
-        const step = j > this.target ? 1 : -1;
-        if (!force) for (let k = this.target + step; step > 0 ? k <= j : k >= j; k += step) if (!this.open(k)) { j = k - step; break; }
-        if (j === this.target && !force) return false;
+        if (!force) {
+            const keys = this.keysBetween(NODES[this.target].key, NODES[j].key);
+            for (let i = 1; i < keys.length; i++) {
+                const k = this.idxOf(keys[i]);
+                if (k >= 0 && !this.open(k)) { j = -1; for (let b = i - 1; b >= 0 && j < 0; b--) j = this.idxOf(keys[b]); break; }
+            }
+        }
+        if (j < 0 || (j === this.target && !force)) return false;
         this.target = j;
         const g = this.ownerOf(NODES[j].id);
         this.activeGroup = g;
@@ -855,13 +1053,46 @@ export class Overworld {
         if (g.route) this.hideCard(); else this.showCard();
         return true;
     }
-    step(dir) {
+    // the next stops on from a stop (away from the start), each with whether it's down a side branch
+    nextStops(key) {
+        const out = [], walk = (k, from, branch) => {
+            for (const n of this.adj[k] || []) {
+                if (n.to === from || n.to === this.parent[k]) continue;
+                const br = branch || n.e.branch;
+                if (this.idxOf(n.to) >= 0) out.push({ key: n.to, branch: br });
+                else walk(n.to, k, br);
+            }
+        };
+        walk(key, null, false);
+        return out;
+    }
+    prevStop(key) {
+        for (let k = this.parent[key]; k != null; k = this.parent[k]) if (this.idxOf(k) >= 0) return k;
+        return null;
+    }
+    // kind: 'fwd' (right), 'back' (left), 'up', 'down' (take a fork, or walk on if the path heads that way)
+    move(kind) {
         if (!this.active) return;
-        const j = this.target + dir;
-        if (j < 0 || j >= NODES.length) return;
-        if (dir > 0 && !this.open(j)) { this.bump = 0.3; return; }
+        const cur = NODES[this.target].key;
+        let to = null;
+        if (kind === 'back') to = this.prevStop(cur);
+        else {
+            const nx = this.nextStops(cur);
+            if (!nx.length) return;
+            if (kind === 'fwd') to = (nx.find(n => !n.branch) || nx[0]).key;
+            else {
+                const z0 = this.pos[cur].z, sign = kind === 'up' ? -1 : 1;
+                const pick = nx.slice().sort((a, b) => sign * (this.pos[b.key].z - this.pos[a.key].z))[0];
+                if (nx.length > 1 || sign * (this.pos[pick.key].z - z0) > 0) to = pick.key;
+            }
+        }
+        if (to == null) return;
+        const j = this.idxOf(to);
+        if (kind !== 'back' && !this.open(j)) { this.bump = 0.3; return; }
         this.walkTo(j);
     }
+    step(dir) { this.move(dir > 0 ? 'fwd' : 'back'); }
+    zoomBy(k) { this.userZoom = Math.max(0.4, Math.min(2.6, this.userZoom * k)); }
     confirm() {
         if (!this.active || this.activeGroup.route) return;
         const n = NODES[this.target], st = this.pads[this.target].st;
@@ -869,8 +1100,12 @@ export class Overworld {
         this.hooks.play(n.id);
     }
     key(code) {
-        if (code === 'ArrowRight' || code === 'KeyD' || code === 'ArrowDown' || code === 'KeyS') this.step(1);
-        else if (code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowUp' || code === 'KeyW') this.step(-1);
+        if (code === 'ArrowRight' || code === 'KeyD') this.move('fwd');
+        else if (code === 'ArrowLeft' || code === 'KeyA') this.move('back');
+        else if (code === 'ArrowUp' || code === 'KeyW') this.move('up');
+        else if (code === 'ArrowDown' || code === 'KeyS') this.move('down');
+        else if (code === 'Equal' || code === 'NumpadAdd') this.zoomBy(1 / 1.2);
+        else if (code === 'Minus' || code === 'NumpadSubtract') this.zoomBy(1.2);
         else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') this.confirm();
         else if (code === 'Escape' || code === 'Backspace') this.hooks.back();
     }
@@ -919,8 +1154,12 @@ export class Overworld {
                 if (g === this.activeGroup && g.at === NODES[this.target].key) { this.showCard(); if (sfx.click) sfx.click(); }
             }
         }
-        if (g.pos.distanceTo(g.trail[0]) > 8) { g.trail.unshift(g.pos.clone()); if (g.trail.length > 400) g.trail.pop(); }
+        // the trail behind the leader, a point every 8 (filled in when it moves fast)
+        for (let n = 0; n < 60 && g.pos.distanceTo(g.trail[0]) > 8; n++) g.trail.unshift(g.trail[0].clone().lerp(g.pos, 8 / g.pos.distanceTo(g.trail[0])));
+        if (g.pos.distanceTo(g.trail[0]) > 8) g.trail.unshift(g.pos.clone());
+        if (g.trail.length > 400) g.trail.length = 400;
         g.members.forEach((dog, k) => {
+            if (dog.flying) return;
             const p = k === 0 ? g.pos.clone() : g.trail[Math.min(g.trail.length - 1, Math.round(k * GAP / 8))].clone();
             if (dog.prev.lengthSq() === 0) dog.prev.copy(p).x -= 1;
             const dx = p.x - dog.prev.x, dz = p.z - dog.prev.z, walking = Math.hypot(dx, dz) > 0.4;
@@ -943,7 +1182,22 @@ export class Overworld {
         const t = this.t;
         for (const g of this.groups) this.updateGroup(g, dt);
         if (this.ferret.visible && this.ferret.userData.update) this.ferret.userData.update(dt, 'idle');
-        const lead = this.activeGroup.pos;
+        let lead = this.activeGroup.pos;
+        // Super Corg's flight over to the team
+        if (this.fly) {
+            const f = this.fly, d = f.dog;
+            f.t = Math.min(1, f.t + dt / 3);
+            const e = f.t * f.t * (3 - 2 * f.t), to = this.pack.pos;
+            const p = f.from.clone().lerp(to, e);
+            p.y += Math.sin(Math.PI * e) * 650;
+            const dx = p.x - d.w.position.x, dz = p.z - d.w.position.z;
+            if (Math.hypot(dx, dz) > 0.5) d.w.rotation.y = Math.atan2(-dz, dx);
+            d.w.position.copy(p);
+            d.w.rotation.z = f.t < 0.9 ? -0.25 : 0;
+            if (d.m.userData.update) d.m.userData.update(dt, f.t < 0.95 ? 'jump' : 'stand');
+            lead = p;
+            if (f.t >= 1) { d.flying = false; d.prev.set(0, 0, 0); d.w.rotation.z = 0; this.fly = null; }
+        }
         // Bella in her cage: pacing, and complaining
         const c = this.cage;
         if (c.g.visible) {
@@ -972,9 +1226,21 @@ export class Overworld {
         }
         // waves, lava, boats
         this.waveMat.opacity = 0.55 + Math.sin(t * 1.4) * 0.25;
-        for (const w of this.waves) { const k = Math.sin(t * 1.6 + w.userData.ph); w.scale.setScalar(0.8 + k * 0.25); w.position.y = 2 + k * 2; }
+        const wo = this.waveObj;
+        this.waves.forEach((w, i) => {
+            const k = Math.sin(t * 1.6 + w.ph), sc = 0.8 + k * 0.25;
+            for (const s of [0, 1]) {
+                wo.position.set(w.x + (s ? 26 : -26) * sc, 2 + k * 2, w.z);
+                wo.scale.setScalar(sc);
+                wo.updateMatrix();
+                this.waveMesh.setMatrixAt(i * 2 + s, wo.matrix);
+            }
+        });
+        this.waveMesh.instanceMatrix.needsUpdate = true;
         this.dotMat.opacity = 0.45 + Math.sin(t * 3) * 0.3;
-        for (const [i, l] of this.lava.entries()) l.material.color.setHSL(0.06 + Math.sin(t * 2 + i) * 0.015, 1, 0.58);
+        // the lighthouse beam goes round
+        this.beam.rotation.y = t * 0.9;
+        this.lamp.color.setHSL(0.13, 1, 0.75 + Math.sin(t * 3) * 0.08);
         for (const b of this.boats) {
             b.u = (b.u + b.speed * dt / b.len) % 1;
             const p = b.curve.getPointAt(b.u), tg = b.curve.getTangentAt(b.u);
@@ -1012,7 +1278,7 @@ export class Overworld {
         const look = new THREE.Vector3(Math.max(-3700, Math.min(3800, lead.x)), 0, Math.max(-2900, Math.min(2500, lead.z - 60)));
         this.camLook.lerp(look, this.snapCamera ? 1 : 1 - Math.exp(-dt * 3));
         this.snapCamera = false;
-        const shake = this.bump > 0 ? Math.sin(t * 60) * 6 : 0, z = this.hooks.zoom || 1;
+        const shake = this.bump > 0 ? Math.sin(t * 60) * 6 : 0, z = (this.hooks.zoom || 1) * this.userZoom;
         this.camera.position.set(this.camLook.x + shake, 1750 * z, this.camLook.z + 2150 * z);
         this.camera.lookAt(this.camLook);
     }

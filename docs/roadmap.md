@@ -134,7 +134,14 @@ game.js. The paths form a tree: the Weekly Galaxy is a spur off the bridgehead.
 On the map: Squiggly rides on Bella's back; Bella sits caged between 3 and her
 drills until level 3 frees her; between levels 10 and 12 Super Corg is at the
 tower on his own while the team crosses the bridge (after 11 they wait at its
-far end), and they meet on the desert side once 12 is beaten.
+far end), and once 12 is beaten he flies over to them on the desert side.
+Forks: right keeps to the main path, up / down takes a side branch (mark it in
+`BRANCHES`). Hell isn't on the map: it'll be reached underground through the
+cave. The bonus island (`ISLE`) has a cave, a lighthouse and a grey stop that
+isn't joined to the paths yet (an easter-egg way up to hell, a bonus mission).
+Still scenery goes in `this.statics` and is merged by `bake()`; anything that
+animates or changes visibility must stay out of it (`opts.live` /
+`userData.keep`).
 
 ## Characters
 - Super Corg: a boy-scout, Superman-type hero.
