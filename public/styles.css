@@ -675,3 +675,15 @@ canvas {
 #map-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font-family: 'Lilita One', sans-serif; font-size: 17px; color: #FFF8EA;
     text-shadow: 0 2px 0 #5E2C2C, 0 0 6px #5E2C2C; white-space: nowrap; }
 #ui-root[data-size="phone"] #map-hint { display: none; }
+/* on-screen arrows for touch screens: a diamond in the bottom-right corner */
+#map-pad { display: none; position: absolute; right: 22px; bottom: 22px; width: 228px; height: 228px; pointer-events: none; }
+#map-hud.touch #map-pad { display: block; }
+#map-pad button { position: absolute; width: 76px; height: 76px; margin: 0; padding: 0; font-size: 34px; line-height: 1;
+    pointer-events: auto; touch-action: manipulation; transition: opacity 0.15s; }
+#map-pad [data-move="up"] { left: 76px; top: 0; }
+#map-pad [data-move="back"] { left: 0; top: 76px; }
+#map-pad [data-move="fwd"] { left: 152px; top: 76px; }
+#map-pad [data-move="down"] { left: 76px; top: 152px; }
+#map-pad button.off { opacity: 0.3; }
+#map-pad button.gone { display: none; }
+#map-hud.touch #map-card { left: calc(50% - 90px); }

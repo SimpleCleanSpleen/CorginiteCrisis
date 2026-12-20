@@ -238,6 +238,11 @@ export class Overworld {
             best: document.getElementById('mc-best'), play: document.getElementById('mc-play'),
         };
         if (this.hud.play) this.hud.play.addEventListener('click', () => this.confirm());
+        // touch screens get arrow buttons (the next stop may be off screen, so there's nothing to tap)
+        this.padBtns = [...document.querySelectorAll('#map-pad [data-move]')];
+        for (const b of this.padBtns) b.addEventListener('click', (e) => { e.stopPropagation(); this.move(b.dataset.move); });
+        if (this.hud.root && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) this.hud.root.classList.add('touch');
+        this.padKey = '';
         const back = document.getElementById('map-back-btn');
         if (back) back.addEventListener('click', () => { if (this.active) this.hooks.back(); });
         this.ray = new THREE.Raycaster();
@@ -1073,12 +1078,19 @@ export class Overworld {
     // kind: 'fwd' (right), 'back' (left), 'up', 'down' (take a fork, or walk on if the path heads that way)
     move(kind) {
         if (!this.active) return;
+        const t = this.moveTarget(kind);
+        if (!t) return;
+        if (t.locked) { this.bump = 0.3; return; }
+        this.walkTo(t.j);
+    }
+    // where a move would go from the stop the pack is heading for: { j, locked }, or null
+    moveTarget(kind) {
         const cur = NODES[this.target].key;
         let to = null;
         if (kind === 'back') to = this.prevStop(cur);
         else {
             const nx = this.nextStops(cur);
-            if (!nx.length) return;
+            if (!nx.length) return null;
             if (kind === 'fwd') to = (nx.find(n => !n.branch) || nx[0]).key;
             else {
                 const z0 = this.pos[cur].z, sign = kind === 'up' ? -1 : 1;
@@ -1086,10 +1098,23 @@ export class Overworld {
                 if (nx.length > 1 || sign * (this.pos[pick.key].z - z0) > 0) to = pick.key;
             }
         }
-        if (to == null) return;
+        if (to == null) return null;
         const j = this.idxOf(to);
-        if (kind !== 'back' && !this.open(j)) { this.bump = 0.3; return; }
-        this.walkTo(j);
+        return { j, locked: kind !== 'back' && !this.open(j) };
+    }
+    // the touch arrows: hidden where there's no path that way, dimmed when it's locked
+    updatePad() {
+        if (!this.padBtns.length || !this.hud.root.classList.contains('touch')) return;
+        // up/down only show at a fork (elsewhere ▶ already walks on)
+        const fork = this.nextStops(NODES[this.target].key).length > 1;
+        const st = this.padBtns.map(b => {
+            const m = b.dataset.move, t = (m === 'up' || m === 'down') && !fork ? null : this.moveTarget(m);
+            return !t ? 'gone' : t.locked ? 'off' : '';
+        });
+        const k = st.join(',');
+        if (k === this.padKey) return;
+        this.padKey = k;
+        this.padBtns.forEach((b, i) => { b.classList.toggle('gone', st[i] === 'gone'); b.classList.toggle('off', st[i] === 'off'); });
     }
     step(dir) { this.move(dir > 0 ? 'fwd' : 'back'); }
     zoomBy(k) { this.userZoom = Math.max(0.4, Math.min(2.6, this.userZoom * k)); }
@@ -1181,6 +1206,7 @@ export class Overworld {
         this.t += dt;
         const t = this.t;
         for (const g of this.groups) this.updateGroup(g, dt);
+        this.updatePad();
         if (this.ferret.visible && this.ferret.userData.update) this.ferret.userData.update(dt, 'idle');
         let lead = this.activeGroup.pos;
         // Super Corg's flight over to the team
