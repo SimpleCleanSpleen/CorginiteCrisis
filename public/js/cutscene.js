@@ -3,7 +3,7 @@
 //                       and rip off their disguises. Super Corg springs into action...
 //  B  (after level 2):  the reptilians overwhelm the perimeter, then Barklee's
 //                       tennis-ball mortar team wipes them out.
-//  C  (after level 3):  Super Corg breaks Barky Bella out of a mail-truck crate.
+//  C  (after level 3):  Super Corg breaks Barky Bella out of her gold cage.
 //  D  (after level 6):  in the mothership's wreck, a mail sack wiggles... out pops
 //                       Hercules, a very grumpy old chihuahua.
 //  F  (after level 10): a drone swarm corners Corgi Lane on top of The Weekly
@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { buildWalker, buildTennisBall, buildMailTruck, bubbleTexture, LIZARD_SKINS, buildCorgi, buildDrone } from './models.js';
 import { buildWeeklyGalaxy } from './buildings3d.js';
 import { GROUND_Y } from './world.js';
-import { noOutline, disposeModel, G, B, Cy, addOutlines, toon } from './toon.js';
+import { noOutline, disposeModel, G, B, Cy, Tor, addOutlines, toon } from './toon.js';
 import { sfx } from './sfx.js';
 import { buildMothership } from './boss.js';
 import { heroModelScale } from './config.js';
@@ -136,27 +136,34 @@ export class ActionScene {
         truck.position.set(470, GROUND_Y, -170);
         this.group.add(truck);
         this.truck = truck;
-        // a proper cage: bars on every side, plates top and bottom, padlock on the front
+        // the same gold birdcage she sits in on the overworld map: bars on a round
+        // base, a ring at the top and two hoops over it, padlock on the front
         const cage = G(this.group, 140, GROUND_Y, 20);
-        cage.scale.setScalar(1.4); // roomy enough for big Bella to pace in
-        const plate = 0x6B4B44, barC = 0x7A7A80;
-        B(cage, plate, 190, 10, 120, 0, 5, 0);
-        B(cage, plate, 190, 10, 120, 0, 150, 0);
-        const bars = [], backBars = [];
-        for (let i = 0; i < 10; i++) bars.push(Cy(cage, barC, 3.2, 3.2, 140, -86 + i * 19, 78, 58));
-        for (let i = 0; i < 10; i++) backBars.push(Cy(cage, barC, 3.2, 3.2, 140, -86 + i * 19, 78, -58));
-        for (const sx of [-92, 92]) for (let j = 0; j < 6; j++) backBars.push(Cy(cage, barC, 3.2, 3.2, 140, sx, 78, -48 + j * 19));
-        for (const yy of [40, 112]) B(cage, plate, 190, 6, 6, 0, yy, 58);
-        const lock = G(cage, 0, 76, 66);
-        B(lock, 0xEBD188, 22, 24, 10, 0, 0, 0);
-        const shackle = Cy(lock, 0xB8B4AC, 7, 7, 3, 0, 15, 0); shackle.rotation.x = Math.PI / 2;
+        cage.scale.setScalar(1.1); // roomy enough for big Bella to pace in, short enough to stay in frame
+        const BAR = 0xD9A85A, BASE = 0x8D4645;
+        Cy(cage, BASE, 118, 124, 18, 0, 9, 0, 24);
+        Tor(cage, BAR, 108, 4, 0, 95, 0).rotation.x = Math.PI / 2;
+        const bars = [];
+        for (let i = 0; i < 14; i++) {
+            const t = i / 14 * Math.PI * 2;
+            const bar = Cy(cage, BAR, 3.5, 3.5, 160, Math.cos(t) * 108, 98, Math.sin(t) * 108, 6);
+            if (Math.sin(t) > 0.05) bars.push(bar); // the front half bursts open
+        }
+        // the top ring and hoops fly off in one piece
+        const lid = G(cage, 0, 175, 0);
+        Tor(lid, BAR, 108, 5, 0, 0, 0).rotation.x = Math.PI / 2;
+        for (const t of [0, Math.PI / 2]) { const hp = Tor(lid, BAR, 108, 4, 0, 0, 0, Math.PI); hp.rotation.y = t; }
+        bars.push(lid);
+        const lock = G(cage, 0, 92, 112);
+        B(lock, 0xE0B25E, 30, 26, 10, 0, 0, 0);
+        Tor(lock, 0xC99A3A, 10, 3, 0, 15, 0, Math.PI);
         addOutlines(cage);
-        cage.add(this.makeSign('RETURN TO SENDER', 0, 172, 40));
+        cage.add(this.makeSign('RETURN TO SENDER', 0, 42, 126));
         this.crate = { g: cage, bars, lock };
         this.corg.x = -760;
         const bm = this.api.bellaModel;
         bm.visible = true;
-        this.bella = { x: 140, y: GROUND_Y + 14, vx: 0, vy: 0, air: false, state: 'walk', flip: 0, caged: true };
+        this.bella = { x: 140, y: GROUND_Y + 20, vx: 0, vy: 0, air: false, state: 'walk', flip: 0, caged: true };
         this.shots = [];
         let g1, g2;
         this.beats = [
@@ -660,7 +667,7 @@ export class ActionScene {
                 // pacing back and forth inside the cage
                 const nx = 140 + Math.sin(this.t * 1.7) * 22;
                 b.faceLeft = nx < b.x;
-                b.x = nx; b.y = GROUND_Y + 14; b.state = 'walk';
+                b.x = nx; b.y = GROUND_Y + 20; b.state = 'walk';
                 if (this.sprites.length && this.sprites[this.sprites.length - 1].t < 0.5) b.state = 'shout';
             } else if (b.shoutT > 0) { b.shoutT -= dt; b.state = 'shout'; b.faceLeft = false; }
             bm.visible = true;
