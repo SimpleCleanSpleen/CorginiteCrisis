@@ -758,7 +758,7 @@ export class Overworld {
             if (this.foot.some(f => Math.hypot(f.x - x, f.z - z) < f.r + 45)) continue;
             const th = 130 + r() * 60;
             if (this.maxHeightAt(x, z, 45) < th) continue;
-            const t = r() < 0.55 ? pine() : buildTree();
+            const t = r() < 0.55 ? pine() : buildTree(true);
             const w = fit(t, null, th);
             w.position.set(x, LAND_Y, z);
             this.statics.add(w);

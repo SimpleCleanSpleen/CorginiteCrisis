@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { PAL, toon, noOutline, G, S, B, Cy, Co, Cap, Tor, Rod, Decal, shade, addOutlines } from './toon.js';
 import { droneDecalTex, lizardLogoTex, envelopeTex, tennisTex } from './textures.js';
+import { meshy } from './meshy.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 function approach(obj, key, target, k) { obj[key] = lerp(obj[key], target, k); }
@@ -1283,8 +1284,11 @@ export function buildStreetLamp(night) {
     return addOutlines(g);
 }
 
+const MAILBOX_LOGO = { y: 36, z: 17.4 };   // where the lizard goes on the Meshy mailbox's front panel
 export function buildMailbox() {
     const g = new THREE.Group();
+    const made = meshy('mailbox');
+    if (made) { g.add(made); Decal(g, lizardLogoTex(), 22, 16, 0, MAILBOX_LOGO.y, MAILBOX_LOGO.z); return g; }
     B(g, 0x4E6E64, 8, 40, 8, 0, 20, 0);
     const box = B(g, PAL.postTeal, 34, 30, 28, 0, 54, 0);
     const top = Cy(g, PAL.postTeal, 14, 14, 34, 0, 69, 0); top.rotation.z = Math.PI / 2; top.scale.z = 1;
@@ -1293,6 +1297,8 @@ export function buildMailbox() {
 }
 
 export function buildHydrant() {
+    const made = meshy('hydrant');
+    if (made) return made;
     const g = new THREE.Group();
     Cy(g, 0xC9645A, 9, 10, 30, 0, 15, 0);
     S(g, 0xC9645A, 9, 7, 9, 0, 31, 0);
@@ -1301,7 +1307,11 @@ export function buildHydrant() {
     return addOutlines(g);
 }
 
-export function buildTree() {
+// plain: the light code-built tree, for the overworld map (dozens of them, seen small,
+// and in parks, where a street planter would look odd)
+export function buildTree(plain) {
+    const made = !plain && meshy('tree');
+    if (made) return made;
     const g = new THREE.Group();
     Cy(g, 0x8D5A48, 6, 8, 90, 0, 45, 0);
     S(g, 0x7FA06A, 40, 36, 34, 0, 110, 0);
@@ -1312,6 +1322,8 @@ export function buildTree() {
 }
 
 export function buildBench() {
+    const made = meshy('bench');
+    if (made) return made;
     const g = new THREE.Group();
     B(g, 0xC08066, 90, 6, 22, 0, 28, 0);
     B(g, 0xC08066, 90, 20, 5, 0, 46, -10);
@@ -1588,19 +1600,31 @@ export function buildMailTruck(lizard, opts) {
     opts = opts || {};
     const root = new THREE.Group();
     const CR = 0xF3E2AE, TE = PAL.postTeal;
-    // cab at the front (-x)
-    B(root, CR, 84, 120, 118, -118, 76, 0);
-    const hood = B(root, CR, 46, 54, 112, -176, 46, 0);
-    B(root, 0x3F8A78, 6, 44, 96, -160, 108, 0).rotation.z = -0.25;
-    B(root, 0x3F8A78, 44, 34, 2, -114, 104, 59.5);
-    B(root, 0x2E2A2A, 6, 26, 90, -199.5, 40, 0);
-    S(root, 0xF4D86A, 3, 7, 9, -200, 58, 40); S(root, 0xF4D86A, 3, 7, 9, -200, 58, -40);
-    if (lizard) S(root, 0x6E9F5A, 14, 14, 12, -112, 112, 24); // a scaly driver
-    // cargo box with stripe and logos
-    B(root, CR, 236, 158, 122, 44, 97, 0);
-    B(root, opts.express ? PAL.droneRed : TE, 238, 14, 124, 44, 60, 0);
-    B(root, opts.express ? TE : PAL.droneRed, 238, 5, 124, 44, 72, 0);
-    const lg = Decal(root, lizardLogoTex(), 90, 64, 30, 118, 61.5);
+    const made = meshy('mailtruck');
+    if (made) {
+        made.position.x = -19;   // nose at -200, tail against the ramp at 162
+        root.add(made);
+        if (lizard) S(root, 0x6E9F5A, 14, 14, 12, -112, 112, 40); // a scaly driver
+        B(root, opts.express ? PAL.droneRed : TE, 178, 14, 126, 46, 66, 0);
+        B(root, opts.express ? TE : PAL.droneRed, 178, 5, 126, 46, 78, 0);
+        Decal(root, lizardLogoTex(), 90, 64, 40, 122, 63.5);
+        B(root, PAL.capSage, 134, 14, 128, -30, 43, 0);   // running board between the wheels
+        if (!opts.express) B(root, 0x9A9AA0, 44, 6, 96, 142, TRUCK.roofY + 1, 0);   // plate joining the roof to the ramp
+    } else {
+        // cab at the front (-x)
+        B(root, CR, 84, 120, 118, -118, 76, 0);
+        const hood = B(root, CR, 46, 54, 112, -176, 46, 0);
+        B(root, 0x3F8A78, 6, 44, 96, -160, 108, 0).rotation.z = -0.25;
+        B(root, 0x3F8A78, 44, 34, 2, -114, 104, 59.5);
+        B(root, 0x2E2A2A, 6, 26, 90, -199.5, 40, 0);
+        S(root, 0xF4D86A, 3, 7, 9, -200, 58, 40); S(root, 0xF4D86A, 3, 7, 9, -200, 58, -40);
+        if (lizard) S(root, 0x6E9F5A, 14, 14, 12, -112, 112, 24); // a scaly driver
+        // cargo box with stripe and logos
+        B(root, CR, 236, 158, 122, 44, 97, 0);
+        B(root, opts.express ? PAL.droneRed : TE, 238, 14, 124, 44, 60, 0);
+        B(root, opts.express ? TE : PAL.droneRed, 238, 5, 124, 44, 72, 0);
+        const lg = Decal(root, lizardLogoTex(), 90, 64, 30, 118, 61.5);
+    }
     // ramp off the back, rising to the roof
     const rp = G(opts.express ? null : root, 162, 0, 0);
     const len = Math.hypot(TRUCK.rampLen, TRUCK.roofY);
@@ -1614,8 +1638,9 @@ export function buildMailTruck(lizard, opts) {
     Rod(rp, 0x6B6B6B, 4, [60, 0, 40], [60, TRUCK.roofY * 0.68, 40]);
     Rod(rp, 0x6B6B6B, 4, [60, 0, -40], [60, TRUCK.roofY * 0.68, -40]);
     const wheels = [];
-    for (const wx of [-130, 100]) for (const wz of [58, -58]) {
+    for (const wx of made ? [-131, 71] : [-130, 100]) for (const wz of [58, -58]) {
         const w = G(root, wx, 26, wz);
+        if (made) w.scale.set(1.15, 1.15, 1);   // covers the wheels modelled into the body
         const t = Cy(w, 0x2E2A2A, 26, 26, 16, 0, 0, 0, 18); t.rotation.x = Math.PI / 2;
         const h = Cy(w, 0xE8D8C0, 13, 13, 17, 0, 0, 0, 12); h.rotation.x = Math.PI / 2;
         // spokes + lug nuts so the spin reads clearly

@@ -27,6 +27,7 @@ import { buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid, buildGi
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, buildAnunnakiClassic } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
+import { loadMeshyModels } from './meshy.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
 import { sfx, setSfxVolume } from './sfx.js';
 import { music } from './music.js';
@@ -2340,6 +2341,8 @@ async function boot() {
     resize();
     initMenu();
     setLoad(45);
+    await loadMeshyModels();   // before the city: its buildings and props use them
+    setLoad(60);
     await world.load();
     setLoad(85);
     if (document.fonts && document.fonts.ready) await document.fonts.ready;

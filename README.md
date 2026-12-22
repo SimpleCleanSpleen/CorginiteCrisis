@@ -43,6 +43,8 @@ Then open http://localhost:8000.
 | `public/js/world.js` | Street, props, building rows, day/dusk/night themes |
 | `public/js/buildings3d.js` | The 3D landmark buildings and their signs |
 | `public/js/props3d.js` | Truck, cat, dog, vans, plants, cafe tables |
+| `public/js/meshy.js` | Loads the Meshy-made models in `public/assets/models/` (hydrant, mailbox, tree, bench, diner truck, mail truck body); the code-built versions are the fallback |
+| `tools/prep-model.mjs` | Shrinks a Meshy download and snaps its colours to the game's palette (`tools/meshy-palettes.json`) |
 | `public/js/cutscene.js` | 3D "static" action cutscene |
 | `public/js/overworld.js` | The overworld map for picking missions |
 | `public/js/toon.js` | Toon materials, primitives, outline shader |

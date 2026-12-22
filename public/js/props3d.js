@@ -1,6 +1,7 @@
 // Small props used by the landmark buildings.
 import * as THREE from 'three';
 import { G, S, B, Cy, Co, Tor, Rod, shade } from './toon.js';
+import { meshy } from './meshy.js';
 
 const BROWN = 0x8D4645;
 
@@ -13,6 +14,8 @@ function wheel(parent, x, y, z, r) {
 
 // The orange delivery truck parked by the diner (cab facing the viewer's left)
 export function buildTruck() {
+    const made = meshy('dinertruck');
+    if (made) return made;
     const g = new THREE.Group();
     const RED = 0xE07A5F, CREAM = 0xE8D8B0;
     B(g, CREAM, 120, 110, 90, 40, 75, 0);                // cargo box
