@@ -1,5 +1,6 @@
 // Procedurally drawn canvas textures (logos, decals, facades, sky...)
 import * as THREE from 'three';
+import { pictureCanvas } from './lite.js';
 
 const OUT = '#8D4645';
 const cache = new Map();
@@ -246,8 +247,8 @@ export function facadeTex(idx, cols, rows, seed) {
         const f = FACADES[idx % FACADES.length];
         const cw = 64, rh = 72;
         const W = cols * cw + 24, H = rows * rh + 24;
-        const [c, ctx] = canvas(W, H);
-        const [e, ectx] = canvas(W, H);
+        const [c, ctx] = pictureCanvas(W, H);
+        const [e, ectx] = pictureCanvas(W, H);
         ctx.fillStyle = f.wall; ctx.fillRect(0, 0, W, H);
         ectx.fillStyle = '#000'; ectx.fillRect(0, 0, W, H);
         // subtle horizontal floor bands

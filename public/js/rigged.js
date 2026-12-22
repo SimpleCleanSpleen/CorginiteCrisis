@@ -11,28 +11,30 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { clone as cloneRig } from '../vendor/addons/utils/SkeletonUtils.js';
 import { toon, noOutline, skinnedOutlineMaterial } from './toon.js';
+import { fewAtATime } from './lite.js';
 
 // Raise v when a file is replaced: the service worker keeps old files for good.
+// later: not needed for the menu, training or level 1, so it loads after the game has started.
 export const RIGGED = {
     corgi: {}, bella: {}, hercules: {}, allie: {}, ferret: {},
-    pete: { v: 2 }, carla: {}, sam: {}, rita: {}, pablo: {}, lizard: {},
+    pete: { v: 2 }, carla: {}, sam: {}, rita: {}, pablo: {}, barklee: {},
+    lizard: { later: true },
     // lizards who don't bother with a disguise
-    clerk: {}, bruiser: {}, chameleon: {}, bosslady: {},
+    clerk: { later: true }, bruiser: { later: true }, chameleon: { later: true }, bosslady: { later: true },
     // the desert's: Egyptian lizards, what they ride, the cats and their queen
-    pharaoh: {}, priest: {}, guard: {}, scribe: {}, porter: {}, horse: {}, camel: {},
-    catblack: {}, catspot: {}, catginger: {}, sphynx: {},
-    barklee: {},
+    pharaoh: { later: true }, priest: { later: true }, guard: { later: true }, scribe: { later: true }, porter: { later: true }, horse: { later: true }, camel: { later: true },
+    catblack: { later: true }, catspot: { later: true }, catginger: { later: true }, sphynx: { later: true },
 };
 const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);   // the files face +z, the game's cast +x
 const protos = new Map();
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _m = new THREE.Matrix4();
 
-export async function loadRigged() {
+export async function loadRigged(later) {
     const loader = new GLTFLoader();
-    await Promise.all(Object.entries(RIGGED).map(async ([id, def]) => {
+    await fewAtATime(Object.entries(RIGGED).filter(([, def]) => !!def.later === !!later), async ([id, def]) => {
         try { protos.set(id, prepare(await loader.loadAsync(`assets/models/${id}.glb?v=${def.v || 1}`))); }
         catch (e) { console.warn('Character "' + id + '" did not load; using the built one.', e); }
-    }));
+    });
 }
 export const hasRig = (id) => protos.has(id);
 

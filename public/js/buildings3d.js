@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { toon, noOutline, G, S, B, Cy, Co, Rod, Tor, Decal, addOutlines, shade } from './toon.js';
 import { buildTruck, buildCat, buildDog, buildVan, buildPlantPot, buildCafeSet } from './props3d.js';
 import { meshy } from './meshy.js';
+import { pictureCanvas } from './lite.js';
 
 const OUT = '#8D4645';
 const CREAM = 0xF6E3AA, TEAL = 0x3F8A78, BROWN = 0x8D4645;
@@ -13,9 +14,7 @@ export const animated = [];      // per-frame animation callbacks (flags)
 
 // ------------------------------------------------------------ canvas helpers
 function canvasTex(cw, ch, draw) {
-    const c = document.createElement('canvas');
-    c.width = cw; c.height = ch;
-    const g = c.getContext('2d');
+    const [c, g] = pictureCanvas(cw, ch);
     draw(g, cw, ch);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;

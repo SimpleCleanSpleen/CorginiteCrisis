@@ -18,7 +18,7 @@
 // Units are world units like the street: ground at GROUND_Y, z toward camera.
 import * as THREE from 'three';
 import { toon, noOutline, G as Grp, S, B, Cy, Co, Tor, addOutlines, shade, disposeModel } from './toon.js';
-import { meshy } from './meshy.js';
+import { meshy, desertReady } from './meshy.js';
 import { GROUND_Y } from './world.js';
 import { buildWalker, buildChariot, buildCamelRider } from './models.js';
 
@@ -455,7 +455,7 @@ export class DesertRun {
         };
         const palm = () => buildPalm(280 + r() * 80, (r() - 0.5) * 80);
         // the town and the monuments; without the models, a plainer desert
-        const has = !!meshy('cattemple'), M = (id, k, ry) => () => buildMonument(id, (k || 1) * (0.94 + r() * 0.12), ry != null ? ry : (r() - 0.5) * 0.7);
+        const has = desertReady(), M = (id, k, ry) => () => buildMonument(id, (k || 1) * (0.94 + r() * 0.12), ry != null ? ry : (r() - 0.5) * 0.7);
         const some = (list, plain) => has ? list : plain;
         row(-6200, some([() => buildPyramid(1500), () => buildPyramid(1100), M('steppyramid', 1.5), () => buildDune(2400, 260), M('cliff', 1.2)], [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildDune(2400, 260)]), [100, 900], [() => buildGiza(), () => buildPyramid(1100, { gold: true })]);
         row(-3600, some([M('steppyramid'), () => buildDune(1400, 180), M('cliff', 0.75), () => buildDune(1000, 140), M('pylon', 1.2), palm, M('domes', 1.2)], [() => buildPyramid(700), () => buildDune(1400, 180), () => buildDune(1000, 140), () => buildPalm(320, 30)]), [80, 500]);

@@ -6,7 +6,7 @@
 import { account, fb, onAccountChange } from './firebase.js';
 import { getItem, setItem } from './storage.js';
 
-export const BUILD = '2026-12-08b';
+export const BUILD = '2026-12-22';
 const sentThisSession = new Set();
 let sentCount = 0;
 let embedded = false;

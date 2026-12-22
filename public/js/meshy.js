@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { mergeVertices } from '../vendor/addons/utils/BufferGeometryUtils.js';
 import { toon, outlineMaterial } from './toon.js';
+import { shrinkMap, fewAtATime } from './lite.js';
 
 // w / h / d: size in the game (x, y, z). One given: the rest keep the model's
 // proportions. ry: turn it to face the way the game expects (front to +z;
@@ -122,17 +123,21 @@ function dropInward(geo) {
 export const loadMeshyModels = () => loadAll(MESHY_MODELS);
 export const loadMeshyBuildings = () => loadAll(MESHY_BUILDINGS, true);
 export const loadMeshyDesert = () => loadAll(MESHY_DESERT, true);
-export const hasMeshy = (id) => protos.has(id);
+// all of the desert's models are in (until then, or if one is missing, the plainer desert is built)
+export const desertReady = () => Object.keys(MESHY_DESERT).every(id => protos.has(id));
 async function loadAll(defs, building) {
     const loader = new GLTFLoader();
-    await Promise.all(Object.entries(defs).map(async ([id, def]) => {
+    await fewAtATime(Object.entries(defs), async ([id, def]) => {
         try {
-            const proto = prepare(await loader.loadAsync(`assets/models/${id}.glb?v=${def.v || 1}`), def, building || def.building);
+            const gltf = await loader.loadAsync(`assets/models/${id}.glb?v=${def.v || 1}`), maps = new Set();
+            gltf.scene.traverse(o => { if (o.isMesh) maps.add(o.material.map).add(o.material.emissiveMap); });
+            for (const t of maps) await shrinkMap(t, 512);
+            const proto = prepare(gltf, def, building || def.building);
             if (proto) protos.set(id, proto);
         } catch (e) {
             console.warn('Model "' + id + '" did not load; doing without it.', e);
         }
-    }));
+    });
 }
 
 // a fresh copy of a loaded model, or null when there isn't one

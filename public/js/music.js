@@ -193,6 +193,10 @@ class Music {
         song.buffer.catch(() => { song.failed = true; });
         return song.buffer;
     }
+    // a decoded song takes about 25 MB: keep only the one playing; the others are decoded again from their small files when they're next needed
+    forget(playing) {
+        for (const k of Object.keys(SONGS)) if (k !== playing && !SONGS[k].failed) SONGS[k].buffer = null;
+    }
     play(name) {
         const key = SONG_FOR[name];
         if (key && !SONGS[key].failed) {
@@ -206,6 +210,7 @@ class Music {
             this.loadSong(key).then(() => {
                 if (this.songKey !== key) return;
                 this.loading = false;
+                this.forget(key);
                 if (!this.paused) this.startSong(0);
             }, () => {
                 if (this.songKey !== key) return;

@@ -31,7 +31,8 @@ import { toon, noOutline, basic, G, S, B, Cy, Co, Rod, Tor, addOutlines, dispose
 import { buildCorgi, buildBella, buildHercules, buildAllie, buildTree, buildMailTruck, bubbleTexture } from './models.js';
 import { facadeTex, FACADE_COUNT } from './textures.js';
 import { buildFerret } from './bridge3d.js';
-import { LANDMARKS, BACKDROP_MID, buildWeeklyGalaxy, buildCorgiHouse, buildMailDepot } from './buildings3d.js';
+import { desertReady } from './meshy.js';
+import { glowMats, animated, nightOnly, LANDMARKS, BACKDROP_MID, buildWeeklyGalaxy, buildCorgiHouse, buildMailDepot } from './buildings3d.js';
 import { buildLiner, buildFreighter, buildTugboat, buildBannerPlane, pickBannerLine, buildNewsChopper } from './vehicles3d.js';
 import { buildGiza, buildSphinx, buildObelisk, buildPalm, buildDune, buildMonument } from './desert3d.js';
 import { buildCrystalCluster } from './underworld3d.js';
@@ -159,6 +160,7 @@ function fit(obj, w, h) {
 // mesh per material, in root's own space. Things that can't be merged (sprites,
 // instanced meshes) and anything marked userData.keep (with its children) are
 // moved across as they are. Returns a group holding the lot.
+function dropArray() { this.array = null; }
 function bake(root) {
     root.updateMatrixWorld(true);
     const out = new THREE.Group(), buckets = new Map(), keep = [];
@@ -192,8 +194,10 @@ function bake(root) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(cat(b.pos), 3));
         geo.setAttribute('normal', new THREE.BufferAttribute(cat(b.nrm), 3));
-        geo.setAttribute('uv', new THREE.BufferAttribute(cat(b.uv), 2));
+        if (!b.hull) geo.setAttribute('uv', new THREE.BufferAttribute(cat(b.uv), 2));
         geo.computeBoundingSphere();
+        // the graphics card has its own copy: let go of this one (if the card loses it, game.js builds a new map)
+        for (const a of Object.values(geo.attributes)) a.onUpload(dropArray);
         const mesh = new THREE.Mesh(geo, m);
         if (b.hull) { mesh.userData.isHull = true; mesh.raycast = () => {}; }
         out.add(mesh);
@@ -212,6 +216,7 @@ export class Overworld {
         this.camLook = new THREE.Vector3();
         this.anim = [];             // things with userData.update(dt)
         this.t = 0;
+        const lists = [glowMats, animated, nightOnly], had = lists.map(l => l.length);
         this.coasts = {};
         for (const k of Object.keys(COASTS)) this.coasts[k] = coast(COASTS[k], k.length * 31, k === 'main' ? 220 : 120);
         this.lights();
@@ -232,20 +237,25 @@ export class Overworld {
         this.bakeStatic();
         this.buildBoats();
         this.buildPack();
+        // the buildings signed up for the street's night lights and waving flags, which aren't for the
+        // map: off those lists again, or they'd keep this whole map in memory after it's gone
+        lists.forEach((l, i) => { l.length = had[i]; });
         this.target = 0;
         this.hud = {
             root: document.getElementById('map-hud'), area: document.getElementById('map-area'), card: document.getElementById('map-card'),
             num: document.getElementById('mc-num'), name: document.getElementById('mc-name'), sub: document.getElementById('mc-sub'),
             best: document.getElementById('mc-best'), play: document.getElementById('mc-play'),
         };
-        if (this.hud.play) this.hud.play.addEventListener('click', () => this.confirm());
+        this.gone = new AbortController();      // takes the button handlers away again (dispose)
+        const until = { signal: this.gone.signal };
+        if (this.hud.play) this.hud.play.addEventListener('click', () => this.confirm(), until);
         // touch screens get arrow buttons (the next stop may be off screen, so there's nothing to tap)
         this.padBtns = [...document.querySelectorAll('#map-pad [data-move]')];
-        for (const b of this.padBtns) b.addEventListener('click', (e) => { e.stopPropagation(); this.move(b.dataset.move); });
+        for (const b of this.padBtns) b.addEventListener('click', (e) => { e.stopPropagation(); this.move(b.dataset.move); }, until);
         if (this.hud.root && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) this.hud.root.classList.add('touch');
         this.padKey = '';
         const back = document.getElementById('map-back-btn');
-        if (back) back.addEventListener('click', () => { if (this.active) this.hooks.back(); });
+        if (back) back.addEventListener('click', () => { if (this.active) this.hooks.back(); }, until);
         this.ray = new THREE.Raycaster();
         this.userZoom = 1;
         // taps walk, the wheel and a pinch zoom
@@ -629,7 +639,7 @@ export class Overworld {
         this.place(buildObelisk(260), 2400, 500, { h: 260 });
         this.place(buildObelisk(260), 3000, 300, { h: 260 });
         // the town and the temples (Meshy models: they may still be loading, and then the map is built again later)
-        this.fullDesert = !!buildMonument('cattemple');
+        this.fullDesert = desertReady();
         if (this.fullDesert) for (const [id, x, z, h] of [['cattemple', 3180, 1620, 300], ['colossus', 2790, 1960, 230], ['steppyramid', 2050, 900, 330], ['cliff', 4050, 640, 380],
             ['mudhouse', 2150, 1750, 190], ['mudhouse', 2380, 1960, 170], ['domes', 1980, 2050, 180], ['market', 2520, 1640, 130], ['tents', 3350, 2050, 150], ['ruins', 2950, 800, 190], ['pylon', 3700, 1900, 240]])
             this.place(buildMonument(id), x, z, { h, clear: 170 });
@@ -1322,5 +1332,11 @@ export class Overworld {
         if (Math.abs(this.camera.aspect - aspect) > 1e-3) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
         renderer.render(this.scene, this.camera);
     }
-    dispose() { this.leave(); disposeModel(this.scene); }
+    dispose() {
+        this.leave();
+        this.gone.abort();
+        // (a picture that something else still uses is simply sent to the graphics card again)
+        this.scene.traverse(o => { for (const m of [].concat(o.material || [])) if (!m.userData.cached && m.map) m.map.dispose(); });
+        disposeModel(this.scene);
+    }
 }

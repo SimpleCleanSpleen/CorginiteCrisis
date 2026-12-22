@@ -29,7 +29,7 @@ import { DesertRun, buildDesertPreview, buildSphinx, buildTempleRuin, buildPyram
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, buildAnunnakiClassic } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
-import { loadMeshyModels, loadMeshyBuildings, loadMeshyDesert, hasMeshy } from './meshy.js';
+import { loadMeshyModels, loadMeshyBuildings, loadMeshyDesert, desertReady } from './meshy.js';
 import { loadRigged } from './rigged.js';
 import { clone as cloneModel } from '../vendor/addons/utils/SkeletonUtils.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
@@ -38,6 +38,7 @@ import { music } from './music.js';
 import { Credits } from './credits.js';
 import { Title3D } from './title3d.js';
 import { Overworld } from './overworld.js';
+import { LITE } from './lite.js';
 import { DEVICES, deviceListeners, lastDevice, noteDevice, isPad, padType, labels, controlsHTML } from './controls.js';
 // night missions get the creepy theme, Bella's dusk level gets her groove; the boss
 // and Hercules have their own tracks
@@ -73,6 +74,13 @@ const settingsMenu = $('settings-menu'), resultsMenu = $('results-menu'), bossHu
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: params.has('shot') });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// the phone took the graphics memory back (after a while in another app, say) and has now
+// returned it: everything is sent again by itself, except the map, which is built anew
+canvas.addEventListener('webglcontextrestored', () => {
+    const open = gameState === 'MAP';
+    dropMap();
+    if (open) openMap();
+});
 const scene = new THREE.Scene();
 const FOV = 30;
 let SCREEN_WIDTH = GAME_W;
@@ -270,6 +278,7 @@ function initMenu() {
 function startGame(mode, devEnemy, tutList, startLevel) {
     mode = mode || 'NORMAL'; tutList = tutList || []; startLevel = startLevel || 1;
     sfx.unlock();
+    if (LITE) dropMap();         // a phone hasn't the memory for the map and a level at once
     clearEntities();
     stopAction();
     score = 0;
@@ -1067,6 +1076,8 @@ function mapInfo(id) {
         sub: HERO_LABEL[L.pick ? 'pick' : (L.hero || 'corgi')], tag: L.boss ? 'BOSS' : L.galaxy ? 'DEFEND' : L.cross ? 'CROSS' : L.survive ? 'SURVIVE' : '',
         best: `<span class="medal-dot ${best ? best.medal : 'none'}"></span>${bestTxt}` };
 }
+// lets go of the map; openMap builds it again (under a second)
+function dropMap() { if (overworld) { overworld.dispose(); overworld = null; } }
 function mapLeave() { if (overworld) overworld.leave(); mapHud.style.display = 'none'; }
 function openMap(opts) {
     trainingMode = null;
@@ -1080,7 +1091,7 @@ function openMap(opts) {
     gameState = 'MAP';
     music.play('menu');   // the main menu theme, 'Hope Is Somewhere'
     // (built before the desert's models came in? then once more, with them)
-    if (overworld && !overworld.fullDesert && hasMeshy('cattemple')) { overworld.dispose(); overworld = null; }
+    if (overworld && !overworld.fullDesert && desertReady()) dropMap();
     if (!overworld) {
         overworld = new Overworld({
             info: mapInfo,
@@ -1093,8 +1104,7 @@ function openMap(opts) {
                 mapLeave();
                 sfx.click();
                 if (id === 'train') startTraining();
-                else if (DRILLS[id]) DRILLS[id].start();
-                else playLevel(id);
+                else withCast(() => { if (DRILLS[id]) DRILLS[id].start(); else playLevel(id); });
             },
             back: () => { mapLeave(); initMenu(); },
             zoom: params.has('mapzoom') ? parseFloat(params.get('mapzoom')) || 1 : 1,   // dev: ?mapzoom=3 to see more of it
@@ -1207,6 +1217,15 @@ function updateLevelSelectUI() {
     }
 }
 // levels where you choose your dog go through the picker first
+// The later levels' cast loads in the background (boot): if it isn't in yet, wait for it
+// behind the loading screen.
+let laterCast = null;
+function withCast(go) {
+    if (!laterCast) { go(); return; }
+    const l = $('loading');
+    l.style.display = '';
+    laterCast.then(() => { l.style.display = 'none'; go(); });
+}
 function playLevel(n) {
     if (LEVELS[n] && LEVELS[n].pick && !heroOverride) showHeroPick(n);
     else startGame('NORMAL', null, [], n);
@@ -2399,16 +2418,18 @@ async function boot() {
     setLoad(60);
     await world.load();
     setLoad(85);
-    // the extra city buildings come in the background, so nobody waits for them
-    const moreCity = loadMeshyBuildings().then(() => world.addMeshyBuildings(t => renderer.initTexture(t)));
+    // the later levels' cast and the extra buildings come in the background, so nobody waits for them
+    laterCast = loadRigged(true).then(() => { laterCast = null; });
+    const moreCity = laterCast.then(loadMeshyBuildings).then(() => world.addMeshyBuildings(t => renderer.initTexture(t)));
     const moreDesert = moreCity.then(loadMeshyDesert);
+    if (['play', 'cut', 'tut', 'train', 'pick'].some(k => params.has(k))) await laterCast;
     if (params.has('viewer') || params.has('city')) await moreDesert;   // ?city (testing): wait for them
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     setLoad(100);
     clearInterval(tipTimer);
     $('loading').style.display = 'none';
     registerServiceWorker();
-    music.preload();
+    moreDesert.then(() => music.preload());      // (the song that's needed now is fetched on its own)
     // debug / testing hooks
     if (params.has('nofog')) scene.fog = null;
     if (params.has('viewer')) openViewer();
