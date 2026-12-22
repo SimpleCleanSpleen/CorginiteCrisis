@@ -353,12 +353,12 @@ export function buildUthoff() {
 }
 
 // ------------------------------------------------------------ KOPPIES + TRUCK + OZZY'S LOFT / HONEY B DINER
-let faceImg = null;
+let boardImg = null;
 export function preloadImages() {
     return new Promise((res) => {
-        faceImg = new Image();
-        faceImg.onload = () => res(); faceImg.onerror = () => res();
-        faceImg.src = 'assets/icon.png';
+        boardImg = new Image();
+        boardImg.onload = () => res(); boardImg.onerror = () => res();
+        boardImg.src = 'assets/uncag-billboard.webp';
     });
 }
 // a louvred vent
@@ -1903,15 +1903,13 @@ export function buildUncaGTower() {
     const bb = G(g, 0, H + 60, -60);
     for (const x of [-120, -40, 40, 120]) Rod(bb, 0x6B4B44, 4, [x, 0, 0], [x, 60, 0]);
     for (let i = 0; i < 3; i++) { Rod(bb, 0x6B4B44, 2.5, [-120 + i * 80, 0, 0], [-40 + i * 80, 60, 0]); Rod(bb, 0x6B4B44, 2.5, [-40 + i * 80, 0, 0], [-120 + i * 80, 60, 0]); }
-    const tex = canvasTex(800, 400, (c, w, h) => {
-        frame(c, w, h, '#E99467', OUT, 16);
-        if (faceImg && faceImg.complete && faceImg.naturalWidth) c.drawImage(faceImg, 40, 40, 340, 340);
-        text(c, 'UNCA', 590, 110, 300, 130, 'bold {s}px "Patrick Hand"', OUT);
-        c.fillStyle = '#F4D86A'; c.beginPath(); c.ellipse(590, 270, 110, 100, -0.2, 0, 7); c.fill();
-        text(c, 'G', 590, 278, 150, 190, 'bold {s}px "Patrick Hand"', OUT);
+    const tex = canvasTex(1024, 558, (c, w, h) => {
+        if (boardImg && boardImg.complete && boardImg.naturalWidth) { c.drawImage(boardImg, 0, 0, w, h); return; }
+        frame(c, w, h, '#E99467', OUT, 16);          // plain lettering if the picture didn't load
+        text(c, 'UNCA G', w / 2, h / 2, w - 120, 300, 'bold {s}px "Patrick Hand"', OUT);
     });
-    panel(bb, 340, 170, 12, BROWN, tex, 0, 145, 0, 0.5);
-    for (const x of [-120, -40, 40, 120]) { B(bb, 0x6B4B44, 4, 14, 14, x, 236, 10); }
+    panel(bb, 380, 207, 12, BROWN, tex, 0, 163, 0, 0.5);
+    for (const x of [-120, -40, 40, 120]) { B(bb, 0x6B4B44, 4, 14, 14, x, 272, 10); }
     g.userData.width = W;
     return addOutlines(g);
 }
