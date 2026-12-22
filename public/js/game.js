@@ -1298,7 +1298,7 @@ const DEV_CUTS = { pre1: preLevel1Cutscene, pre2: preLevel2Cutscene, post2: post
 document.querySelectorAll('.dev-cut-btn').forEach(btn => addBtnListener(null, null, btn, () => {
     devMenu.style.display = 'none';
     const which = btn.dataset.cut;
-    if (which === 'credits') startCredits(backToDev);
+    if (which === 'credits') withCast(() => startCredits(backToDev));
     else startCodecSequence(DEV_CUTS[which], backToDev);
 }, btn));
 addBtnListener('viewer-btn', openViewer);
@@ -1986,10 +1986,10 @@ function startCredits(onDone) {
     music.play('credits');
     resetCamera();
     credits = new Credits(actionApi);
-    credits.start(() => { credits = null; (onDone || initMenu)(); });
+    credits.start(() => { credits = null; (onDone || initMenu)(); }, params.get('credits'));
 }
 function endCredits() { if (credits) credits.finish(); }
-addBtnListener('credits-btn', () => startCredits());
+addBtnListener('credits-btn', () => withCast(() => startCredits()));
 addBtnListener('credits-skip-btn', () => endCredits());
 addBtnListener('credits-menu-btn', () => endCredits());
 
@@ -2444,7 +2444,7 @@ async function boot() {
     laterCast = Promise.all([loadMeshyLater(), loadRigged(true)]).then(() => { laterCast = null; });
     const moreCity = laterCast.then(loadMeshyBuildings).then(() => world.addMeshyBuildings(t => renderer.initTexture(t)));
     const moreDesert = moreCity.then(loadMeshyDesert);
-    if (['play', 'cut', 'tut', 'train', 'pick'].some(k => params.has(k))) await laterCast;
+    if (['play', 'cut', 'tut', 'train', 'pick', 'credits'].some(k => params.has(k))) await laterCast;
     if (params.has('viewer') || params.has('city')) await moreDesert;   // ?city (testing): wait for them
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     setLoad(100);
@@ -2486,7 +2486,7 @@ async function boot() {
         for (let i = 0; i < n; i++) { ft += 16.67; frame(ft, false); }
         if (params.has('setscore')) score = parseInt(params.get('setscore'), 10);
     }
-    if (LOCAL_TESTING) window.__corg = { G, Lizard, music, get overworld() { return overworld; }, get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, get galaxy() { return galaxy; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, camera, scene: typeof scene !== 'undefined' ? scene : null };
+    if (LOCAL_TESTING) window.__corg = { G, Lizard, music, get overworld() { return overworld; }, get obstacles() { return obstacles; }, get action() { return action; }, get bridge() { return bridge; }, get galaxy() { return galaxy; }, startGame, openViewer, get state() { return gameState; }, keys, get corg() { return corg; }, get boss() { return boss; }, get credits() { return credits; }, setScore: (s) => { score = s; }, onLevelComplete, frame, get runHits() { return runHits; }, get world() { return world; }, get bones() { return bones; }, renderer, camera, scene: typeof scene !== 'undefined' ? scene : null };
     if (!params.has('sim')) lastTime = performance.now();
     requestAnimationFrame(loop);
 }

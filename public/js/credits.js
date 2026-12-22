@@ -4,13 +4,18 @@
 // The background is a loop of short "acts", one after another:
 //   parade  - Corg, Bella, Hercules and Lady Allie strut across; Corg does flips,
 //             Allie floats by as a ghost
+//   shift   - the whole mail crew goes by on foot, on bikes and by truck, drones overhead
+//   night   - the lizards who don't bother with a disguise, and lizards on bikes
+//   desert  - the Egyptian lizards, a camel and a chariot, a long way from home
+//   queen   - Cleocatra prowls through with her cats leaping about her
+//   king    - King Komodzilla stomps after Super Corg
 //   chase   - lizards sneak in, Hercules yells at them, they run for it
 //   surf    - Super Corg surfs a drone across the sky
 //   saucer  - the Postmaster General's saucer drifts over, dropping parcels
 //   balls   - Barklee's tennis-ball mortar team fires a celebration barrage
 //   conga   - a conga line of lizards hops across in time
 import * as THREE from 'three';
-import { buildWalker, buildDrone, buildTennisBall, bubbleTexture, LIZARD_SKINS } from './models.js';
+import { buildWalker, buildBiker, buildDrone, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildTennisBall, bubbleTexture, CAT_KINDS, LIZARD_SKINS, WALKERS } from './models.js';
 import { buildMothership, buildPackage } from './boss.js';
 import { GROUND_Y } from './world.js';
 import { disposeModel } from './toon.js';
@@ -19,15 +24,15 @@ import { setGhostLook, ghostFlicker } from './hero.js';
 import { sfx } from './sfx.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = Math.PI + 0.3;
-const ROLL_SPEED = 62;          // px per second (UI space)
-const ACT_ORDER = ['parade', 'chase', 'surf', 'saucer', 'balls', 'conga'];
+const ROLL_SPEED = 56;          // px per second (UI space)
+const ACT_ORDER = ['parade', 'shift', 'chase', 'night', 'surf', 'desert', 'queen', 'king', 'saucer', 'conga', 'balls'];
 
 const $ = (id) => document.getElementById(id);
 
 export class Credits {
     constructor(api) { this.api = api; }
 
-    start(onDone) {
+    start(onDone, first) {       // first: the act to begin with (dev)
         this.onDone = onDone;
         this.t = 0;
         this.done = false;
@@ -38,7 +43,7 @@ export class Credits {
             .map(([m, h]) => { const old = m.scale.x; m.scale.setScalar(heroModelScale(h)); return [m, old]; });
         this.actors = [];
         this.sprites = [];
-        this.act = null; this.actIdx = 0; this.actT = 0;
+        this.act = null; this.actIdx = Math.max(0, ACT_ORDER.indexOf(first)); this.actT = 0;
         this.box = $('credits');
         this.roll = $('credits-roll');
         this.box.style.display = 'block';
@@ -163,7 +168,9 @@ export class Credits {
     }
     endAct() {
         // wait for the last actors of this act to clear the stage
-        if (this.actors.some(a => a.act === this.act && Math.abs(a.x) < 950)) return;
+        // (or just to be well on their way, when the next act doesn't need them)
+        const edge = this.act.brisk ? 500 : 950;
+        if (this.actors.some(a => a.act === this.act && Math.abs(a.x) < edge)) return;
         this.nextAct();
     }
 
@@ -214,11 +221,97 @@ export class Credits {
         return act;
     }
 
+    // a line of enemies crossing the street, `gap` apart. dir: 1 goes right
+    troop(act, models, o) {
+        const { v = 260, gap = 190, dir = 1, start = 1000, state = 'walk', z = 0 } = o || {};
+        return models.map((m, i) => this.add(m, { act, x: -dir * (start + i * gap), vx: dir * v, face: dir, state, z: z + (i % 2) * 35 }));
+    }
+
+    act_shift() {
+        const act = { brisk: true };
+        const crew = this.troop(act, WALKERS.map((_, i) => buildWalker(i)), { v: 270, gap: 230, z: 10 });
+        this.troop(act, [0, 1, 2].map(i => buildBiker(i)), { v: 430, gap: 330, start: 1250, dir: -1, z: 90 });
+        this.add(buildMailTruck(false), { act, x: 1700, vx: -300, z: -70, yaw: 0.12 });
+        ['a', 'b', 'c', 'd', 'e'].forEach((k, i) => {
+            const m = buildDrone(k);
+            this.fit(m, 150);
+            this.add(m, { act, x: -1000 - i * 290, y: 130 + (i % 2) * 110, z: -10, vx: 300, yaw: -0.35, bob: [2.2, 26, i * 1.7] });
+        });
+        let said = false;
+        act.update = () => {
+            if (!said && crew[0].x > -60) { said = true; this.say('SPECIAL DELIVERY!', crew[0].x + 40, GROUND_Y + 250); }
+            return said;
+        };
+        return act;
+    }
+
+    act_night() {
+        const act = { brisk: true };
+        const crew = this.troop(act, [5, 6, 7, 8].map(i => buildWalker(i, i)), { v: 265, gap: 250, dir: -1 });
+        this.troop(act, [1, 3].map(i => buildBiker(i, i)), { v: 420, gap: 420, start: 1300, z: 80 });
+        let said = 0;
+        act.update = () => {
+            if (said === 0 && crew[1].x < 260) { said = 1; crew[1].state = 'hiss'; this.say('HISSSS!', crew[1].x, GROUND_Y + 250); act.t = this.t; }
+            if (said === 1 && this.t > act.t + 0.8) { said = 2; crew[1].state = 'walk'; }
+            return said === 2;
+        };
+        return act;
+    }
+
+    act_desert() {
+        const act = { brisk: true };
+        const crew = this.troop(act, [0, 1, 2, 3, 4].map(i => buildWalker(i, i, 'egypt')), { v: 275, gap: 185 });
+        this.add(buildCamelRider(0, 2), { act, x: -2050, vx: 285, z: -30 });
+        this.add(buildChariot(0, 0), { act, x: 1500, vx: -430, face: -1, z: 90 });
+        let said = false;
+        act.update = () => {
+            if (!said && crew[1].x > 0) { said = true; this.say('WHICH WAY TO THE NILE?', crew[1].x + 40, GROUND_Y + 260); }
+            return said;
+        };
+        return act;
+    }
+
+    act_queen() {
+        const act = { brisk: true };
+        const q = this.add(buildSphynx(), { act, x: -1150, vx: 240, state: 'walk', z: -30 });
+        const cats = CAT_KINDS.map((k, i) => this.add(buildCat(k), { act, x: -900 + i * 120 - (i === 2 ? 900 : 0), vx: 330, state: 'run', z: 50 + i * 20 }));
+        cats.forEach((c, i) => { c.next = 0.7 + i * 0.35; });
+        let phase = 0;
+        act.update = (dt, t) => {
+            for (const c of cats) {
+                if (c.y > GROUND_Y + 1) c.state = 'fly';
+                else if (t > c.next) { c.next = t + 1.2 + Math.random() * 0.6; c.state = 'fly'; this.hop(c, 950); }
+                else c.state = 'run';
+            }
+            if (phase === 0 && q.x > -20) { phase = 1; act.t = t; q.vx = 0; q.state = 'roar'; this.say('BOW, MORTALS!', q.x + 190, GROUND_Y + 400); this.api.shake(7); }
+            if (phase === 1 && t > act.t + 1.7) { phase = 2; q.state = 'walk'; q.vx = 330; }
+            return phase === 2;
+        };
+        return act;
+    }
+
+    act_king() {
+        const act = {};
+        const m = buildWalker(3, 2, 'king');
+        m.scale.setScalar(1.9);
+        const c = Object.assign(this.hero('corg', { x: -950, vx: 330, face: 1, z: 70 }), { act });
+        const k = this.add(m, { act, x: -1450, vx: 300, state: 'walk', z: 0 });
+        let phase = 0, step = 0;
+        act.update = (dt, t) => {
+            const s = Math.floor(t / 0.55);
+            if (s > step && k.vx && Math.abs(k.x) < 900) { step = s; this.api.shake(3); }
+            if (phase === 0 && k.x > -150) { phase = 1; act.t = t; k.vx = 0; k.state = 'hiss'; this.say('HSSSSS!', k.x + 90, GROUND_Y + 420); this.api.shake(8); this.hop(c, 900, true); }
+            if (phase === 1 && t > act.t + 1.1) { phase = 2; k.vx = 420; k.state = 'walk'; c.vx = 460; }
+            return phase === 2;
+        };
+        return act;
+    }
+
     act_surf() {
         const act = {};
         const drones = [];
-        for (let i = 0; i < 3; i++) {
-            const m = buildDrone('abc'[i]);
+        for (let i = 0; i < 5; i++) {
+            const m = buildDrone('fghij'[i]);
             this.fit(m, i === 1 ? 190 : 150);
             // where a rider's feet go: just below the top, like riding one in-game
             const bb = new THREE.Box3().setFromObject(m);

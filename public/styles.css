@@ -583,7 +583,10 @@ canvas {
 #ui-root[data-size="phone"] .medal-big { width: 140px; height: 140px; }
 
 /* ---------------------------------------------------------------- credits */
-#credits { position: absolute; inset: 0; z-index: 29; display: none; pointer-events: none; overflow: hidden;
+#credits { position: absolute; inset: 0; z-index: 29; display: none; pointer-events: none; overflow: hidden; }
+/* a dark band behind the text, lighter down at the street where the cast goes by */
+#credits::before { content: ''; position: absolute; inset: 0;
+    -webkit-mask-image: linear-gradient(#000 55%, rgba(0,0,0,0.2) 78%); mask-image: linear-gradient(#000 55%, rgba(0,0,0,0.2) 78%);
     background: linear-gradient(90deg, rgba(20,8,8,0) 14%, rgba(20,8,8,0.42) 30%, rgba(20,8,8,0.42) 70%, rgba(20,8,8,0) 86%); }
 #credits-roll { position: absolute; left: 50%; top: 0; width: 1040px; text-align: center; transform: translate(-50%, 900px);
     color: #F7E3A9; font-family: 'Lilita One', sans-serif;

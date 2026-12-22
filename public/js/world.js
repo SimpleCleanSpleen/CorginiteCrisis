@@ -2,9 +2,9 @@
 // buildings (randomly shuffled), and several rows of generic 3D buildings behind
 // them so the perspective camera gives real parallax.
 import * as THREE from 'three';
-import { toon, noOutline, G, S, B, Cy, Co, shade, addOutlines } from './toon.js';
+import { toon, noOutline, G, S, B, Cy, Co, shade, addOutlines, disposeModel } from './toon.js';
 import { skyTex, roadTex, sidewalkTex, facadeTex, releaseFacade, FACADE_COUNT, glowTex } from './textures.js';
-import { buildStreetLamp, buildMailbox, buildHydrant, buildTree, buildBench } from './models.js';
+import { buildClimbingKid, buildStreetLamp, buildMailbox, buildHydrant, buildTree, buildBench } from './models.js';
 import { buildBannerPlane, pickBannerLine } from './vehicles3d.js';
 import { LANDMARKS, FONTS, glowMats, animated, preloadImages, nightOnly, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, MESHY_FRONT, MESHY_MID } from './buildings3d.js';
 
@@ -439,6 +439,7 @@ export class World {
             }
             this.fillRow(row);
         }
+        this.updateClimber(dtSec || 0.016);
         const tt = (this.animT = (this.animT || 0) + (dtSec || 0.016));
         for (const fn of animated) fn(tt);
         for (const c of this.clouds.children) {
@@ -471,7 +472,26 @@ export class World {
         if (this.planeX > edge + 600) { p.visible = false; this.planeWait = rand(18, 32); }
     }
 
+    // the baby on Cap Uthoff's turret (he joins the building once his model has loaded)
+    updateClimber(dt) {
+        const row = this.rows[1];
+        if (row) for (const it of row.items) {
+            if (it.userData.tileId !== 'uthoff') continue;
+            if (!it.userData.climber) {
+                const kid = buildClimbingKid(112, 196, 326);
+                if (!kid) return;
+                const a = 0.39, turret = new THREE.Group();        // up the corner between two rows of windows
+                turret.position.set(-112, SIDEWALK_Y, 16); turret.rotation.y = a;
+                kid.position.z = 74 + 14;
+                turret.add(kid); it.add(turret);
+                it.userData.climber = kid;
+            }
+            it.userData.climber.userData.update(dt);
+        }
+    }
+
     disposeItem(it) {
+        if (it.userData.climber) { disposeModel(it.userData.climber); it.userData.climber.parent.removeFromParent(); }
         // drop theme references to temporary materials
         this.themeMats = this.themeMats.filter(m => {
             if (!m.temp) return true;

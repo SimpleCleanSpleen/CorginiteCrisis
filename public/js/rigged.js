@@ -22,6 +22,8 @@ export const RIGGED = {
     // lizards who don't bother with a disguise
     clerk: { v: 2, later: true }, bruiser: { v: 2, later: true }, chameleon: { v: 2, later: true }, bosslady: { v: 2, later: true },
     // the newsroom of The Weekly Galaxy
+    // Cap Uthoff's littlest regular, up the side of the shop
+    climbkid: { later: true },
     lane: { later: true }, chief: { later: true }, timmy: { later: true }, kent: { later: true },
     // the bosses of levels 6 and 12
     postmaster: { later: true }, komodzilla: { later: true },

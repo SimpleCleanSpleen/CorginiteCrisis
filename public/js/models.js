@@ -1518,6 +1518,38 @@ export const buildCat = (kind) => rigged4(kind, 100, () => plainCat({ catblack: 
 // Cleocatra, the Great Sphynx (sphynx.js): 330 tall. Also walks, roars, whips her tail,
 // sits and (once) lies down.
 export const buildSphynx = () => rigged4('sphynx', 330, () => plainCat(0xE0A890, 330));
+// A baby in a home-made hero suit who climbs up and down Cap Uthoff's turret: hand over
+// hand to the top, a look back over the shoulder at the street, then a long slide down.
+// Null until his model has loaded. from, to: how high his feet go.
+export function buildClimbingKid(h, from, to) {
+    if (!hasRig('climbkid')) return null;
+    const root = new THREE.Group(), r = beast('climbkid', root, h), k = r.obj.scale.x, head = r.I(MX + 'Head');
+    const held = new Set([head]), turn = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), rate = 0.7;
+    let state = 'up', t = 0, y = from + Math.random() * (to - from), look = 0;
+    root.userData.update = (dt) => {
+        t += dt;
+        const len = r.length('climb');
+        if (state === 'up') {
+            y += r.travel * k * rate / len * r.surge() * dt;
+            if (y >= to) { state = 'look'; t = 0; }
+        } else if (state === 'look') { if (t > 3.2) { state = 'slide'; t = 0; } }
+        else {
+            y -= Math.min(150, 40 + t * 160) * dt;
+            if (y <= from) { y = from; state = 'up'; t = 0; }
+        }
+        // a glance back over the shoulder at the top, and all the way down
+        look += ((state === 'up' ? 0 : 1) - look) * Math.min(1, dt * 5);
+        turn.setFromAxisAngle(UP, look * -1.6);
+        r.obj.rotation.y = Math.PI / 2 - 0.25 - look * 0.85;     // and half his body with it
+        const turns = []; if (look > 0.01) turns[head] = turn;
+        r.pose(dt, turns, 'climb', state === 'up' ? rate : 0, look > 0.01 ? held : null);
+        root.position.y = y;
+        r.obj.rotation.x = state === 'slide' ? Math.sin(t * 9) * 0.05 : 0;
+    };
+    root.userData.update(0);
+    addOutlines(root);
+    return root;
+}
 // Agent Barklee, for his codec picture. Poses: idle, walk.
 export const buildBarklee = () => hasRig('barklee') ? rigged4('barklee', 190) : null;
 
