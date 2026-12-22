@@ -128,6 +128,7 @@ export function shade(hex, f) {
 export function disposeModel(obj) {
     obj.traverse(o => {
         if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+        if (o.isSkinnedMesh) o.skeleton.dispose();
         if (o.material) {
             const mats = Array.isArray(o.material) ? o.material : [o.material];
             for (const m of mats) if (!m.userData.cached) m.dispose();
@@ -138,40 +139,46 @@ export function disposeModel(obj) {
 // ---------------------------------------------------------------- outlines
 // Inverted-hull outlines: a back-face copy of each mesh pushed out along its
 // normals in view space, so the line keeps a constant on-screen width.
-let hullMat = null;
-export function outlineMaterial() {
-    if (!hullMat) {
-        hullMat = new THREE.ShaderMaterial({
-            uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-                thickness: { value: 0.0017 },
-                color: { value: new THREE.Color(0x5E2C2C) },
-            }]),
-            vertexShader: `
-                uniform float thickness;
-                #include <common>
-                #include <fog_pars_vertex>
-                void main() {
-                    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-                    vec3 n = normalize(normalMatrix * normal);
-                    mvPosition.xyz += n * thickness * max(-mvPosition.z, 1.0);
-                    gl_Position = projectionMatrix * mvPosition;
-                    #include <fog_vertex>
-                }`,
-            fragmentShader: `
-                uniform vec3 color;
-                #include <common>
-                #include <fog_pars_fragment>
-                void main() {
-                    gl_FragColor = vec4(color, 1.0);
-                    #include <colorspace_fragment>
-                    #include <fog_fragment>
-                }`,
-            side: THREE.BackSide,
-            fog: true,
-        });
-        hullMat.userData.cached = true;
-    }
-    return hullMat;
+let hullMat = null, skinnedHullMat = null;
+export const outlineMaterial = () => hullMat || (hullMat = makeHullMaterial(false));
+export const skinnedOutlineMaterial = () => skinnedHullMat || (skinnedHullMat = makeHullMaterial(true));   // for a mesh with bones
+function makeHullMaterial(skinned) {
+    const m = new THREE.ShaderMaterial({
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+            thickness: { value: 0.0017 },
+            color: { value: new THREE.Color(0x5E2C2C) },
+        }]),
+        vertexShader: `
+            uniform float thickness;
+            #include <common>
+            #include <fog_pars_vertex>
+            ${skinned ? '#include <skinning_pars_vertex>' : ''}
+            void main() {
+                vec3 objectNormal = normal, transformed = position;
+                ${skinned ? `
+                #include <skinbase_vertex>
+                #include <skinnormal_vertex>
+                #include <skinning_vertex>` : ''}
+                vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+                vec3 n = normalize(normalMatrix * objectNormal);
+                mvPosition.xyz += n * thickness * max(-mvPosition.z, 1.0);
+                gl_Position = projectionMatrix * mvPosition;
+                #include <fog_vertex>
+            }`,
+        fragmentShader: `
+            uniform vec3 color;
+            #include <common>
+            #include <fog_pars_fragment>
+            void main() {
+                gl_FragColor = vec4(color, 1.0);
+                #include <colorspace_fragment>
+                #include <fog_fragment>
+            }`,
+        side: THREE.BackSide,
+        fog: true,
+    });
+    m.userData.cached = true;
+    return m;
 }
 export function addOutlines(root) {
     const targets = [];

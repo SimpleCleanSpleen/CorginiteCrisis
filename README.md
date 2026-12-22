@@ -43,8 +43,10 @@ Then open http://localhost:8000.
 | `public/js/world.js` | Street, props, building rows, day/dusk/night themes |
 | `public/js/buildings3d.js` | The 3D landmark buildings and their signs |
 | `public/js/props3d.js` | Truck, cat, dog, vans, plants, cafe tables |
-| `public/js/meshy.js` | Loads the Meshy-made models in `public/assets/models/` (hydrant, mailbox, tree, bench, diner truck, mail truck body, the map's house and depot) and, in the background after boot, 16 city buildings; the code-built versions and plain blocks are the fallback. Shop signs for them are drawn in `buildings3d.js` (`MESHY_SHOPS`) |
+| `public/js/meshy.js` | Loads the Meshy-made models in `public/assets/models/` (hydrant, mailbox, tree, bench, diner truck, mail truck body, the map's house and depot, the drone body, and the gym, church and parking garage) and, in the background after boot, 16 city buildings; the code-built versions and plain blocks are the fallback. Shop signs for them are drawn in `buildings3d.js` (`MESHY_SHOPS`) |
+| `public/js/rigged.js` | The Meshy models with bones: the mail carriers, the lizard, the dogs and the ferret. Their builders (`models.js`, `bridge3d.js`) still do the posing, and the model follows; walking and running play its own animations. Any file that doesn't load falls back to the code-built version |
 | `tools/prep-model.mjs` | Shrinks a Meshy download and snaps its colours to the game's palette (`tools/meshy-palettes.json`); `--building` instead lifts the colours and marks the windows that light up at night |
+| `tools/prep-character.mjs` | The same for a rigged Meshy download, with its animation files folded in |
 | `public/js/cutscene.js` | 3D "static" action cutscene |
 | `public/js/overworld.js` | The overworld map for picking missions |
 | `public/js/toon.js` | Toon materials, primitives, outline shader |

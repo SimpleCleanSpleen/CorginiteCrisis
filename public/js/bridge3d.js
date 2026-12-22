@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { toon, noOutline, G as Grp, S, B, Cy, Co, Cap, Rod, addOutlines, shade } from './toon.js';
 import { GROUND_Y } from './world.js';
 import { sfx } from './sfx.js';
+import { rig as meshyRig } from './rigged.js';
 import { buildCruiseShip, buildContainerShip, buildBannerPlane, pickBannerLine } from './vehicles3d.js';
 
 export const BRIDGE = {
@@ -399,7 +400,57 @@ export function buildRiver() {
 //             front paws on the far edge, his back FERRET.backTop above the deck
 // backTop: how high a dog walks while crossing on his back
 export const FERRET = { r: 12, restLen: 92, legH: 15, backTop: 19 };
+// The Meshy ferret (rigged.js), on the same strings: his spine is laid along the same curve,
+// and to stretch, each joint of it slides out toward the far edge.
+const FERRET_SPINE = ['hips', 'spine_02', 'spine2', 'spine_04', 'spine_05', 'chest'];
+function dressFerret() {
+    const r = meshyRig('ferret');
+    if (!r) return null;
+    const root = new THREE.Group(), L = FERRET.restLen, hipsAt = r.at('hips'), k = L / (r.at('head').x - r.at('rearUprR').x);
+    r.obj.scale.setScalar(k);
+    root.add(r.obj);
+    const spine = FERRET_SPINE.map(n => ({ i: r.I(n), at: r.at(n), q: new THREE.Quaternion() }));
+    const reach = spine[spine.length - 1].at.x - hipsAt.x, len0 = reach * k;            // hips to shoulders, at rest
+    const headX = (r.at('head').x - spine[5].at.x) * k;
+    const legs = ['R', 'L'].flatMap(s => [
+        { bones: ['frontUpr' + s, 'frontLwr' + s], reach: 1.25 }, { bones: ['rearUpr' + s, 'rearLwr' + s, 'rearHorselink' + s], reach: -1.1 },
+    ]).map(l => ({ reach: l.reach, bones: l.bones.map(n => ({ i: r.I(n), q: new THREE.Quaternion() })) }));
+    const head = { i: r.I('head'), q: new THREE.Quaternion() }, tail = ['tail1', 'tail2', 'tail3', 'tail_04'].map(n => ({ i: r.I(n), q: new THREE.Quaternion() }));
+    const Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0), look = new THREE.Quaternion();
+    const turns = [], moves = [];
+    for (const b of spine) moves[b.i] = new THREE.Vector3();
+    const top = hipsAt.y * k + FERRET.r;                    // his back, at rest
+    let t = 0, span = L;
+    root.userData.span = L;
+    root.userData.head = r.pin(new THREE.Group(), 'head');
+    root.userData.head.position.copy(r.at('head')).add(new THREE.Vector3(0.04, 0.02, 0));
+    root.userData.update = function (dt, pose) {
+        t += dt;
+        const target = pose === 'stretch' ? Math.max(L, root.userData.span) : L;
+        span += (target - span) * Math.min(1, dt * 12);
+        const K = Math.min(1, Math.max(0, (span - L) / 60)), len = len0 + (Math.max(0, span - headX * 0.4 - len0)) * K;
+        // hind paws to the near edge (x = 0), and down until his back is level with the deck's walkway
+        const x0 = -(hipsAt.x + reach / 2) * k;
+        r.obj.position.set(x0 + (-hipsAt.x * k - x0) * K, (FERRET.backTop - 1 - top) * K + Math.sin(t * 40) * 0.4 * K, 0);
+        spine.forEach((b, n) => {
+            const u = n / 5;
+            b.q.setFromAxisAngle(Z, (Math.cos(Math.PI * u) * -0.05 + Math.sin(t * 2.4 + u * 2) * 0.012) * (n ? 1 : 0));
+            turns[b.i] = b.q;
+            if (n) moves[b.i].set((len - len0) / 5 / k, 0, 0);
+        });
+        const sniff = pose === 'idle' || !pose ? Math.sin(t * 9) * 0.04 + Math.sin(t * 0.9) * 0.14 : 0;
+        head.q.setFromAxisAngle(Y, -0.6 * K).multiply(look.setFromAxisAngle(Z, sniff - 0.1 * K));
+        turns[head.i] = head.q;
+        for (const l of legs) l.bones.forEach((b) => { b.q.setFromAxisAngle(Z, l.reach * K); turns[b.i] = K > 0.01 ? b.q : null; });
+        tail.forEach((b, n) => { b.q.setFromAxisAngle(Y, Math.sin(t * 4 - n * 0.6) * (0.12 + n * 0.09)).multiply(look.setFromAxisAngle(Z, K * (0.5 + n * 0.25))); turns[b.i] = b.q; });
+        r.pose(dt, turns, pose === 'run' ? 'run' : null, 1.1, null, moves);
+    };
+    root.userData.update(0.016, 'idle');
+    return root;
+}
 export function buildFerret() {
+    const made = dressFerret();
+    if (made) return made;
     const root = new THREE.Group();
     const rig = Grp(root);
     const CREAM = 0xF1DFB8, SABLE = 0x8C5E3E, DARK = 0x4E3226, MASK = 0x6A4532, PINK = 0xE79A97, EYE = 0x1E1414, BAND = 0xC9524A;
@@ -454,6 +505,7 @@ export function buildFerret() {
 
     const st = { t: 0, span: FERRET.restLen, pose: 'idle' };
     root.userData.span = FERRET.restLen;
+    root.userData.head = head;
     const P = [];                       // chain points, hind -> neck
     for (let i = 0; i < N; i++) P.push(new THREE.Vector3());
     root.userData.update = function (dt, pose) {
@@ -569,7 +621,7 @@ export function ferretPortrait(renderer, size) {
     m.rotation.y = -1.1;
     ps.add(m);
     m.updateMatrixWorld(true);
-    const headPos = new THREE.Vector3(); m.children[0].children[16].getWorldPosition(headPos);
+    const headPos = new THREE.Vector3(); m.userData.head.getWorldPosition(headPos);
     const pc = new THREE.PerspectiveCamera(30, 1, 1, 2000);
     pc.position.set(headPos.x + 14, headPos.y + 6, headPos.z + 95); pc.lookAt(headPos.x + 2, headPos.y + 1, headPos.z);
     const rt = new THREE.WebGLRenderTarget(size, size);

@@ -24,6 +24,11 @@ export const MESHY_MODELS = {
     // the hero's house and the mail depot, for the map
     corgihouse: { h: 250, building: true },
     depot: { w: 380, building: true },
+    // the mail drone, after the original 2D game's drawing: its body only (models.js adds the
+    // spinning rotors, the lizard logo and each kind's extras)
+    drone: { w: 178, h: 94.7, d: 150, ry: Math.PI / 2 },
+    // the landmarks (buildings3d.js puts the lettering on)
+    gym: { h: 560, building: true }, church: { h: 780, building: true }, megs: { h: 700, building: true },
 };
 // The filler buildings, made from Gemini's reference pictures (docs/gemini-building-refs.md).
 // These load after the game has started, and join the street as they're ready.

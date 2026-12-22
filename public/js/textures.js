@@ -70,6 +70,27 @@ export function lizardLogoTex() {
     });
 }
 
+// The same on a cream badge, for a cap that has no panel of its own
+export function logoBadgeTex() {
+    return memo('badge', () => {
+        const [c, ctx] = canvas(256, 184);
+        ctx.fillStyle = '#F7E3A9'; ctx.strokeStyle = '#8D4645'; ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.roundRect(5, 5, 246, 174, 34); ctx.fill(); ctx.stroke();
+        drawLizardLogo(ctx, 24, 27, 208, 130);
+        return tex(c);
+    });
+}
+
+// Parcel straps for the tied-up drone, wrapped over a side of it
+export function strapsTex() {
+    return memo('straps', () => {
+        const [c, ctx] = canvas(256, 128);
+        ctx.strokeStyle = '#A0554C'; ctx.lineWidth = 13;
+        for (const [a, b, d, e] of [[0, 68, 256, 68], [128, 0, 128, 128], [58, 0, 198, 128], [198, 0, 58, 128]]) { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(d, e); ctx.stroke(); }
+        return tex(c);
+    });
+}
+
 // Drone box decals, one per variant (1a..1e, 3, 4)
 export function droneDecalTex(variant) {
     return memo('drone' + variant, () => {

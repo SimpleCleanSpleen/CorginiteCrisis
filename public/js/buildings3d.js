@@ -102,6 +102,8 @@ function doubleDoor(parent, w, h, x, z) {
 
 // ------------------------------------------------------------ LOGURT'S GYM
 export function buildGym() {
+    const made = newGym();
+    if (made) return made;
     const W = 270, H = 470, D = 200;
     const g = new THREE.Group();
     const WALL = 0xCCD3B2;
@@ -655,6 +657,8 @@ export function buildKoppiesBlock() {
 
 // ------------------------------------------------------------ CHURCH OF JIMINISM
 export function buildChurch() {
+    const made = newChurch();
+    if (made) return made;
     const W = 400, H = 470, D = 220;
     const g = new THREE.Group();
     const TAN = 0xDDA488;
@@ -721,6 +725,8 @@ export function buildChurch() {
 
 // ------------------------------------------------------------ MEG'S GREEN PARKING + MOCHA MATT'S
 export function buildMegs() {
+    const made = newMegs();
+    if (made) return made;
     const W = 600, H = 470, D = 240, floors = 5;
     const g = new THREE.Group();
     const SLAB = 0xC9A08A, DARK = 0x5E3E3A, COL = 0xA0705E;
@@ -1720,7 +1726,7 @@ export function dressMeshy(id, shop) {
     for (const [what, x, y, w, h, o] of shop.signs || []) {
         const pw = w * (o.side ? size.z : size.x), ph = h * size.y;
         const tex = typeof what === 'string' ? lettering(what, pw, ph, o) : what();
-        const mat = noOutline(ttoon(tex, { transparent: typeof what === 'string', alphaTest: typeof what === 'string' ? 0.35 : 0, emissive: 0x000000, emissiveMap: tex }));
+        const mat = noOutline(ttoon(tex, { transparent: typeof what === 'string' || !!o.clear, alphaTest: typeof what === 'string' || o.clear ? 0.35 : 0, emissive: 0x000000, emissiveMap: tex }));
         glowMats.push({ mat, intensity: o.glow || 0.6 });
         for (const s of o.side ? [-1, 1] : [0]) {
             const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), mat);
@@ -1740,11 +1746,42 @@ export function dressMeshy(id, shop) {
             extra.add(m);
         }
     }
+    if (shop.more) { shop.more(extra, at); addOutlines(extra); }
     g.add(extra);
     for (const c of g.children) c.position.z -= at(0, 0, shop.wall === undefined ? 1 : shop.wall).z;
     g.userData.width = size.x + 12;
     return g;
 }
+
+// The three landmarks, remade in Meshy (buildGym and the rest fall back to their older versions)
+const twoLines = (a, b, font, col, w = 1024, h = 440, line = 0) => canvasTex(w, h, (c) => {
+    [a, b].forEach((l, i) => text(c, l, w / 2, h * (i ? 0.75 : 0.28), w * 0.96, h * 0.46, font, col, ...(line ? [OUT, line] : [])));
+});
+const newGym = () => dressMeshy('gym', { wall: 0.64, signs: [
+    ["LOGURT'S", 0.515, 0.86, 0.56, 0.085, { col: OUT }], ['GYM', 0.517, 0.74, 0.26, 0.06, { col: OUT }],
+    ['YOGURT', 0.9, 0.645, 0.15, 0.045, { col: '#FFF8EA' }],
+] });
+const newChurch = () => dressMeshy('church', { wall: 0.86, signs: [
+    [() => twoLines('CHURCH OF', 'JIMINISM', '{s}px Bungee', '#E08A72', 1024, 420, 14), 0.415, 0.62, 0.64, 0.135, { clear: true }],
+    [() => twoLines('Tithe only 5%!!!', 'Convert Now!!!', 'bold {s}px "Patrick Hand"', OUT, 640, 260), 0.395, 0.325, 0.42, 0.095, { clear: true }],
+], more: (g, at) => {
+    const t = canvasTex(96, 96, (c, w, h) => text(c, 'J', w / 2, h / 2 + 4, 80, 80, '{s}px Bungee', '#E08A72', OUT, 7));
+    const j = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), noOutline(ttoon(t, { transparent: true, alphaTest: 0.4 })));
+    j.position.copy(at(0.4, 0.945, 0.81)); j.userData.noHull = true; g.add(j);
+} });
+const newMegs = () => dressMeshy('megs', { wall: 0.966, signs: [
+    [() => canvasTex(640, 400, (c, w, h) => { c.fillStyle = '#F9E6B4'; c.fillRect(0, 0, w, h); ["MEG'S", 'GREEN', 'PARKING'].forEach((l, i) => text(c, l, w / 2, 74 + i * 128, w - 70, 122, '800 {s}px Rubik', OUT)); }), 0.497, 0.915, 0.285, 0.147, {}],
+    ["MOCHA MATT'S", 0.72, 0.15, 0.25, 0.035, { col: '#6E4A3A', font: '800 {s}px Rubik' }],
+], more: (g, at) => {
+    const f = at(0, 0, 0.966).z;                // the pavement in front, as it always was
+    const spot = (o, x, z) => { o.position.x += at(x, 0, 0).x; o.position.z += f + z; };
+    for (const [x, z] of [[0.1, 40], [0.2, 50]]) { const c = G(g); buildCafeSet(c, 0, 0, 0); spot(c, x, z); }
+    const dog = buildDog(); dog.rotation.y = 0.3; g.add(dog); spot(dog, 0.56, 44);
+    const board = G(g); B(board, 0x2E2A2A, 26, 40, 3, 0, 20, 0).rotation.x = -0.15; spot(board, 0.47, 30);
+    const sig = canvasTex(256, 64, (c, w, h) => { text(c, 'UNCA G', w / 2, h / 2, w - 20, 44, '{s}px VT323', '#3A2222'); });
+    const sp = new THREE.Mesh(new THREE.PlaneGeometry(40, 10), noOutline(ttoon(sig, { transparent: true, alphaTest: 0.4 })));
+    sp.rotation.x = -Math.PI / 2; sp.position.y = 1; sp.userData.noHull = true; g.add(sp); spot(sp, 0.5, 46);
+} });
 const shopDefs = (ids) => ids.map(id => ({ id, build: () => dressMeshy(id, MESHY_SHOPS[id]) }));   // build() gives null until the model has loaded
 export const MESHY_FRONT = shopDefs(['brownstone', 'walkup', 'grocery', 'laundromat', 'barbershop', 'pizzeria', 'theater', 'firestation', 'bank', 'hardware']);
 export const MESHY_MID = shopDefs(['artdeco', 'hotel', 'loft', 'garden', 'factory', 'flatiron']);

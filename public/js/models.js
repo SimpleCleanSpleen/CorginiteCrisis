@@ -2,8 +2,9 @@
 // code-driven animation. Units are the game's pixel units (the 1600x900 play field).
 import * as THREE from 'three';
 import { PAL, toon, noOutline, G, S, B, Cy, Co, Cap, Tor, Rod, Decal, shade, addOutlines } from './toon.js';
-import { droneDecalTex, lizardLogoTex, envelopeTex, tennisTex } from './textures.js';
+import { droneDecalTex, lizardLogoTex, logoBadgeTex, strapsTex, envelopeTex, tennisTex } from './textures.js';
 import { meshy } from './meshy.js';
+import { rig as meshyRig, strip, turned, patch, sash, patchMaterial } from './rigged.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 function approach(obj, key, target, k) { obj[key] = lerp(obj[key], target, k); }
@@ -135,17 +136,18 @@ export function buildCorgi(opts) {
     fitBottom(root, rig, 150, 106);
 
     const st = { t: 0, pitch: 0, bodyY: 46, stretch: 1, stream: 0.3, legFrontRot: 0, legBackRot: 0, swing: 0, headRot: 0, earBack: 0, capeAmp: 2 };
+    let neck = [38, 40, 31];     // where the cape starts: x, height, half-width
     function updateCape(t) {
         const pos = capeGeo.attributes.position;
         const L = 104;
         for (let i = 0; i < pos.count; i++) {
             const u = capeUV.getX(i), v = 1 - capeUV.getY(i);
             const phi = (v * 2.5 - 0.75) * (1 - st.stream * 0.3);
-            const R = 31 + 12 * u;
+            const R = neck[2] + 12 * u;
             const wave = Math.sin(t * (6 + st.stream * 10) - u * 5 + v * 1.3) * st.capeAmp * u;
             const lift = st.stream * u * 30;
-            const x = 38 - u * L;
-            const ridge = 40 - 4 * u + lift - (1 - st.stream) * u * u * 14;
+            const x = neck[0] - u * L;
+            const ridge = neck[1] - 4 * u + lift - (1 - st.stream) * u * u * 14;
             const y = ridge + (Math.cos(phi) - 1) * R + wave;
             const z = Math.sin(phi) * R + Math.sin(t * 9 - u * 4) * st.capeAmp * 0.4 * u;
             pos.setXYZ(i, x, y, z);
@@ -212,6 +214,7 @@ export function buildCorgi(opts) {
         if (!lane) updateCape(t);
     };
     root.userData.head = head; root.userData.body = body;
+    if (!lane && dressDog('corgi', root, rig, 150, 106, { body, head, legs, ears, keep: [cape] })) neck = [30, 24, 27];
     root.userData.update(0.016, 'stand');
     addOutlines(root);
     return root;
@@ -228,18 +231,82 @@ const DRONE_STYLE = {
     i: { body: 0xB8B4AC, stripe: 0x3A2222 },
     j: { body: 0xC9A06A, stripe: 0xE8D8A8 },
 };
+// where things are on the Meshy drone: its feet (y, from the deck the corgi stands on), and
+// the four shafts its rotors spin on
+const DRONE_SHELL = { y: -90, z: -7.6, rotors: [[-77, 57], [71, 59], [-80, -61], [79, -73]] };
+const droneTints = new Map();
+function droneTint(mat, body) {
+    if (!droneTints.has(body)) {
+        const c = new THREE.Color(body), base = new THREE.Color(PAL.droneCream), m = mat.clone();
+        m.color.setRGB(Math.min(1.1, c.r / base.r), Math.min(1.1, c.g / base.g), Math.min(1.6, c.b / base.b));
+        m.userData.cached = true;
+        droneTints.set(body, m);
+    }
+    return droneTints.get(body);
+}
+// The logo laid on one side of the body, following its curve. (x, y): the middle of the
+// picture, seen from that side; turn: 0 front, then on round to the left, back and right.
+const logoGeo = new Map(), droneRay = new THREE.Raycaster();
+function droneLogo(g, shell, tex, w, h, x, y, turn, lift = 1.2) {
+    const k = [w, h, x, y, turn].join();
+    if (!logoGeo.has(k)) {
+        const geo = new THREE.PlaneGeometry(w, h, 8, 6), p = geo.attributes.position, holder = new THREE.Group(), v = new THREE.Vector3(), d = new THREE.Vector3(0, 0, -1);
+        const at = shell.parent; if (at) at.remove(shell);
+        holder.rotation.y = -turn * Math.PI / 2; holder.updateMatrixWorld(true); shell.updateMatrixWorld(true);
+        d.applyQuaternion(holder.quaternion);
+        const body = shell.children[0], z = [];
+        for (let i = 0; i < p.count; i++) {
+            droneRay.set(v.set(p.getX(i) + x, p.getY(i) + y, 150).applyMatrix4(holder.matrixWorld), d);
+            // (the first thing hit can be an arm: take the body, which is never as far out)
+            const hit = droneRay.intersectObject(body, false).map(q => 150 - q.distance).find(q => q < (turn % 2 ? 70 : 60));
+            z.push(hit === undefined ? null : hit);
+        }
+        const far = Math.max(...z.filter(q => q !== null)), low = Math.min(...z.filter(q => q !== null && q > far - 9));
+        for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + x, p.getY(i) + y, (z[i] === null || z[i] < low ? low : z[i]) + lift);
+        geo.computeVertexNormals();
+        geo.userData.shared = true;
+        logoGeo.set(k, geo);
+        if (at) at.add(shell);
+    }
+    const m = Decal(g, tex, w, h, 0, 0, 0);
+    m.geometry = logoGeo.get(k);
+    m.userData.noHull = true;
+    m.rotation.y = -turn * Math.PI / 2;
+    return m;
+}
+// a rotor like the drawing's: a hoop with three blades
+function rotor(parent, x, y, z) {
+    const p = G(parent, x, y, z);
+    const hoop = Tor(p, PAL.prop, 23, 1.6, 0, 0, 0); hoop.rotation.x = Math.PI / 2;
+    for (let i = 0; i < 3; i++) { const b = G(p); b.rotation.y = i * Math.PI * 2 / 3; const f = Cy(b, PAL.prop, 6.5, 6.5, 22, 11, 0, 0, 3); f.rotation.z = Math.PI / 2; f.scale.set(0.12, 1, 0.8); }
+    S(p, PAL.droneTeal, 3.4, 4.5, 3.4, 0, 1, 0);
+    p.rotation.y = Math.random() * 6;
+    return p;
+}
 function buildDroneCore(parent, variant, bodyTop) {
     const g = G(parent, 0, -bodyTop, 0);
-    const BW = 112, BH = 56, BD = 70;
+    const shell = meshy('drone');           // the original drawing of the drone, in the round
+    const BW = shell ? 124 : 112, BH = shell ? 60 : 56, BD = shell ? 78 : 70;
     const sty = DRONE_STYLE[variant] || { body: PAL.droneCream, stripe: PAL.droneRed };
     const extras = { lights: [], claw: null, eye: null };
-    B(g, sty.body, BW, BH, BD, 0, -BH / 2, 0);
-    B(g, sty.stripe, BW + 1.5, 7, BD + 1.5, 0, -BH + 14, 0);
+    if (shell) {
+        if (DRONE_STYLE[variant]) shell.traverse(o => { if (o.isMesh && !o.userData.isHull) o.material = droneTint(o.material, sty.body); });
+        shell.position.set(0, DRONE_SHELL.y, DRONE_SHELL.z);
+        g.add(shell);
+    } else {
+        B(g, sty.body, BW, BH, BD, 0, -BH / 2, 0);
+        B(g, sty.stripe, BW + 1.5, 7, BD + 1.5, 0, -BH + 14, 0);
+    }
     const dt = droneDecalTex(DRONE_STYLE[variant] ? 'a' : variant);
-    if (variant !== 'i') Decal(g, dt, 58, 42, -22, -BH / 2 + 3, BD / 2 + 0.9);
-    const sideDecal = Decal(g, dt, 50, 37, -BW / 2 - 0.9, -BH / 2 + 3, 0);
-    sideDecal.rotation.y = -Math.PI / 2;
-    if (variant === 'c') { // tied up with straps
+    if (shell) {        // the logo on every side (over the straps, on the tied-up kind)
+        if (variant === 'c') for (let t = 0; t < 4; t++) droneLogo(g, shell, strapsTex(), t % 2 ? 62 : 96, 46, 0, -BH / 2 + 3, t, 0.5);
+        droneLogo(g, shell, dt, 54, 39.5, variant === 'i' ? 22 : 0, -BH / 2 + 5, 0);
+        droneLogo(g, shell, dt, 46, 34, 0, -BH / 2 + 5, 1);
+        droneLogo(g, shell, dt, 54, 39.5, 0, -BH / 2 + 5, 2);
+        droneLogo(g, shell, dt, 46, 34, 0, -BH / 2 + 5, 3);
+    } else if (variant !== 'i') Decal(g, dt, 58, 42, -22, -BH / 2 + 3, BD / 2 + 0.9);
+    if (!shell) Decal(g, dt, 50, 37, -BW / 2 - 0.9, -BH / 2 + 3, 0).rotation.y = -Math.PI / 2;
+    if (variant === 'c' && !shell) { // tied up with straps
         const strap = 0xA0554C;
         B(g, strap, 6, BH + 2, BD + 3, -18, -BH / 2, 0);
         B(g, strap, BW + 3, 6, BD + 3, 0, -BH / 2 - 4, 0);
@@ -264,14 +331,14 @@ function buildDroneCore(parent, variant, bodyTop) {
         }
         extras.claw = fingers;
     } else if (variant === 'i') { // spy camera eye: creepy red pupil
-        Cy(g, 0x2E2A2A, 20, 22, 14, -20, -BH / 2, BD / 2 + 6).rotation.x = Math.PI / 2;
-        S(g, 0xD9E6EE, 15, 15, 6, -20, -BH / 2, BD / 2 + 13);
+        const cam = G(g, shell ? -16 : 0, 0, shell ? -3 : 0);
+        Cy(cam, 0x2E2A2A, 20, 22, 14, -20, -BH / 2, BD / 2 + 6).rotation.x = Math.PI / 2;
+        S(cam, 0xD9E6EE, 15, 15, 6, -20, -BH / 2, BD / 2 + 13);
         const pupil = toon(0xE0453A, { emissive: 0xE0453A, emissiveIntensity: 0.9, unique: true });
-        extras.eye = S(g, pupil, 6, 6, 3, -20, -BH / 2, BD / 2 + 18);
-        B(g, 0x2E2A2A, 6, 6, 40, 30, 0, 0);
+        extras.eye = S(cam, pupil, 6, 6, 3, -20, -BH / 2, BD / 2 + 18);
+        if (!shell) B(g, 0x2E2A2A, 6, 6, 40, 30, 0, 0);
     } else if (variant === 'j') { // hauling a taped parcel
-        B(g, 0xE8D8A8, BW + 2, 10, BD + 2, 0, -BH / 2, 0);
-        B(g, 0xE8D8A8, 10, BH + 1, BD + 2, 20, -BH / 2, 0);
+        if (!shell) { B(g, 0xE8D8A8, BW + 2, 10, BD + 2, 0, -BH / 2, 0); B(g, 0xE8D8A8, 10, BH + 1, BD + 2, 20, -BH / 2, 0); }
         const p = G(g, 0, -BH - 26, 0);
         B(p, 0xC9A06A, 70, 34, 50, 0, 0, 0);
         B(p, 0xE8D8A8, 71, 6, 51, 0, 0, 0);
@@ -279,7 +346,7 @@ function buildDroneCore(parent, variant, bodyTop) {
         Rod(g, 0x6B4B44, 1.5, [30, -BH, -20], [30, -BH - 10, -20]);
     }
     // legs (the parcel and claw drones carry cargo instead)
-    if (variant !== 'j') {
+    if (variant !== 'j' && !shell) {
         for (const [lx, lz] of [[-42, 24], [42, 24], [-42, -24], [42, -24]]) {
             const l = B(g, sty.body, 9, 22, 9, lx, -BH - 9, lz);
             l.rotation.z = lx > 0 ? -0.18 : 0.18;
@@ -287,10 +354,17 @@ function buildDroneCore(parent, variant, bodyTop) {
     }
     // arms + rotors
     const props = [];
-    const armSpots = [[-1, 1], [1, 1], [-1, -1], [1, -1]];
+    if (shell) for (const [x, z] of DRONE_SHELL.rotors) props.push(rotor(g, x, 6, z));
+    const armSpots = shell ? [] : [[-1, 1], [1, 1], [-1, -1], [1, -1]];
     if (sty.arms === 6) armSpots.push([0, 1.6], [0, -1.6]);
     for (const [ax, az] of armSpots) {
         const sx = ax * 44, sz = az * 26, mx = ax * 80, mz = az * 30;
+        if (shell) {        // the six-armed kind's extra pair
+            const x = az * 88;
+            Rod(g, PAL.droneTeal, 6, [az * 50, -10, -3], [x, -8, -3]); B(g, PAL.droneTeal, 14, 26, 14, x, -13, -3); Cy(g, PAL.prop, 9, 9, 6, x, 2, -3);
+            props.push(rotor(g, x, 9, -3));
+            continue;
+        }
         Rod(g, PAL.droneTeal, 6, [sx, -6, sz], [mx, 14, mz]);
         B(g, PAL.droneTeal, 14, 26, 14, mx, 10, mz);
         Cy(g, PAL.droneTeal, 6, 6, 10, mx, 26, mz);
@@ -362,27 +436,27 @@ export function buildDrone(variant, opts) {
 // ---------------------------------------------------------------- HUMANS / LIZARDS
 // Mail-carrier variants (4-5 per enemy type, as requested). Facing +x when built.
 export const WALKERS = [
-    { name: 'Old Pete', skin: 0xF2C29A, hair: 0xF4F1EA, hairStyle: 'short', beard: 0xF4F1EA, hat: 'trucker', hatColor: PAL.postTeal,
+    { name: 'Old Pete', model: 'pete', skin: 0xF2C29A, hair: 0xF4F1EA, hairStyle: 'short', beard: 0xF4F1EA, hat: 'trucker', hatColor: PAL.postTeal,
       shirt: PAL.jacket, sleeve: 'long', tie: PAL.postTeal, collar: 0xFFFFFF, pants: PAL.pantsLight, shoes: PAL.boot, bag: PAL.bagTan, belly: 1.3 },
-    { name: 'Clipboard Carla', skin: 0xF4C39A, hair: 0xE8CF86, hairStyle: 'ponytail', hat: 'peaked', hatColor: PAL.capSage,
+    { name: 'Clipboard Carla', model: 'carla', skin: 0xF4C39A, hair: 0xE8CF86, hairStyle: 'ponytail', hat: 'peaked', hatColor: PAL.capSage,
       shirt: PAL.sage, sleeve: 'short', pants: PAL.coral, shoes: 0x8E5248, bag: PAL.capBand, prop: 'clipboard', angry: true },
-    { name: 'Shoving Sam', skin: 0xE9B48C, hair: 0x8A5A3A, hairStyle: 'ponytail', hat: 'peaked', hatColor: PAL.capSage,
+    { name: 'Shoving Sam', model: 'sam', skin: 0xE9B48C, hair: 0x8A5A3A, hairStyle: 'ponytail', hat: 'peaked', hatColor: PAL.capSage,
       shirt: PAL.sage, sleeve: 'short', pants: PAL.coral, shoes: 0x8E5248, bag: PAL.bagBrown, angry: true, prop: 'push' },
-    { name: 'Red Rita', skin: 0x6E4430, hair: 0xC9594A, hairStyle: 'long', hat: 'peaked', hatColor: 0x7A4A44,
+    { name: 'Red Rita', model: 'rita', skin: 0x6E4430, hair: 0xC9594A, hairStyle: 'long', hat: 'peaked', hatColor: 0x7A4A44,
       shirt: PAL.sage, sleeve: 'short', pants: PAL.pantsLight, shoes: 0x7A4A44, bag: PAL.bagTan, slim: true },
-    { name: 'Parcel Pablo', skin: 0xC98E64, hair: 0x3A2A2A, hairStyle: 'curly', hat: 'trucker', hatColor: PAL.postTeal,
+    { name: 'Parcel Pablo', model: 'pablo', skin: 0xC98E64, hair: 0x3A2A2A, hairStyle: 'curly', hat: 'trucker', hatColor: PAL.postTeal,
       shirt: PAL.sage, sleeve: 'short', pants: PAL.coral, shoes: PAL.boot, bag: PAL.bagBrown, prop: 'parcel' },
 ];
 export const BIKERS = [
-    { name: 'Specs Steve', skin: 0xF2C29A, hair: 0xA0613E, hairStyle: 'short', hat: 'trucker', hatColor: PAL.postTeal, glasses: true,
+    { name: 'Specs Steve', model: 'sam', skin: 0xF2C29A, hair: 0xA0613E, hairStyle: 'short', hat: 'trucker', hatColor: PAL.postTeal, glasses: true,
       shirt: PAL.sage, sleeve: 'short', pants: PAL.pantsLight, shoes: 0x6E4038, bag: PAL.bagTan, letters: true, bike: { body: 0xF2DFA6, frame: PAL.postTeal } },
-    { name: 'Breezy Bea', skin: 0xF4C39A, hair: 0xE8CF86, hairStyle: 'ponytail', hat: 'peaked', hatColor: PAL.capSage,
+    { name: 'Breezy Bea', model: 'carla', skin: 0xF4C39A, hair: 0xE8CF86, hairStyle: 'ponytail', hat: 'peaked', hatColor: PAL.capSage,
       shirt: PAL.sage, sleeve: 'short', pants: PAL.coral, shoes: 0x8E5248, bag: PAL.capBand, bike: { body: 0xE9A08A, frame: PAL.postTeal } },
-    { name: 'Grandpa Gus', skin: 0xF0BE98, hair: 0xF4F1EA, hairStyle: 'bald', beard: 0xF4F1EA, hat: 'trucker', hatColor: 0x2F6A58,
+    { name: 'Grandpa Gus', model: 'pete', skin: 0xF0BE98, hair: 0xF4F1EA, hairStyle: 'bald', beard: 0xF4F1EA, hat: 'trucker', hatColor: 0x2F6A58,
       shirt: PAL.jacket, sleeve: 'long', pants: PAL.pantsLight, shoes: PAL.boot, bag: PAL.bagTan, belly: 1.2, bike: { body: 0xB9C3A0, frame: 0x8D4645 } },
-    { name: 'Dash Dwayne', skin: 0x7A4B33, hair: 0x2A1E1E, hairStyle: 'bald', hat: 'trucker', hatColor: PAL.postTeal, glasses: true,
+    { name: 'Dash Dwayne', model: 'pablo', skin: 0x7A4B33, hair: 0x2A1E1E, hairStyle: 'bald', hat: 'trucker', hatColor: PAL.postTeal, glasses: true,
       shirt: PAL.sage, sleeve: 'short', pants: PAL.coral, shoes: 0x5E3A32, bag: PAL.bagBrown, letters: true, bike: { body: 0xF2DFA6, frame: 0x5E8C7C } },
-    { name: 'Rosie Rush', skin: 0xE0A57E, hair: 0xC9594A, hairStyle: 'long', hat: 'peaked', hatColor: PAL.capSage,
+    { name: 'Rosie Rush', model: 'rita', skin: 0xE0A57E, hair: 0xC9594A, hairStyle: 'long', hat: 'peaked', hatColor: PAL.capSage,
       shirt: PAL.sage, sleeve: 'short', pants: PAL.pantsLight, shoes: 0x8E5248, bag: PAL.bagTan, slim: true, bike: { body: 0xEBD188, frame: PAL.postTeal } },
 ];
 // Reptilian skins for the level 2 "lizard attack" versions
@@ -698,8 +772,150 @@ export function buildHuman(o, opts) {
         }
         if (torso.userData.bag) torso.userData.bag.rotation.z = state === 'walk' ? Math.sin(t * walkSp) * 0.08 : 0;
     };
+    if (o.model) dressCarrier(root, o, lz, pose);
     root.userData.update(0.016, pose);
     return root;
+}
+
+// ---------------------------------------------------------------- the Meshy cast on these joints (rigged.js)
+// Each carrier's animation speed; what stays put while it plays (hold: 'arms'); where the
+// logo goes on the cap (y up it, w x h, in the model's units) and, for the two whose bag
+// is part of the model, on the bag. The rest get a strap and a bag of their own.
+const CARRIERS = {
+    pete: { rate: 0.9, cap: [0.874, 0.086, 0.058], bag: [0.02, 0.392, 0.105, 0.075] },
+    carla: { rate: 1.3, hold: 'arms', cap: [0.899, 0.08, 0.056] },
+    sam: { rate: 1.5, cap: [0.918, 0.07, 0.05] },
+    rita: { rate: 1.2, cap: [0.91, 0.07, 0.05] },
+    pablo: { rate: 1.6, hold: 'arms', cap: [0.856, 0.092, 0.065] },
+    lizard: { rate: 1.3, hold: 'arms', cap: [0.924, 0.066, 0.047], bag: [0.025, 0.45, 0.085, 0.061] },
+};
+let badgeMat = null, logoMat = null;
+const MX = 'mixamorig';
+function dressCarrier(root, o, lz, usual) {
+    const id = lz ? 'lizard' : o.model, def = CARRIERS[id], { hips, torso, head, legs, arms, tail, propObj } = root.userData.parts;
+    const r = meshyRig(id, lz && lz !== LIZARD_SKINS[1] ? { key: lz.skin, paint: (map) => scaleTex(map, lz.skin) } : null);
+    if (!r) return;
+    const bag = torso.userData.bag, tongue = head.userData.tongue;
+    strip(root, [bag, propObj, tongue].filter(Boolean));
+    const k = 196 / r.box.max.y, inner = 1 / k;
+    r.obj.scale.setScalar(k);
+    r.obj.position.y = -84;
+    hips.add(r.obj);
+    // the joints move to where this model's are
+    const at = (b) => r.at(MX + b).multiplyScalar(k).add(new THREE.Vector3(0, -84, 0));
+    const spine = at('Spine'), drive = [];
+    const turn = (bone, chain, rest) => drive.push({ i: r.I(MX + bone), chain, rest, q: new THREE.Quaternion() });
+    torso.position.copy(spine);
+    head.position.copy(at('Head')).sub(spine);
+    turn('Spine', [torso]); turn('Head', [torso, head]);
+    const held = new Set();
+    for (const { sh, el, s } of arms) {
+        const side = s > 0 ? 'Right' : 'Left', a = at(side + 'Arm'), e = at(side + 'ForeArm').sub(a);
+        const down = new THREE.Quaternion().setFromUnitVectors(e.clone().normalize(), new THREE.Vector3(0, -Math.cos(0.14), s * Math.sin(0.14)));
+        sh.position.copy(a).sub(spine);
+        el.position.copy(e.applyQuaternion(down));
+        turn(side + 'Arm', [torso, sh], down); turn(side + 'ForeArm', [torso, sh, el], down);
+        if (def.hold) { held.add(r.I(MX + side + 'Arm')); held.add(r.I(MX + side + 'ForeArm')); }
+    }
+    for (const { hip, knee, s } of legs) {
+        const side = s > 0 ? 'Right' : 'Left', a = at(side + 'UpLeg');
+        hip.position.copy(a);
+        knee.position.copy(at(side + 'Leg')).sub(a);
+        turn(side + 'UpLeg', [hip]); turn(side + 'Leg', [hip, knee]);
+    }
+    if (tail) hips.remove(tail);
+    // the lizard logo, on the cap and on the bag
+    badgeMat = badgeMat || patchMaterial(logoBadgeTex()); logoMat = logoMat || patchMaterial(lizardLogoTex());
+    r.wear(patch(id, 'cap', [0, def.cap[0], 0], [-1, 0, 0], def.cap[1], def.cap[2]), badgeMat);
+    if (def.bag) r.wear(patch(id, 'bag', [def.bag[0], def.bag[1], 0], [0, 0, 1], def.bag[2], def.bag[3]), logoMat);
+    if (bag) {
+        bag.parent.remove(bag);
+        if (!def.bag) {
+            const belt = sash(id, -1, 0.42, 0.655, 0.02);
+            r.wear(belt.geo, toon(o.bag, { side: THREE.DoubleSide }));
+            bag.position.copy(belt.bag).add(new THREE.Vector3(0, -0.03, -0.02)); bag.scale.setScalar(inner);
+            Decal(bag, lizardLogoTex(), 25, 18, 0, -1, -7.2).rotation.y = Math.PI;
+            r.pin(bag, MX + 'Hips');
+        }
+    }
+    if (tongue) { tongue.position.set(0.1, 0.812, 0); tongue.scale.set(0.01, inner, inner); r.pin(tongue, MX + 'Head'); }
+    if (propObj) {
+        propObj.parent.remove(propObj);
+        if (!lz) { propObj.position.set(id === 'pablo' ? 0.25 : 0.2, 0.56, 0); propObj.scale.setScalar(inner); r.pin(propObj, MX + 'Spine2'); }
+    }
+    const pose = root.userData.update, turns = [];
+    root.userData.update = function (dt, state) {
+        pose(dt, state);
+        const walking = (state || usual) === 'walk';
+        if (tongue) tongue.scale.x *= inner;
+        if (lz && walking) arms.forEach(({ sh, el, s }, i) => {       // arms out in front, groping
+            const t = performance.now() / 1000 + i * 1.7;
+            sh.rotation.set(s * 0.12, 0, 1.32 + Math.sin(t * 2.3) * 0.16); el.rotation.z = 0.22 + Math.sin(t * 3.1) * 0.14;
+        });
+        for (const d of drive) { turned(d.q, d.chain); if (d.rest) d.q.multiply(d.rest); turns[d.i] = d.q; }
+        r.pose(dt, turns, walking ? 'walk' : null, def.rate, held);
+    };
+}
+// the lizard's scales in another colour: only the light teal of the skin changes
+function scaleTex(map, skin) {
+    const img = map.image, c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height), p = d.data;
+    const to = [skin >> 16, skin >> 8 & 255, skin & 255];
+    for (let i = 0; i < p.length; i += 4) {
+        const r = p[i], g = p[i + 1], b = p[i + 2];
+        if (g < 92 || g - r < 13 || b - r < 3 || (g - r) / g < 0.1 || (g - r) / g > 0.32) continue;   // (the cap is a darker, bluer teal)
+        const l = g / 158;
+        for (let q = 0; q < 3; q++) p[i + q] = Math.min(255, to[q] * l);
+    }
+    ctx.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = map.colorSpace; t.flipY = map.flipY; t.wrapS = map.wrapS; t.wrapT = map.wrapT;
+    return t;
+}
+// The hero dogs. W x H: the size their builder fits them to. `more` adds to a frame.
+const still = new THREE.Quaternion();
+const DOG_LEGS = (front, back, fk, bk) => ({ front, back, fk, bk });
+const DOGS = {
+    corgi: Object.assign(DOG_LEGS('frontUpr', 'rearLwr'), { ear: { L: 'earL_01', R: 'earR_01' } }),
+    bella: Object.assign(DOG_LEGS('frontLwr', 'rearUpr', 'frontHorselink', 'rearLwr'), { ear: { L: 'neck_05', R: 'neck_07' } }),
+    allie: Object.assign(DOG_LEGS('frontUpr', 'rearUpr', 'frontLwr', 'rearLwr'), { ear: { L: 'earL_01', R: 'earR_01' } }),
+    hercules: Object.assign(DOG_LEGS('frontUpr', 'rearUpr'), { ear: { L: 'earL_01', R: 'earR_01' } }),
+};
+function dressDog(id, root, rig, W, H, { body, head, legs, ears, tail, keep, rate }) {
+    const r = meshyRig(id);
+    if (!r) return false;
+    const def = DOGS[id], box = r.box, s = root.userData.fitScale, k = Math.min(W / (box.max.x - box.min.x), H / (box.max.y - box.min.y)) / s;
+    strip(root, keep || []);
+    r.obj.scale.setScalar(k);
+    r.obj.position.set(-rig.position.x / s - body.position.x - (box.min.x + box.max.x) / 2 * k, -rig.position.y / s - body.position.y - box.min.y * k, -rig.position.z / s);
+    body.add(r.obj);
+    const drive = [];
+    const turn = (bone, chain, ease) => {
+        const last = chain[chain.length - 1];
+        last.userData.restInv = last.quaternion.clone().invert();
+        drive.push({ i: r.I(bone), chain, ease, q: new THREE.Quaternion() });
+    };
+    turn('head', [head]);
+    for (const e of ears) turn(def.ear[e.position.z > 0 ? 'R' : 'L'], [head, e]);
+    for (const p of legs) {
+        const side = p.userData.side > 0 ? 'R' : 'L', f = p.userData.front;
+        turn((f ? def.front : def.back) + side, [p], f ? 0.72 : 0.9);       // (a leg with a real shoulder folds sooner)
+        if (p.userData.knee) turn((f ? def.fk : def.bk) + side, [p, p.userData.knee]);
+    }
+    if (tail) turn(r.find('tail1', 'tail2'), [tail]);
+    const pose = root.userData.update, turns = [], shift = [], headX = head.position.x, HEAD = r.I('head');
+    shift[HEAD] = new THREE.Vector3();
+    root.userData.update = function (dt, state) {
+        pose(dt, state);
+        for (const d of drive) { turned(d.q, d.chain); if (d.ease) d.q.slerp(still, 1 - d.ease); turns[d.i] = d.q; }
+        shift[HEAD].x = (head.position.x - headX) / k;
+        const clip = state === 'walk' ? 'run' : !state || state === 'stand' || state === 'idle' ? 'idle' : null;
+        r.pose(dt, turns, clip, clip === 'run' ? rate || 0.85 : 1, null, shift);
+    };
+    return true;
 }
 
 // A walking mail carrier sized to the gameplay box (w x h), facing left.
@@ -714,10 +930,10 @@ export function buildWalker(idx, lizardIdx, costume) {
     if (hooded) {
         const robe = HOOD_ROBES[idx % HOOD_ROBES.length];
         lz = Object.assign({}, lz, { eye: 0xFF4A2A });                     // eyes glow red under the hood
-        o = Object.assign({}, o, { shirt: robe, pants: robe, sleeve: 'long', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0, slim: false });
+        o = Object.assign({}, o, { model: null, shirt: robe, pants: robe, sleeve: 'long', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0, slim: false });
     }
     // bare scales under the costume: no uniform, bag, tie or cap
-    if (egypt) o = Object.assign({}, o, { shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: o.belly ? 1.1 : 0 });
+    if (egypt) o = Object.assign({}, o, { model: null, shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: o.belly ? 1.1 : 0 });
     const human = buildHuman(o, { pose: 'walk', lizard: lz, keepHat: !egypt && lz && idx % 2 === 0 });
     if (egypt) dressEgyptian(human, EGYPT_OUTFITS[idx % EGYPT_OUTFITS.length], o.slim ? 19 : 22);
     if (hooded) { human.userData.skin = lz.skin; human.userData.blinkOff = idx * 1.3; }
@@ -1036,7 +1252,7 @@ function quadLeg(parent, x, y, z, up, low, r, color, hoof) {
 function egyptRider(idx, lizardIdx, outfit, pose) {
     const lz = LIZARD_SKINS[(lizardIdx == null ? idx : lizardIdx) % LIZARD_SKINS.length];
     let o = WALKERS[idx % WALKERS.length];
-    o = Object.assign({}, o, { shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0 });
+    o = Object.assign({}, o, { model: null, shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0 });
     const human = buildHuman(o, { pose, lizard: lz });
     dressEgyptian(human, outfit, o.slim ? 19 : 22);
     return human;
@@ -1404,6 +1620,7 @@ export function buildBella() {
         tail.rotation.y = Math.sin(t * (state === 'walk' ? 14 : 8)) * 0.5;
         tongue.position.y = -17 + Math.sin(t * 14) * 0.8;
     };
+    dressDog('bella', root, rig, 165, 120, { body, head, legs, ears, tail });
     root.userData.update(0.016, 'stand');
     addOutlines(root);
     return root;
@@ -1495,6 +1712,7 @@ export function buildAllie() {
             : state === 'walk' ? Math.sin(t * 11) * 0.18 : (state === 'jump' || state === 'flip' || state === 'fall') ? 0.8 : 0.05;
         tail.rotation.y = Math.sin(t * (state === 'walk' ? 13 : st.float > 0.5 ? 3 : 7)) * 0.55;
     };
+    dressDog('allie', root, rig, 160, 118, { body, head, legs, ears, tail });
     root.userData.update(0.016, 'stand');
     addOutlines(root);
     return root;
@@ -1588,6 +1806,7 @@ export function buildHercules() {
         for (const e of ears) e.rotation.z = -earUp * 0.5 + Math.sin(t * (state === 'glide' ? 40 : 6) + e.position.z) * (state === 'glide' ? 0.12 : 0.03);
         tail.rotation.z = 0.95 + Math.sin(t * (state === 'walk' ? 16 : 5)) * 0.25;
     };
+    dressDog('hercules', root, rig, 128, 118, { body, head, legs, ears, tail, rate: 1 });
     root.userData.update(0.016, 'stand');
     addOutlines(root);
     return root;

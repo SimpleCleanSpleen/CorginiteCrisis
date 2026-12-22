@@ -28,6 +28,8 @@ import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, bu
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
 import { loadMeshyModels, loadMeshyBuildings } from './meshy.js';
+import { loadRigged } from './rigged.js';
+import { clone as cloneModel } from '../vendor/addons/utils/SkeletonUtils.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
 import { sfx, setSfxVolume } from './sfx.js';
 import { music } from './music.js';
@@ -182,8 +184,13 @@ function updateHealthHUD() {
 
 
 // ------------------------------------------------------------------ HEROES
-initHeroes();
-const corgModel = heroModels.corgi, bellaModel = heroModels.bella, hercModel = heroModels.hercules, allieModel = heroModels.allie;
+// (built by castHeroes() once their models have loaded)
+let corgModel, bellaModel, hercModel, allieModel;
+function castHeroes() {
+    initHeroes();
+    corgModel = heroModels.corgi; bellaModel = heroModels.bella; hercModel = heroModels.hercules; allieModel = heroModels.allie;
+    Object.assign(actionApi, { corgModel, bellaModel, hercModel, allieModel });
+}
 let heroOverride = params.get('hero');
 let trainingMode = null; // 'throw' = Super Corg's grab-and-throw drills before level 12, 'basic' = training before level 1, 'bella' = Bella's drills before level 4, 'herc' = Hercules' drills before level 7, 'allie' = Allie's drills before level 9
 const tutHeroFor = (type) => (type && type.startsWith('bella')) ? 'bella' : (type && type.startsWith('herc')) ? 'hercules' : (type && type.startsWith('allie')) ? 'allie' : 'corgi';
@@ -539,7 +546,7 @@ let action = null;
 const captionEl = $('cine-caption'), letterboxEl = $('letterbox'), staticEl = $('static-overlay'), flashEl = $('flash-overlay'), skipEl = $('skip-hint');
 
 const actionApi = {
-    scene: actors, corgModel, bellaModel, hercModel, allieModel, D,
+    scene: actors, D,       // (and the four dogs: castHeroes)
     stageLandmark: (id, x) => world.stageLandmark(id, x),
     stageBuilt: (g, x, w) => world.stageBuilt(g, x, w),
     setTheme: (th) => world.setTheme(th),
@@ -610,9 +617,10 @@ function heroPortrait(hero) {
     ps.background = new THREE.Color(0x0E1A12);
     ps.add(new THREE.AmbientLight(0xffffff, 1.2));
     const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(1, 1, 2); ps.add(dl);
-    const heightOf = (mdl) => { const c = mdl.clone(true); c.scale.setScalar(1); c.rotation.set(0, 0, 0); c.position.set(0, 0, 0); c.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(c); return b.max.y - b.min.y; };
+    const heightOf = (mdl) => { const c = cloneModel(mdl); c.scale.setScalar(1); c.rotation.set(0, 0, 0); c.position.set(0, 0, 0); c.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(c); return b.max.y - b.min.y; };
     const k = hero === 'bella' ? 1 : heightOf(model) / heightOf(bellaModel);
-    const m = model.clone(true);
+    if (model.userData.update) model.userData.update(0.016, 'stand');
+    const m = cloneModel(model);
     m.visible = true; m.scale.setScalar(1); m.position.set(0, 0, 0); m.rotation.set(0, -0.9, 0);
     if (m.userData.update) m.userData.update(0, 'stand');
     ps.add(m);
@@ -2341,9 +2349,10 @@ async function boot() {
     setLoad(30);
     initFirebase();
     resize();
-    initMenu();
     setLoad(45);
-    await loadMeshyModels();   // before the city: its buildings and props use them
+    await Promise.all([loadMeshyModels(), loadRigged()]);   // before the city and the cast, which use them
+    castHeroes();
+    initMenu();
     setLoad(60);
     await world.load();
     setLoad(85);

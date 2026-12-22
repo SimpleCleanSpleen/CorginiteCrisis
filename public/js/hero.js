@@ -11,6 +11,7 @@ import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GRAVITY, FLAP_STRENGTH, BACKGROUND_SCROLL_SPEED, heroStats } from './config.js';
 import { buildCorgi, buildBella, buildHercules, buildAllie } from './models.js';
 import { noOutline } from './toon.js';
+import { clone as cloneModel } from '../vendor/addons/utils/SkeletonUtils.js';   // (copies a model with bones properly)
 import { sfx } from './sfx.js';
 import { makeShadow, placeShadow, spawnParticles } from './fx.js';
 import { truckSurface, spawnBubble, spawnGrumble } from './entities.js';
@@ -23,7 +24,7 @@ export const heroModels = {};
 let shadow = null;
 const ghostPool = [];
 function makeGhost(src) {
-    const g = src.clone(true);
+    const g = cloneModel(src);
     const mat = noOutline(new THREE.MeshBasicMaterial({ color: 0x9FD0C0, transparent: true, opacity: 0.4, depthWrite: false }));
     g.traverse(o => { if (o.isMesh) { o.material = mat; if (o.userData.isHull) o.visible = false; } });
     g.userData.mat = mat;
