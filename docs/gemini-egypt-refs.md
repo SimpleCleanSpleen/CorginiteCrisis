@@ -2,15 +2,15 @@
 
 Attach `docs/egypt-designs.png` and paste everything below the line into Gemini.
 It should make a Google Drive folder called **Corginite Crisis - Egypt and Lizards**
-with 16 images in it, each of which becomes a Meshy model with a skeleton and animations.
+with 17 images in it, each of which becomes a Meshy model with a skeleton and animations.
 
 ---
 
-I attached a picture of designs from my video game. Tiles 5 to 12 are old, crude versions of characters I want redrawn. The three tiles marked STYLE SAMPLE show the finished look that everything must match (copy only their drawing style, not their clothes: the sample lizard has a ripped uniform, and the new lizards must not). Make 16 reference images. Upload all 16 to a new folder in my Google Drive named exactly: Corginite Crisis - Egypt and Lizards
+I attached a picture of designs from my video game. Tiles 5 to 12 are old, crude versions of characters I want redrawn, and tile 17 is a blurry portrait of a character who needs a full body. The two tiles marked STYLE SAMPLE show the finished look that everything must match. Make 17 reference images. Upload all 17 to a new folder in my Google Drive named exactly: Corginite Crisis - Egypt and Lizards
 
 Make one image at a time. One subject per image, never a sheet, grid or collage. Save each as a PNG with exactly the file name given.
 
-STYLE (the same for all 16, they must look like one set):
+STYLE (the same for all 17, they must look like one set):
 - Cartoon video game art in a warm retro 1970s look: chunky, rounded, appealing shapes. Funny villains, not scary ones.
 - Flat cel-shaded colors with solid fills. Bold dark reddish-brown outlines (#5E2C2C), no black lines.
 - No gradients, no photorealism, no fine fur strands, no fine scale or fabric texture.
@@ -46,4 +46,7 @@ The same standing pose and rules as images 11 and 12. The tail is held up and ou
 15. 15_cat_ginger.png - a small sandy orange cat with cream chest and paws, extra large ears, huge mischievous eyes, a blue and gold striped neck scarf.
 16. 16_sphynx_boss.png - THE BOSS: a gigantic hairless sphynx cat queen. Wrinkly pinkish-grey skin, heavy muscular shoulders, enormous bat-like ears, a wrinkled forehead, piercing ice-blue eyes with thick black Egyptian eyeliner, two small fangs showing. She wears a grand blue and gold striped pharaoh headdress with a gold cobra, a huge jeweled collar, gold bands on all four legs and long gold claws. Regal, bored and dangerous.
 
-Before you upload each image, check it: one subject only, nothing cropped, no text, hands empty, no rips in the mail uniforms, legs clearly separated, arms straight out on the lizards. If any check fails, make it again. When you finish, confirm that all 16 files are in the folder "Corginite Crisis - Egypt and Lizards" and list their names.
+THE SPY CHIEF
+17. 17_agent_barklee.png - Agent Barklee, a gruff old pug who runs a secret spy agency. Use tile 17 for his face: heavy wrinkled forehead, big droopy muzzle, folded ears, a deep frown, and a round high-tech eyepatch with a glowing teal lens on a dark strap across his head. The eyepatch covers the eye on the right side of the picture. Ignore the green tint and the stripes in tile 17, and draw him in full color: fawn tan fur, charcoal black muzzle and ears, one tired brown eye. He wears a ragged dark charcoal-green scarf wrapped around his neck and a fitted sage military jacket with a turned-up collar that covers his chest and back only. Stocky barrel-chested pug body, short sturdy legs, a small curled tail. The same four-legged standing pose and rules as images 11 and 12, with the head turned toward the viewer so his whole face and the eyepatch can be seen. Nothing hangs down between his legs.
+
+Before you upload each image, check it: one subject only, nothing cropped, no text, hands empty, no rips in the mail uniforms, legs clearly separated, arms straight out on the lizards. If any check fails, make it again. When you finish, confirm that all 17 files are in the folder "Corginite Crisis - Egypt and Lizards" and list their names.
