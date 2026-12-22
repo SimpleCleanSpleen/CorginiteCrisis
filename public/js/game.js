@@ -15,7 +15,7 @@ import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, m
 import { Obstacle, Lizard, Truck, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
 import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard, tutTabs } from './tutorials.js';
-import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene, postLevel13Cutscene, postLevel14Cutscene } from './story.js';
+import { BARK, BELLA, HERC, say, preLevel1Cutscene, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene, postLevel13Cutscene, postLevel14Cutscene } from './story.js';
 import { BridgeRun } from './bridgeplay.js';
 import { GalaxyRun } from './galaxyplay.js';
 import { getItem, setItem } from './storage.js';
@@ -24,6 +24,7 @@ import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, MESHY_FRONT, MESHY_MID, buildWeeklyGalaxy } from './buildings3d.js';
 import { buildCruiseShip, buildContainerShip, buildBannerPlane, buildNewsChopper } from './vehicles3d.js';
 import { ActionScene } from './cutscene.js';
+import { mysteryPortrait } from './newsroom3d.js';
 import { buildBridgePreview, buildFerret, ferretPortrait } from './bridge3d.js';
 import { DesertRun, buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid, buildGiza } from './desert3d.js';
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, buildAnunnakiClassic } from './underworld3d.js';
@@ -623,8 +624,8 @@ function renderCodecFrame() {
     requestAnimationFrame(fitCodecText);
     const img = $('codec-img');
     img.className = 'codec-portrait';
-    img.src = frame.image === 'FERRET' ? ferretFace() : frame.image.startsWith('PORTRAIT:') ? heroPortrait(frame.image.slice(9)) : frame.image;
-    $('codec-name').style.color = frame.speaker === 'HERCULES' ? '#D9A35C' : frame.speaker === 'BARKY BELLA' ? '#E86A9A' : frame.speaker === 'LADY ALLIE' ? '#A99AF0' : frame.speaker === 'SQUIGGLY' ? '#C98A4E' : frame.speaker === 'CORGI LANE' ? '#E0587A' : frame.speaker === 'BARK KENT' ? '#6FA3E0' : '#679481';
+    img.src = frame.image === 'FERRET' ? ferretFace() : frame.image === 'MYSTERY' ? mysteryPortrait() : frame.image.startsWith('PORTRAIT:') ? heroPortrait(frame.image.slice(9)) : frame.image;
+    $('codec-name').style.color = frame.speaker === 'HERCULES' ? '#D9A35C' : frame.speaker === 'BARKY BELLA' ? '#E86A9A' : frame.speaker === 'LADY ALLIE' ? '#A99AF0' : frame.speaker === 'SQUIGGLY' ? '#C98A4E' : frame.speaker === 'CORGI LANE' ? '#E0587A' : frame.speaker === 'BARK KENT' ? '#6FA3E0' : frame.speaker === 'UNKNOWN CALLER' ? '#7EBE96' : '#679481';
     if (frame.speaker === 'SQUIGGLY') sfx.squiggly(frame.mood || 'chat');
 }
 
@@ -726,7 +727,7 @@ function updateNextBtn() {
 // ------------------------------------------------------------------ tutorials
 function startNextTutorial(isInitial) {
     if (tutorialQueue.length === 0) {
-        if (trainingMode === 'basic') { trainingMode = null; saveTrainingDone(); startGame('NORMAL', null, [], 1); return; }
+        if (trainingMode === 'basic') { trainingMode = null; saveTrainingDone(); withCast(() => playLevel(1)); return; }
         if (trainingMode === 'bella') { trainingMode = null; startGame('NORMAL', null, [], 4); return; }
         if (trainingMode === 'herc') { trainingMode = null; startGame('NORMAL', null, [], 7); return; }
         if (trainingMode === 'allie') { trainingMode = null; startGame('NORMAL', null, [], 9); return; }
@@ -1237,6 +1238,17 @@ function withCast(go) {
     laterCast.then(() => { l.style.display = 'none'; go(); });
 }
 function playLevel(n) {
+    // how it all began: once, before the first go at level 1
+    if (n === 1 && getItem('cc3d_intro') !== '1') {
+        setItem('cc3d_intro', '1');
+        clearEntities();
+        if (corg) corg.hide();
+        hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none'; tutorialProgressHUD.style.display = 'none';
+        hideMenus();
+        music.play('night');
+        startCodecSequence(preLevel1Cutscene, () => startGame('NORMAL', null, [], 1), true);
+        return;
+    }
     if (LEVELS[n] && LEVELS[n].pick && !heroOverride) showHeroPick(n);
     else startGame('NORMAL', null, [], n);
 }
@@ -1281,7 +1293,7 @@ addBtnListener('dev-back-btn', () => {
 });
 // dev page: play any story scene (or the credits), then come back here
 const backToDev = () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; };
-const DEV_CUTS = { pre2: preLevel2Cutscene, post2: postLevel2Cutscene, post3: postLevel3Cutscene, post4: postLevel4Cutscene,
+const DEV_CUTS = { pre1: preLevel1Cutscene, pre2: preLevel2Cutscene, post2: postLevel2Cutscene, post3: postLevel3Cutscene, post4: postLevel4Cutscene,
     post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene, post8: postLevel8Cutscene, post9: postLevel9Cutscene, post10: postLevel10Cutscene, post11: postLevel11Cutscene, post12: postLevel12Cutscene, post13: postLevel13Cutscene, post14: postLevel14Cutscene };
 document.querySelectorAll('.dev-cut-btn').forEach(btn => addBtnListener(null, null, btn, () => {
     devMenu.style.display = 'none';
@@ -2454,9 +2466,9 @@ async function boot() {
     } else if (params.has('cut')) {
         hideMenus();
         const which = params.get('cut');
-        const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene, J: postLevel11Cutscene, K: postLevel12Cutscene, L: postLevel13Cutscene, M: postLevel14Cutscene }[which] || preLevel2Cutscene;
+        const script = { N: preLevel1Cutscene, P: preLevel1Cutscene.slice(-1), B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene, J: postLevel11Cutscene, K: postLevel12Cutscene, L: postLevel13Cutscene, M: postLevel14Cutscene }[which] || preLevel2Cutscene;
         startCodecSequence(script, initMenu);
-        const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '4' : '0'), 10);
+        const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '5' : '0'), 10);
         for (let i = 0; i < skip; i++) advanceCodec();
     } else if (params.has('tut')) startGame('TUTORIAL', null, params.get('tut').split(','));
     else if (params.has('train')) { const w = params.get('train'); if (w === 'bella') startBellaTraining(); else if (w === 'herc') startHercTraining(); else if (w === 'allie') startAllieTraining(); else if (w === 'throw') startThrowTraining(); else startTraining(); }

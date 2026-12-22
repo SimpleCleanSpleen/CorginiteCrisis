@@ -10,9 +10,23 @@ export const LANE = { type: 'dialogue', speaker: 'CORGI LANE', image: 'PORTRAIT:
 export const KENT = { type: 'dialogue', speaker: 'BARK KENT', image: 'PORTRAIT:kent' };
 const squig = (text, mood) => Object.assign({}, SQUIGGLY, { text, mood });
 export const say = (who, text) => Object.assign({}, who, { text });
+export const CALLER = { type: 'dialogue', speaker: 'UNKNOWN CALLER', image: 'MYSTERY' };
+// Before level 1: a late night at the newsroom, a mystery call (it's Barklee: he owns up
+// after the level), a mailman who blinks sideways, and a phone booth
+export const preLevel1Cutscene = [
+    { type: 'action3d', part: 'N' },
+    say(KENT, "Weekly Galaxy, Bark Kent speaking."),
+    say(CALLER, "Don't talk. Listen. Ten letters go out at sunrise. Not one of them will ever be delivered."),
+    say(KENT, "Golly. Is one of them the Chief's paycheck?"),
+    say(CALLER, "This is bigger than a paycheck. Follow the mail, Mr. Kent. And don't trust anybody in the uniform."),
+    say(KENT, "Who is this? How do you know my name?"),
+    say(CALLER, "It's on your nameplate. Now look out the window."),
+    { type: 'action3d', part: 'P' },
+];
 // Before level 2: Barklee's briefing, cut off by the ambush (level 2 IS the ambush)
 export const preLevel2Cutscene = [
-    say(BARK, "Hmph. So you're the 'Super Corg' I've been hearing about. You can call me Agent Barklee, and you need to listen up before you get yourself clipped."),
+    say(BARK, "Hmph. Ten for ten. Not bad, Mr. Kent. Yes, that was me on the phone. The name's Agent Barklee."),
+    say(BARK, "Relax, your secret's safe with me. Though next time you change in a phone booth, mind the cape. I had to know you'd follow the mail before I told you the rest. So listen up, before you get yourself clipped."),
     say(BARK, "You think you're the first one to notice something is rotten in the neighborhood? You've been running around snagging those ten pieces of mail trying to piece it together, but the top brass of the dog world has known the truth since pre-history. Humanity completely forgot, but we never did. It all started 5,000 years ago when the first scales infiltrated the Mesopotamian courier networks..."),
     say(BARK, "...They realized back then that whoever controls the distribution of written scrolls controls the flow of information itself. They traded their desert sands for bureaucratic marble, weaving themselves into the very fabric of human infrastructure. Humanity grew lazy, blind, and dependent on the system, completely forgetting the ancient cold-blooded threat right beneath their noses. But our ancestors\u2014the first Pharaoh hounds, the imperial guardians\u2014we watched them adapt from parchment to post offices."),
     say(BARK, "Now, they're using modern tracking data and logistics to map out every human stronghold, preparing for the final harvest. And you sticking your furry nose into those ten envelopes just tipped them off that someone was finally waking up\u2014"),

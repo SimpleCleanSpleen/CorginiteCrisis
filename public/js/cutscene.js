@@ -1,4 +1,7 @@
 // Staged 3D cutscenes.
+//  N  (before level 1): late at The Weekly Galaxy, the Chief wants his paycheck, and
+//                       Bark Kent's phone rings.
+//  P  (after the call): a mailman blinks sideways, and Bark Kent finds a phone booth.
 //  A  (before level 2): Barklee's call cuts to static, the mail carriers close in
 //                       and rip off their disguises. Super Corg springs into action...
 //  B  (after level 2):  the reptilians overwhelm the perimeter, then Barklee's
@@ -14,12 +17,13 @@ import * as THREE from 'three';
 import { buildWalker, buildTennisBall, buildMailTruck, bubbleTexture, LIZARD_SKINS, buildCorgi, buildDrone } from './models.js';
 import { buildWeeklyGalaxy } from './buildings3d.js';
 import { GROUND_Y } from './world.js';
-import { noOutline, disposeModel, G, B, Cy, Tor, addOutlines, toon } from './toon.js';
+import { PAL, noOutline, disposeModel, G, B, Cy, Tor, addOutlines, toon } from './toon.js';
 import { sfx } from './sfx.js';
 import { buildMothership } from './boss.js';
 import { heroModelScale } from './config.js';
 import { setGhostLook, ghostFlicker } from './hero.js';
 import { buildBridgeSpan, buildFerret, BRIDGE } from './bridge3d.js';
+import { buildNewsroom, buildPhoneBooth, buildStreetlight, buildEyePanel, buildGlasses, buildTie, buildJacket } from './newsroom3d.js';
 import { buildGiza, buildPyramid, buildSphinx, buildPalm, buildObelisk, buildDune, buildTempleRuin } from './desert3d.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3;
@@ -50,13 +54,173 @@ export class ActionScene {
         this.beatIdx = 0;
         this.done = false;
         a.letterbox(true);
-        if (this.part === 'A') this.setupA();
+        if (this.part === 'N') this.setupN();
+        else if (this.part === 'P') this.setupP();
+        else if (this.part === 'A') this.setupA();
         else if (this.part === 'B') this.setupB();
         else if (this.part === 'C') this.setupC();
         else if (this.part === 'E') this.setupE();
         else if (this.part === 'F') this.setupF();
         else if (this.part === 'K') this.setupK();
         else this.setupD();
+    }
+
+    // a newsroom corgi: walks to walkTo, otherwise stands (they're moved in this.ticks)
+    addDog(who, x, z, face) {
+        const m = buildCorgi({ who });
+        m.scale.setScalar(heroModelScale('corgi') * (who === 'chief' ? 1.12 : 1));
+        this.group.add(m);
+        const d = { m, x, y: GROUND_Y, z, face, walkTo: null, speed: 300, talkT: 0 };
+        this.ticks.push((dt) => {
+            let state = 'stand';
+            if (d.walkTo != null) {
+                const k = d.walkTo - d.x;
+                if (Math.abs(k) > d.speed * dt) { d.x += Math.sign(k) * d.speed * dt; d.face = Math.sign(k); state = 'walk'; } else { d.x = d.walkTo; d.walkTo = null; }
+            } else if (d.talkT > 0) state = 'talk';
+            d.talkT -= dt;
+            m.position.set(d.x, d.y, d.z);
+            m.rotation.set(0, d.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
+            m.userData.update(dt, state);
+        });
+        return d;
+    }
+    dogSays(d, word, style) { d.talkT = 1; this.say(word, d.x + 50, 165, style); }
+
+    // ---------------------------------------------------------------- part N: a late night at The Weekly Galaxy
+    setupN() {
+        const a = this.api;
+        this.length = 12.2;
+        a.setTheme('day');       // (the lights are on in here; the night is outside the window)
+        if (a.showCity) { a.showCity(false); this.cityHidden = true; }
+        this.corg.hidden = true;
+        this.captions = [
+            [0.2, 'Late one night at The Weekly Galaxy, one reporter is still at his desk.'],
+            [2.6, 'No mail in town for a week. Not even a paycheck.'],
+            [7.9, '[SFX: RING! RING!]'],
+        ];
+        const room = buildNewsroom();
+        room.position.y = GROUND_Y;
+        this.group.add(room);
+        this.ticks = [(dt) => room.userData.update(dt)];
+        const kent = this.addDog('kent', -70, 20, 1), chief = this.addDog('chief', 700, 30, -1);
+        const ring = () => { room.userData.ringing = true; sfx.ring(); this.say('RING!', -190, 210); };
+        this.beats = [
+            [0.4, () => { chief.walkTo = 150; }],
+            [1.5, () => this.dogSays(chief, 'KENT!', 'grump')],
+            [2.8, () => this.dogSays(chief, "Where's my PAYCHECK?!", 'grump')],
+            [4.3, () => this.dogSays(kent, "Golly, Chief! The mail's late!")],
+            [5.7, () => this.dogSays(chief, 'Then find out WHY!', 'grump')],
+            [7.0, () => { chief.walkTo = 900; }],
+            [7.9, ring],
+            [8.7, () => { room.userData.ringing = false; kent.face = -1; }],
+            [9.4, ring],
+            [10.1, () => { room.userData.ringing = false; }],
+            [10.5, () => { room.userData.up = true; sfx.click(); this.dogSays(kent, 'Hello?'); }],
+            [12.1, () => a.setTheme('night')],
+        ];
+        a.setCameraTarget(new THREE.Vector3(20, -250, a.D * 0.5), new THREE.Vector3(20, -318, 0));
+    }
+
+    // ---------------------------------------------------------------- part P: the mailman, and the phone booth
+    setupP() {
+        const a = this.api;
+        this.length = 18;
+        a.setTheme('night');
+        this.corg.hidden = true;
+        this.captions = [
+            [0.2, 'Down on the street, a mailman stands under the light, looking up.'],
+            [2.7, 'He blinks.'],
+            [4.1, 'Sideways.'],
+            [6.2, 'Bark Kent knows just what to do. He needs a phone booth.'],
+            [9.7, '[SFX: RUSTLE! THUMP! BONK!]'],
+            [11.6, 'SUPER CORG!'],
+            [13.0, '...has his cape stuck in the door.'],
+            [16.4, 'Ten letters go out at sunrise. Follow the mail!'],
+        ];
+        const BZ = -50;
+        const lamp = buildStreetlight(); lamp.position.set(-130, GROUND_Y, -90); this.group.add(lamp);
+        const booth = buildPhoneBooth(); booth.position.set(230, GROUND_Y, BZ); this.group.add(booth);
+        const bx = booth.position.x, u = booth.userData;
+        const man = this.addWalker(1, -50, -50, false); man.z = -40; man.state = 'stand'; man.face = -1;
+        this.ticks = [];
+        const kent = this.addDog('kent', -900, 40, 1);
+        const panel = buildEyePanel(); panel.visible = false; this.group.add(panel);
+        const P = { open: 1, want: 1, shake: 0, blinkT: null, panelT: null, yank: null, fly: [] };
+        // the cape, stretched from the door to his collar
+        const cape = B(this.group, PAL.cape, 1, 24, 4, 0, 0, 0); cape.visible = false;
+        cape.geometry = new THREE.BoxGeometry(1, 1, 1);
+        const cp = cape.geometry.attributes.position; for (let i = 0; i < cp.count; i++) if (cp.getX(i) < 0) cp.setY(i, cp.getY(i) * 0.3);
+        const toss = (m, vx, vy) => { m.position.set(bx - 10, GROUND_Y + 130, BZ + 70); this.group.add(m); P.fly.push({ m, vx, vy, s: (Math.random() - 0.5) * 14 }); sfx.toss(); };
+        this.ticks.push((dt) => {
+            const t = this.t, c = this.corg;
+            P.open += (P.want - P.open) * Math.min(1, dt * 16);
+            u.swing(P.open);
+            booth.position.x = bx + (P.shake ? Math.sin(t * 47) * 5 : 0);
+            booth.rotation.z = P.shake ? Math.sin(t * 39) * 0.035 : 0;
+            u.glow.material.opacity = P.shake ? 0.35 + Math.sin(t * 30) * 0.2 : Math.max(0, u.glow.material.opacity - dt * 2);
+            if (P.panelT != null) {
+                P.panelT += dt;
+                const s = Math.min(1, P.panelT * 6);
+                panel.visible = true;
+                panel.scale.setScalar(340 * s);
+            }
+            if (P.blinkT != null) {
+                P.blinkT += dt;
+                const k = P.blinkT / 0.9;
+                panel.userData.blink(k >= 1 ? 0 : Math.max(0.03, Math.pow(Math.sin(k * Math.PI), 0.7)));
+                if (k >= 1) P.blinkT = null;
+            }
+            for (const f of P.fly) {
+                if (f.done) continue;
+                f.vy -= 1100 * dt; f.m.position.x += f.vx * dt; f.m.position.y += f.vy * dt; f.m.position.z += 40 * dt; f.m.rotation.z += f.s * dt;
+                if (f.m.position.y < GROUND_Y + 10) { f.m.position.y = GROUND_Y + 10; f.done = true; }
+            }
+            if (P.yank != null) {
+                // strains to the right, and gets pulled back, three times
+                P.yank += dt;
+                const q = (P.yank % 0.75) / 0.75, out = q < 0.6 ? Math.sin(q / 0.6 * Math.PI / 2) : Math.max(0, 1 - (q - 0.6) / 0.25);
+                c.x = P.homeX + out * 70; c.y = GROUND_Y + out * 34; c.state = q < 0.6 ? 'jump' : 'stand'; c.face = 1;
+                if (q < 0.6) P.tug = false; else if (!P.tug) { P.tug = true; sfx.thwack(); }
+            }
+            cape.visible = !!P.caught;
+            if (P.caught) {
+                const x0 = booth.position.x + u.edge.x, y0 = GROUND_Y + u.edge.y, x1 = c.x - 4, y1 = c.y + 56, z0 = BZ + u.edge.z, z1 = 30;
+                cape.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+                cape.scale.x = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+                cape.rotation.set(0, -Math.atan2(z1 - z0, x1 - x0), Math.atan2(y1 - y0, Math.hypot(x1 - x0, z1 - z0)), 'YXZ');
+            }
+        });
+        const c = this.corg;
+        this.beats = [
+            [2.3, () => { panel.position.set(-10, -262, 160); P.panelT = 0; sfx.pop(); }],
+            [3.4, () => { P.blinkT = 0; sfx.pop(); }],
+            [5.5, () => { P.panelT = null; panel.visible = false; man.tx = 1700; man.state = 'walk'; a.setCameraTarget(new THREE.Vector3(230, -230, a.D * 0.52), new THREE.Vector3(230, -318, 0)); }],
+            [5.9, () => { kent.speed = 520; kent.walkTo = bx - 190; }],
+            [7.6, () => { this.dogSays(kent, 'This looks like a job for...'); }],
+            [9.0, () => { kent.walkTo = bx - 8; kent.speed = 620; sfx.dash(); }],
+            [9.35, () => { kent.m.visible = false; P.want = 0; sfx.thwack(); }],
+            [9.7, () => { P.shake = 1; toss(buildGlasses(), -190, 420); }],
+            [10.2, () => { toss(buildTie(), 210, 480); sfx.rip(); }],
+            [10.6, () => { this.say('Ow!', bx - 30, 270); }],
+            [10.9, () => { toss(buildJacket(), -260, 380); }],
+            [11.5, () => {
+                P.shake = 0; P.want = 1; P.open = 1;
+                a.flashScreen(); a.shake(8); sfx.fanfare();
+                a.spawnParticles(bx, GROUND_Y + 90, BZ + 80, [0xF7E3A9, 0xFFFFFF, 0xD9505A], 24, 8);
+                c.hidden = false; c.x = bx; c.y = GROUND_Y + 10; this.corgJump(null, bx + 135);
+            }],
+            [12.0, () => { P.want = 0; sfx.thwack(); }],
+            [12.35, () => { P.caught = true; }],
+            [12.9, () => { P.homeX = c.x; P.yank = 0; c.air = false; c.biteT = 0; }],
+            [13.5, () => this.say('Bork?', bx + 220, 200)],
+            [15.1, () => { P.yank = null; P.want = 1; P.caught = false; c.y = GROUND_Y; this.corgJump(null, bx + 250); sfx.rip(); a.shake(5); }],
+            [16.0, () => this.say('Bork!', bx + 270, 190)],
+            [16.5, () => {
+                c.flight = { t: 0, dur: 2.6, p0: new THREE.Vector3(c.x, GROUND_Y, 30), p1: new THREE.Vector3(c.x + 260, GROUND_Y + 60, 30), p2: new THREE.Vector3(c.x + 1100, GROUND_Y + 1100, -300) };
+                sfx.jump(); sfx.dash();
+            }],
+        ];
+        a.setCameraTarget(new THREE.Vector3(-10, -240, a.D * 0.46), new THREE.Vector3(-10, -308, 0));
     }
 
     // ---------------------------------------------------------------- part A

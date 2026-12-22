@@ -108,6 +108,7 @@ export const sfx = {
     jump() { tone('sine', 320, 640, 0.11, 0.05); },
     dash() { noise(0.28, 'bandpass', 3200, 0.14, 0.9, 0, 900); tone('sine', 500, 900, 0.12, 0.03); },
     lunge() { noise(0.14, 'bandpass', 2600, 0.12, 1.2, 0, 1400); tone('square', 260, 110, 0.09, 0.07, 0.06); noise(0.05, 'highpass', 3000, 0.12, 1, 0.07); },
+    ring() { for (let i = 0; i < 9; i++) { tone('square', 1480, 1480, 0.045, 0.028, i * 0.075); tone('triangle', 1180, 1180, 0.045, 0.05, i * 0.075 + 0.037); } },
     static() { noise(0.7, 'highpass', 3000, 0.12); },
     // lizard: breathy hiss that sweeps down, with a little rattle
     hiss() { noise(0.7, 'highpass', 6500, 0.1, 0.7, 0, 2600); noise(0.25, 'bandpass', 4200, 0.05, 6, 0.1); },

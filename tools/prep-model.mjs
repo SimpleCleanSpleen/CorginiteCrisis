@@ -12,6 +12,8 @@
 // `above`, what's below by `below`, and
 // anything lower than y2 by `lowest` (y,above,below,y2,lowest; the saucer: 0.238,0.72,0.5,-0.33,0.2).
 // --mirror swaps left and right (the news chopper: its open door has to face us, nose to the right).
+// --part=front,z (or back,z) keeps only what's in front of (or behind) the depth z, cut clean across: the
+// phone booth and its open door come as one, and the door has to swing.
 // Needs: npm i --no-save @gltf-transform/core @gltf-transform/functions @gltf-transform/extensions sharp
 // (three.js itself doesn't: the game loads the result with public/vendor/addons).
 import { NodeIO } from '@gltf-transform/core';
@@ -34,6 +36,24 @@ if (process.argv.includes('--mirror')) for (const m of doc.getRoot().listMeshes(
     const ix = p.getIndices(), t = ix.getArray();
     for (let i = 0; i < t.length; i += 3) { const q = t[i]; t[i] = t[i + 1]; t[i + 1] = q; }
     ix.setArray(t);
+}
+const [half, zCut] = (process.argv.find(a => a.startsWith('--part=')) || '').slice(7).split(',');
+if (half) for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) {
+    // clip every triangle at the plane: a corner on the wrong side slides back along its edges
+    const sems = p.listSemantics(), at = sems.map(s => p.getAttribute(s)), P = sems.indexOf('POSITION'), sign = half === 'front' ? 1 : -1;
+    const ix = p.getIndices().getArray(), verts = at.map(() => []), side = (c) => sign * (c[P][2] - zCut);
+    const put = (c) => c.forEach((v, k) => verts[k].push(...v));
+    for (let i = 0; i < ix.length; i += 3) {
+        const tri = [0, 1, 2].map(j => at.map(a => a.getElement(ix[i + j], []))), poly = [];
+        tri.forEach((a, j) => {
+            const b = tri[(j + 1) % 3], da = side(a), db = side(b);
+            if (da >= 0) poly.push(a);
+            if (da >= 0 !== db >= 0) { const t = da / (da - db); poly.push(a.map((v, k) => v.map((x, n) => x + (b[k][n] - x) * t))); }
+        });
+        for (let j = 2; j < poly.length; j++) { put(poly[0]); put(poly[j - 1]); put(poly[j]); }
+    }
+    at.forEach((a, k) => a.setArray(new Float32Array(verts[k])));
+    p.getIndices().setArray(Uint32Array.from({ length: verts[P].length / 3 }, (_, i) => i));
 }
 if (squash.length > 2) for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) {
     const [y, above, below, y2 = -Infinity, lowest = 1] = squash, pos = p.getAttribute('POSITION'), nor = p.getAttribute('NORMAL'), v = [];
