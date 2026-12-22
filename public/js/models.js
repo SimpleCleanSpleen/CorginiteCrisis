@@ -782,7 +782,7 @@ export function buildHuman(o, opts) {
 // logo goes on the cap (y up it, w x h, in the model's units) and, for the two whose bag
 // is part of the model, on the bag. The rest get a strap and a bag of their own.
 const CARRIERS = {
-    pete: { rate: 0.9, cap: [0.874, 0.086, 0.058], bag: [0.02, 0.392, 0.105, 0.075] },
+    pete: { rate: 1.3, cap: [0.874, 0.086, 0.058], bag: [0.02, 0.392, 0.105, 0.075] },
     carla: { rate: 1.3, hold: 'arms', cap: [0.899, 0.08, 0.056] },
     sam: { rate: 1.5, cap: [0.918, 0.07, 0.05] },
     rita: { rate: 1.2, cap: [0.91, 0.07, 0.05] },

@@ -15,7 +15,7 @@ import { toon, noOutline, skinnedOutlineMaterial } from './toon.js';
 // Raise v when a file is replaced: the service worker keeps old files for good.
 export const RIGGED = {
     corgi: {}, bella: {}, hercules: {}, allie: {}, ferret: {},
-    pete: {}, carla: {}, sam: {}, rita: {}, pablo: {}, lizard: {},
+    pete: { v: 2 }, carla: {}, sam: {}, rita: {}, pablo: {}, lizard: {},
 };
 const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);   // the files face +z, the game's cast +x
 const protos = new Map();
