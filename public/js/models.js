@@ -981,6 +981,50 @@ function dressDog(id, root, rig, W, H, { body, head, legs, ears, tail, keep, rat
     return true;
 }
 
+// Keeps both of his hands on the cart's handle, however he leans and bobs along: after his
+// walk has been posed, each arm is bent at the elbow so that its wrist comes to the bar.
+const HANDLE = { x: 69, y: 101, z: 17 };
+function holdHandle(root, r) {
+    const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+    const arms = [], m = new THREE.Matrix4();
+    // fingers along f, palm toward n (squared up to f)
+    const facing = (f, n) => { const x = f.clone().normalize(), y = n.clone().addScaledVector(x, -n.dot(x)).normalize(); return Q().setFromRotationMatrix(m.makeBasis(x, y, x.clone().cross(y))); };
+    for (const [side, s] of [['Right', 1], ['Left', -1]]) {
+        const [up, fore, hand] = ['Arm', 'ForeArm', 'Hand'].map(n => r.obj.getObjectByName(MX + side + n));
+        if (!up || !fore || !hand) continue;
+        // the hand over the bar, palm down (at rest the arms are held out, palms to the floor)
+        const lies = facing(r.at(MX + side + 'Hand').sub(r.at(MX + side + 'ForeArm')), new THREE.Vector3(0, -1, 0));
+        const grip = facing(new THREE.Vector3(0.8, -0.6, -s * 0.12), new THREE.Vector3(-0.6, -0.8, 0)).multiply(lies.invert()).multiply(r.rest(MX + side + 'Hand'));
+        arms.push({ up, fore, hand, s, grip });
+    }
+    const A = V(), E = V(), H = V(), T = V(), dir = V(), pole = V(), from = V(), to = V(), q = Q(), w = Q(), p = Q(), rootQ = Q();
+    // turns a bone so that what lies along `from` lies along `to` (both in the world)
+    const aim = (bone) => {
+        q.setFromUnitVectors(from.normalize(), to.normalize());
+        bone.getWorldQuaternion(w); bone.parent.getWorldQuaternion(p);
+        bone.quaternion.copy(p.invert().multiply(q).multiply(w));
+        bone.updateWorldMatrix(false, true);
+    };
+    return () => {
+        root.updateWorldMatrix(true, true);
+        root.getWorldQuaternion(rootQ);
+        for (const { up, fore, hand, s, grip } of arms) {
+            up.getWorldPosition(A); fore.getWorldPosition(E); hand.getWorldPosition(H);
+            const a = A.distanceTo(E), b = E.distanceTo(H);
+            // the wrist sits just behind the bar and above it, the palm on top
+            root.localToWorld(T.set(HANDLE.x - 9, HANDLE.y + 10.5, s * HANDLE.z));
+            dir.copy(T).sub(A);
+            const c = Math.min(dir.length(), (a + b) * 0.995), x = (a * a - b * b + c * c) / (2 * c), h = Math.sqrt(Math.max(0, a * a - x * x));
+            dir.normalize();
+            pole.set(-0.2, -1, s * 0.35).applyQuaternion(rootQ).addScaledVector(dir, -pole.dot(dir)).normalize();
+            to.copy(dir).multiplyScalar(x).addScaledVector(pole, h); from.copy(E).sub(A); aim(up);
+            fore.getWorldPosition(E); hand.getWorldPosition(H);
+            from.copy(H).sub(E); to.copy(T).sub(E); aim(fore);
+            hand.quaternion.copy(fore.getWorldQuaternion(p).invert().multiply(rootQ).multiply(grip));
+        }
+    };
+}
+
 // A walking mail carrier sized to the gameplay box (w x h), facing left.
 // costume 'egypt' dresses a lizard for the desert levels (see dressEgyptian),
 // 'hooded' for the descent into hell (see dressHooded).
@@ -1035,11 +1079,12 @@ export function buildWalker(idx, lizardIdx, costume) {
         root.userData.fitScale = holder.scale.x;
     } else fitBottom(root, holder, 150, 182);
     const roll = o.prop === 'push' && !lz ? giveCart(root) : null;
+    const grab = roll && human.userData.rigged ? holdHandle(root, human.userData.rigged) : null;
     root.userData.human = human;
     // climbing: climbRate in (rounds a second), climbSurge / climbSway out; climbTravel: how far a round goes
     const u = root.userData, hu = human.userData;
     u.climbTravel = (hu.climbTravel || 0) * holder.scale.x;
-    u.update = (dt, state) => { hu.climbRate = u.climbRate; hu.update(dt, state || 'walk'); u.climbSurge = hu.climbSurge; u.climbSway = hu.climbSway; if (roll && (!state || state === 'walk')) roll(dt); };
+    u.update = (dt, state) => { hu.climbRate = u.climbRate; hu.update(dt, state || 'walk'); u.climbSurge = hu.climbSurge; u.climbSway = hu.climbSway; if (roll && (!state || state === 'walk')) { roll(dt); if (grab) grab(); } };
     addOutlines(root);
     return root;
 }

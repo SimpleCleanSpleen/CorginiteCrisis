@@ -258,6 +258,7 @@ export function rig(id, look) {
         obj, box: proto.box, I,
         find: (...names) => names.find(n => proto.index.has(n)),
         at: (name) => proto.bones[I(name)].pos.clone(),
+        rest: (name) => proto.bones[I(name)].world.clone(),        // which way it's turned, standing at rest
         // put something on a bone, placed as if the model stood at rest
         pin(o, name) {
             const b = proto.bones[I(name)], inv = b.world.clone().invert(), holder = new THREE.Group();

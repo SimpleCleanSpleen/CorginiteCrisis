@@ -124,7 +124,7 @@ export class Obstacle {
             } else if (inDesert()) inner = buildWalker(v, skin(), 'egypt');
             else inner = buildWalker(v, this.lizard ? Math.floor(Math.random() * LIZARD_SKINS.length) : null);
             inner.scale.setScalar(this.h / 187);
-            inner.position.y = -this.h / 2 + 10;
+            inner.position.y = -this.h / 2 + 20;      // feet on the road
             inner.rotation.y = -Math.PI + 0.3;
         } else {
             const v = this.variant != null ? this.variant : Math.floor(Math.random() * BIKERS.length);
@@ -134,7 +134,7 @@ export class Obstacle {
                 if (this.speedMult) { this.speedMult = 2; this.x += 190; }
             } else inner = buildBiker(v, this.lizard ? Math.floor(Math.random() * LIZARD_SKINS.length) : null);
             inner.scale.setScalar(this.h / 187);
-            inner.position.y = -this.h / 2 + 10;
+            inner.position.y = -this.h / 2 + 20;      // feet on the road
             inner.rotation.y = -Math.PI + 0.3;
         }
         this.inner = inner;
@@ -314,7 +314,7 @@ export class Lizard {
         this.pivot = new THREE.Group();
         this.inner = buildWalker(Math.floor(Math.random() * WALKERS.length), skin(), inDesert() ? 'egypt' : undefined);
         this.inner.scale.setScalar(this.h / 187);
-        this.inner.position.y = -this.h / 2 + 10;
+        this.inner.position.y = -this.h / 2 + 20;      // feet on the road
         this.pivot.add(this.inner);
         G.actors.add(this.pivot);
         this.shadow = makeShadow();
