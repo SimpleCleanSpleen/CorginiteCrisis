@@ -9,6 +9,8 @@
 //  buildPalm(h, lean)         date palm
 //  buildColumn(h, broken)     lotus column, optionally snapped off
 //  buildTempleRuin()          two columns and a carved lintel, plus rubble
+//  buildMonument(id, k, ry)   one of the Meshy models by name: also steppyramid, ruins, pylon,
+//                             colossus, cattemple, cliff, mudhouse, market, domes, tents
 //  buildDune(w, h)            a soft sand dune
 //  DesertRun                  the whole scene, scrolling by (dusk: at sunset)
 //  buildDesertPreview()       dev preview (?viewer=1&solo=desert)
@@ -16,6 +18,7 @@
 // Units are world units like the street: ground at GROUND_Y, z toward camera.
 import * as THREE from 'three';
 import { toon, noOutline, G as Grp, S, B, Cy, Co, Tor, addOutlines, shade, disposeModel } from './toon.js';
+import { meshy } from './meshy.js';
 import { GROUND_Y } from './world.js';
 import { buildWalker, buildChariot, buildCamelRider } from './models.js';
 
@@ -116,6 +119,18 @@ function skyTex(dusk) {
 }
 
 // ------------------------------------------------------------------ pieces
+// A Meshy model (meshy.js, MESHY_DESERT) k times its usual size and turned by ry, or null
+// if it hasn't loaded: the first builders below then make their own.
+export function buildMonument(id, k, ry) {
+    const m = meshy(id);
+    if (!m) return null;
+    const [w, , d] = m.userData.size, c = Math.abs(Math.cos(ry || 0)), s = Math.abs(Math.sin(ry || 0)), root = new THREE.Group();
+    k = k || 1;
+    m.scale.setScalar(k); m.rotation.y = ry || 0;
+    root.add(m);
+    root.userData.width = (w * c + d * s) * k;
+    return root;
+}
 function flatGeo(geo) { const g = geo.toNonIndexed(); g.computeVertexNormals(); return g; }
 // Big cartoon blocks in horizontal courses, outlined in the game's brown.
 function blockTex() {
@@ -183,6 +198,8 @@ function pyramidGeo(base, h, uRep, vRep) {
 }
 export function buildPyramid(size, opts) {
     opts = opts || {};
+    const made = buildMonument('pyramid', size / 1000, 0.5);
+    if (made) return made;
     const root = new THREE.Group();
     const h = size * 0.64;
     const body = Grp(root);
@@ -228,6 +245,8 @@ export function buildGiza(scale) {
 }
 
 export function buildSphinx() {
+    const made = buildMonument('sphinx', 1, 0.95);
+    if (made) return made;
     const root = new THREE.Group();
     const rig = Grp(root);
     const SK = 0xDDB27A, SKD = 0xC79A62;
@@ -279,6 +298,8 @@ export function buildSphinx() {
 
 export function buildObelisk(h) {
     h = h || 520;
+    const made = buildMonument('obelisk', h / 460, 0.3);
+    if (made) return made;
     const root = new THREE.Group();
     const gt = glyphTex();
     const sideMat = texMat('obelisk', gt);
@@ -296,6 +317,8 @@ export function buildObelisk(h) {
 
 export function buildPalm(h, lean) {
     h = h || 300; lean = lean || 0;
+    const made = buildMonument('palm', h / 290, lean * 0.08);         // (each turned its own way)
+    if (made) return made;
     const root = new THREE.Group();
     const trunk = Grp(root);
     const n = 9;
@@ -323,6 +346,8 @@ export function buildPalm(h, lean) {
 
 export function buildColumn(h, broken) {
     h = h || 300;
+    const made = broken ? null : buildMonument('column', h / 290);
+    if (made) return made;
     const root = new THREE.Group();
     const r = 30;
     const shaftH = broken ? h * 0.55 : h;
@@ -346,6 +371,8 @@ export function buildColumn(h, broken) {
 }
 
 export function buildTempleRuin() {
+    const made = buildMonument('ruins');
+    if (made) return made;
     const root = new THREE.Group();
     const H = 320;
     for (const x of [-150, 150]) { const c = buildColumn(H, false); c.position.x = x; root.add(c); }
@@ -427,14 +454,19 @@ export class DesertRun {
             this.rows.push({ items, W: Wt });
         };
         const palm = () => buildPalm(280 + r() * 80, (r() - 0.5) * 80);
-        row(-6200, [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildDune(2400, 260)], [100, 900], [() => buildGiza(), () => buildPyramid(1100, { gold: true })]);
-        row(-3600, [() => buildPyramid(700), () => buildDune(1400, 180), () => buildDune(1000, 140), () => buildPalm(320, 30)], [80, 500]);
+        // the town and the monuments; without the models, a plainer desert
+        const has = !!meshy('cattemple'), M = (id, k, ry) => () => buildMonument(id, (k || 1) * (0.94 + r() * 0.12), ry != null ? ry : (r() - 0.5) * 0.7);
+        const some = (list, plain) => has ? list : plain;
+        row(-6200, some([() => buildPyramid(1500), () => buildPyramid(1100), M('steppyramid', 1.5), () => buildDune(2400, 260), M('cliff', 1.2)], [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildDune(2400, 260)]), [100, 900], [() => buildGiza(), () => buildPyramid(1100, { gold: true })]);
+        row(-3600, some([M('steppyramid'), () => buildDune(1400, 180), M('cliff', 0.75), () => buildDune(1000, 140), M('pylon', 1.2), palm, M('domes', 1.2)], [() => buildPyramid(700), () => buildDune(1400, 180), () => buildDune(1000, 140), () => buildPalm(320, 30)]), [80, 500]);
         if (dusk) {
-            row(-1700, [() => buildTempleRuin(), () => buildObelisk(600), () => buildDune(900, 110)], [150, 420], [() => buildTempleRuin(), () => buildSphinx(), () => buildTempleRuin()]);
+            row(-1700, some([M('temple'), M('colossus'), () => buildTempleRuin(), () => buildObelisk(600), M('pylon')], [() => buildTempleRuin(), () => buildObelisk(600), () => buildDune(900, 110)]), [150, 420],
+                some([M('colossus', 1, 0.35), M('cattemple', 1.25, 0), M('colossus', 1, -0.35)], [() => buildTempleRuin(), () => buildSphinx(), () => buildTempleRuin()]));
             row(-480, [() => buildColumn(340, false), () => buildColumn(340, false), () => buildColumn(260, true), () => buildObelisk(440)], [150, 330]);
         } else {
-            row(-1700, [() => buildTempleRuin(), () => buildDune(900, 110), () => buildPalm(340, -40), () => buildObelisk(600)], [150, 600], [() => buildSphinx(), () => buildPalm(340, -30), () => buildTempleRuin()]);
-            row(-480, [palm, () => buildObelisk(440), () => buildColumn(260, true), () => buildColumn(300, false)], [180, 520]);
+            row(-1700, some([() => buildTempleRuin(), M('temple'), M('cattemple'), M('pylon'), M('colossus'), M('mudhouse', 1.1), M('mudhouse'), M('domes'), () => buildDune(900, 110), palm, () => buildObelisk(600)],
+                [() => buildTempleRuin(), () => buildDune(900, 110), () => buildPalm(340, -40), () => buildObelisk(600)]), [120, 420], [() => buildSphinx(), palm, () => buildTempleRuin()]);
+            row(-480, some([palm, palm, M('market', 0.95, 0), M('tents', 0.95), M('market', 0.95, 0.3), () => buildObelisk(400), () => buildColumn(280, false)], [palm, () => buildObelisk(440), () => buildColumn(260, true), () => buildColumn(300, false)]), [180, 480]);
         }
     }
     update(dx) {

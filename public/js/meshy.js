@@ -45,6 +45,14 @@ export const MESHY_BUILDINGS = {
     garden: { h: 700 }, factory: { h: 520 }, flatiron: { h: 700, ry: -0.6 },
 };
 
+// The desert's monuments and town (desert3d.js), made from written descriptions. Also loaded
+// after the start. sink: how much of its height goes under the sand (a loose ground sheet, say).
+export const MESHY_DESERT = {
+    pyramid: { w: 1000 }, steppyramid: { h: 640, sink: 0.012 }, sphinx: { h: 480 }, obelisk: { h: 520 }, column: { h: 340 }, palm: { h: 340 },
+    temple: { h: 430 }, ruins: { h: 400 }, pylon: { h: 560 }, colossus: { h: 560 }, cattemple: { h: 520 }, cliff: { h: 1100 },
+    mudhouse: { h: 430 }, market: { h: 300 }, domes: { h: 400 }, tents: { h: 300, sink: 0.03 },
+};
+
 const protos = new Map();
 
 function prepare(gltf, def, building) {
@@ -64,7 +72,7 @@ function prepare(gltf, def, building) {
     const k = def.h ? def.h / size.y : def.w ? def.w / size.x : def.d / size.z;
     const scale = new THREE.Vector3(def.w ? def.w / size.x : k, def.h ? def.h / size.y : k, def.d ? def.d / size.z : k);
     const fit = new THREE.Matrix4().makeScale(scale.x, scale.y, scale.z)
-        .multiply(new THREE.Matrix4().makeTranslation(-mid.x, -box.min.y, -mid.z));
+        .multiply(new THREE.Matrix4().makeTranslation(-mid.x, -box.min.y - size.y * (def.sink || 0), -mid.z));
     for (const p of parts) {
         p.geo.applyMatrix4(fit);
         if (!p.geo.attributes.normal) p.geo.computeVertexNormals();
@@ -89,6 +97,7 @@ function prepare(gltf, def, building) {
         p.geo.userData.shared = welded.userData.shared = true;
         mat.userData.cached = true;
     }
+    root.userData.size = [size.x * scale.x, size.y * scale.y, size.z * scale.z];
     return root;
 }
 
@@ -112,6 +121,8 @@ function dropInward(geo) {
 
 export const loadMeshyModels = () => loadAll(MESHY_MODELS);
 export const loadMeshyBuildings = () => loadAll(MESHY_BUILDINGS, true);
+export const loadMeshyDesert = () => loadAll(MESHY_DESERT, true);
+export const hasMeshy = (id) => protos.has(id);
 async function loadAll(defs, building) {
     const loader = new GLTFLoader();
     await Promise.all(Object.entries(defs).map(async ([id, def]) => {

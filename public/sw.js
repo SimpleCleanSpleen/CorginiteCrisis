@@ -1,4 +1,4 @@
-// Offline cache for CorginiteCrisis 3D.
+// Offline cache for CorginiteCrisis.
 //  - the game's own files (html/js/css): network first, so updates show up
 //    straight away; the cached copy is only used when offline
 //  - Three.js, images, sounds and Google Fonts: cache first (they rarely change)

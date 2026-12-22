@@ -33,7 +33,7 @@ import { facadeTex, FACADE_COUNT } from './textures.js';
 import { buildFerret } from './bridge3d.js';
 import { LANDMARKS, BACKDROP_MID, buildWeeklyGalaxy, buildCorgiHouse, buildMailDepot } from './buildings3d.js';
 import { buildLiner, buildFreighter, buildTugboat, buildBannerPlane, pickBannerLine, buildNewsChopper } from './vehicles3d.js';
-import { buildGiza, buildSphinx, buildObelisk, buildPalm, buildDune } from './desert3d.js';
+import { buildGiza, buildSphinx, buildObelisk, buildPalm, buildDune, buildMonument } from './desert3d.js';
 import { buildCrystalCluster } from './underworld3d.js';
 import { sfx } from './sfx.js';
 
@@ -628,6 +628,11 @@ export class Overworld {
         this.place(buildSphinx(), 2550, 1200, { w: 380, ry: -0.3 });
         this.place(buildObelisk(260), 2400, 500, { h: 260 });
         this.place(buildObelisk(260), 3000, 300, { h: 260 });
+        // the town and the temples (Meshy models: they may still be loading, and then the map is built again later)
+        this.fullDesert = !!buildMonument('cattemple');
+        if (this.fullDesert) for (const [id, x, z, h] of [['cattemple', 3180, 1620, 300], ['colossus', 2790, 1960, 230], ['steppyramid', 2050, 900, 330], ['cliff', 4050, 640, 380],
+            ['mudhouse', 2150, 1750, 190], ['mudhouse', 2380, 1960, 170], ['domes', 1980, 2050, 180], ['market', 2520, 1640, 130], ['tents', 3350, 2050, 150], ['ruins', 2950, 800, 190], ['pylon', 3700, 1900, 240]])
+            this.place(buildMonument(id), x, z, { h, clear: 170 });
         const r = rng(44);
         for (let i = 0; i < 16; i++) {
             const x = 1700 + r() * 2700, z = -300 + r() * 3000;

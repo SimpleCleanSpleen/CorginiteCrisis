@@ -203,18 +203,6 @@ canvas {
 }
 
 /* ---------- 3D version additions ---------- */
-.title-3d {
-    font-family: 'VT323', monospace;
-    font-size: 64px;
-    color: #F7E3A9;
-    background: #598B7C;
-    border: 4px solid #F7E3A9;
-    border-radius: 10px;
-    padding: 0 12px;
-    margin-left: 16px;
-    vertical-align: middle;
-    text-shadow: none;
-}
 .dev-grid-wide { grid-template-columns: repeat(5, 1fr); gap: 10px; }
 .dev-grid-wide .menu-btn { font-size: 20px; padding: 8px 10px; }
 
@@ -259,7 +247,10 @@ canvas {
 #viewer-hud #viewer-back-btn { position: absolute; bottom: 14px; right: 20px; pointer-events: auto; }
 
 
-#start-menu .menu-title { text-shadow: 0 0 18px rgba(141,70,69,0.95), 0 4px 0 #8D4645; }
+/* the space that the 3D title is drawn in (title3d.js) */
+#title-3d { width: 860px; max-width: 96%; height: 340px; margin: 0 0 14px; flex: none; }
+#ui-root[data-size="laptop"] #title-3d { width: 760px; height: 300px; }
+#ui-root[data-size="phone"] #title-3d { width: 620px; height: 235px; margin-bottom: 6px; }
 
 /* tutorial instruction cards: readable font, title, numbered steps, key badges */
 #tutorial-msg-box.ui-box {

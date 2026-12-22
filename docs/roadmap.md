@@ -35,7 +35,9 @@ level 12, then the ending, then the credits.
 3. **Desert** (built: level 13 "Pyramid Scheme" and level 14, the Sphynx boss Cleocatra, any
    of the four dogs; `DesertRun` in `desert3d.js`, `cats.js`, `sphynx.js`): ancient-Egypt style. Pyramids, the Sphinx, obelisks, palms,
    temple ruins and dunes. The lizards dress as Egyptians: pharaoh, priest,
-   guard, scribe and porter. Assets: `desert3d.js` and `buildWalker(i, skin,
+   guard, scribe and porter. The background is 16 Meshy
+   models (`MESHY_DESERT` in `meshy.js`): pyramids, cliff temple, cat temple, town, bazaar.
+   Assets: `desert3d.js` and `buildWalker(i, skin,
    'egypt')` in `models.js`. The pyramids have chunky outlined block courses,
    and `buildGiza()` groups the three Giza pyramids on one mound (the big one
    keeps its broken casing cap); preview `solo=giza`.

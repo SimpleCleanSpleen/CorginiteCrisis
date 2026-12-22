@@ -1,4 +1,4 @@
-// Corginite Crisis 3D — the original 2D game's rules and level flow, rendered as
+// Corginite Crisis — the original 2D game's rules and level flow, rendered as
 // a 2.5D side-scroller with Three.js. Game logic still runs in the original
 // 1600x900 "pixel" play field; models are placed in a matching 3D world.
 import { initFullscreen, toggleFullscreen, isFullscreen, fsSupported, showHomeScreenTip } from './fullscreen.js';
@@ -29,13 +29,14 @@ import { DesertRun, buildDesertPreview, buildSphinx, buildTempleRuin, buildPyram
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, buildAnunnakiClassic } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
-import { loadMeshyModels, loadMeshyBuildings } from './meshy.js';
+import { loadMeshyModels, loadMeshyBuildings, loadMeshyDesert, hasMeshy } from './meshy.js';
 import { loadRigged } from './rigged.js';
 import { clone as cloneModel } from '../vendor/addons/utils/SkeletonUtils.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
 import { sfx, setSfxVolume } from './sfx.js';
 import { music } from './music.js';
 import { Credits } from './credits.js';
+import { Title3D } from './title3d.js';
 import { Overworld } from './overworld.js';
 import { DEVICES, deviceListeners, lastDevice, noteDevice, isPad, padType, labels, controlsHTML } from './controls.js';
 // night missions get the creepy theme, Bella's dusk level gets her groove; the boss
@@ -233,6 +234,7 @@ const mapHud = $('map-hud') || document.createElement('div');
 const allMenus = [startMenu, levelMenu, scoreMenu, pauseMenu, controlsMenu, objectiveMenu, devMenu, tutorialMenu, codecMenu, settingsMenu, resultsMenu, pickMenu, mapHud];
 function hideMenus() { allMenus.forEach(m => m.style.display = 'none'); }
 
+const title3d = new Title3D($('title-3d'));
 function initMenu() {
     trainingMode = null;
     endBridge();
@@ -1077,6 +1079,8 @@ function openMap(opts) {
     bossHud.style.display = 'none';
     gameState = 'MAP';
     music.play('menu');   // the main menu theme, 'Hope Is Somewhere'
+    // (built before the desert's models came in? then once more, with them)
+    if (overworld && !overworld.fullDesert && hasMeshy('cattemple')) { overworld.dispose(); overworld = null; }
     if (!overworld) {
         overworld = new Overworld({
             info: mapInfo,
@@ -2342,7 +2346,11 @@ function frame(t, render) {
         updateCamera(dtSec);
         if (dbgEl) dbgEl.textContent = `${gameState} L${currentLevel} obs:${obstacles.length} mail:${icons.length} score:${score} hp:${currentHealth} frames:${++frameCount} onTruck:${corg && corg.onTruck ? 'yes' : 'no'}`;
         if (bot) runBot();
-        if (render) { renderer.render(scene, camera); requestAnimationFrame(loop); }
+        if (render) {
+            renderer.render(scene, camera);
+            if (gameState === 'MENU') title3d.render(renderer, dtSec, uiRoot.classList.contains('reduce-motion'));
+            requestAnimationFrame(loop);
+        }
     } catch (error) {
         console.error(error);
         crashed = true;
@@ -2393,7 +2401,8 @@ async function boot() {
     setLoad(85);
     // the extra city buildings come in the background, so nobody waits for them
     const moreCity = loadMeshyBuildings().then(() => world.addMeshyBuildings(t => renderer.initTexture(t)));
-    if (params.has('viewer') || params.has('city')) await moreCity;   // ?city (testing): wait for them
+    const moreDesert = moreCity.then(loadMeshyDesert);
+    if (params.has('viewer') || params.has('city')) await moreDesert;   // ?city (testing): wait for them
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     setLoad(100);
     clearInterval(tipTimer);
