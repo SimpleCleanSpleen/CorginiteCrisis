@@ -478,11 +478,11 @@ export class World {
         if (row) for (const it of row.items) {
             if (it.userData.tileId !== 'uthoff') continue;
             if (!it.userData.climber) {
-                const kid = buildClimbingKid(112, 196, 326);
+                // up the corner between two rows of windows; a stone ledge runs round at 306
+                const kid = buildClimbingKid(62, 200, 312, 362, (y) => y > 294 && y < 314 ? 82 : 74);
                 if (!kid) return;
-                const a = 0.39, turret = new THREE.Group();        // up the corner between two rows of windows
-                turret.position.set(-112, SIDEWALK_Y, 16); turret.rotation.y = a;
-                kid.position.z = 74 + 14;
+                const turret = new THREE.Group();
+                turret.position.set(-112, SIDEWALK_Y, 16); turret.rotation.y = Math.PI / 8;
                 turret.add(kid); it.add(turret);
                 it.userData.climber = kid;
             }

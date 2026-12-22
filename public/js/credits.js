@@ -1,6 +1,8 @@
 // End credits: the names roll up the screen while the cast goofs around on the
 // street behind them. Plays after the final level (and from CREDITS on the menu).
 //
+// Never two of the same model on screen at once: every act casts each one once.
+//
 // The background is a loop of short "acts", one after another:
 //   parade  - Corg, Bella, Hercules and Lady Allie strut across; Corg does flips,
 //             Allie floats by as a ghost
@@ -15,7 +17,7 @@
 //   balls   - Barklee's tennis-ball mortar team fires a celebration barrage
 //   conga   - a conga line of lizards hops across in time
 import * as THREE from 'three';
-import { buildWalker, buildBiker, buildDrone, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildTennisBall, bubbleTexture, CAT_KINDS, LIZARD_SKINS, WALKERS } from './models.js';
+import { buildWalker, buildBiker, buildDrone, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildTennisBall, bubbleTexture, CAT_KINDS } from './models.js';
 import { buildMothership, buildPackage } from './boss.js';
 import { GROUND_Y } from './world.js';
 import { disposeModel } from './toon.js';
@@ -26,6 +28,8 @@ import { sfx } from './sfx.js';
 const FACE_RIGHT = -0.3, FACE_LEFT = Math.PI + 0.3;
 const ROLL_SPEED = 56;          // px per second (UI space)
 const ACT_ORDER = ['parade', 'shift', 'chase', 'night', 'surf', 'desert', 'queen', 'king', 'saucer', 'conga', 'balls'];
+
+const LIZARDS = [0, 5, 6, 7, 8];
 
 const $ = (id) => document.getElementById(id);
 
@@ -107,7 +111,8 @@ export class Credits {
         this.actors = this.actors.filter(a => a.m !== m);
         return this.add(m, Object.assign({ hero: true, z: 30 }, o));
     }
-    lizard(i, o) { return this.add(buildWalker(i % 5, i % LIZARD_SKINS.length), Object.assign({ state: 'stalk', z: -20 + (i % 3) * 25 }, o)); }
+    // (0: bursting out of a disguise, 1-4: the four without one, a different model each)
+    lizard(i, o) { return this.add(buildWalker(LIZARDS[i % 5], LIZARDS[i % 5]), Object.assign({ state: 'stalk', z: -20 + (i % 3) * 25 }, o)); }
     say(word, x, y, style) {
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, style), transparent: true, depthWrite: false }));
         sp.position.set(x, y, 80);
@@ -153,7 +158,7 @@ export class Credits {
         }
         // anything well off-screen is finished
         this.actors = this.actors.filter(a => {
-            if (Math.abs(a.x) < 1800 && a.y > GROUND_Y - 400) return true;
+            if ((Math.abs(a.x) < 1800 || a.x * a.vx < 0) && a.y > GROUND_Y - 400) return true;      // (or still on the way in)
             if (a.hero) a.m.visible = false;
             else { this.group.remove(a.m); disposeModel(a.m); }
             return false;
@@ -221,6 +226,15 @@ export class Credits {
         return act;
     }
 
+    drone(act, kind, o, w = 160) {
+        const m = buildDrone(kind);
+        this.fit(m, w);
+        // where a rider's feet go: just below the top, like riding one in-game
+        const bb = new THREE.Box3().setFromObject(m);
+        m.userData.deck = bb.max.y - (bb.max.y - bb.min.y) * 0.36;
+        return this.add(m, Object.assign({ act, z: -10, bob: [2.2, 36, 1.7] }, o));
+    }
+
     // a line of enemies crossing the street, `gap` apart. dir: 1 goes right
     troop(act, models, o) {
         const { v = 260, gap = 190, dir = 1, start = 1000, state = 'walk', z = 0 } = o || {};
@@ -229,14 +243,11 @@ export class Credits {
 
     act_shift() {
         const act = { brisk: true };
-        const crew = this.troop(act, WALKERS.map((_, i) => buildWalker(i)), { v: 270, gap: 230, z: 10 });
-        this.troop(act, [0, 1, 2].map(i => buildBiker(i)), { v: 430, gap: 330, start: 1250, dir: -1, z: 90 });
+        const crew = this.troop(act, [2, 3, 4].map(i => buildWalker(i)), { v: 270, gap: 300, z: 10 });
+        // the other two come by on their scooters, one after the other
+        this.troop(act, [2, 1].map(i => buildBiker(i)), { v: 520, gap: 1950, start: 1100, dir: -1, z: 90 });
         this.add(buildMailTruck(false), { act, x: 1700, vx: -300, z: -70, yaw: 0.12 });
-        ['a', 'b', 'c', 'd', 'e'].forEach((k, i) => {
-            const m = buildDrone(k);
-            this.fit(m, 150);
-            this.add(m, { act, x: -1000 - i * 290, y: 130 + (i % 2) * 110, z: -10, vx: 300, yaw: -0.35, bob: [2.2, 26, i * 1.7] });
-        });
+        this.drone(act, 'j', { x: -1300, y: 190, vx: 300, yaw: -0.35 });
         let said = false;
         act.update = () => {
             if (!said && crew[0].x > -60) { said = true; this.say('SPECIAL DELIVERY!', crew[0].x + 40, GROUND_Y + 250); }
@@ -248,7 +259,7 @@ export class Credits {
     act_night() {
         const act = { brisk: true };
         const crew = this.troop(act, [5, 6, 7, 8].map(i => buildWalker(i, i)), { v: 265, gap: 250, dir: -1 });
-        this.troop(act, [1, 3].map(i => buildBiker(i, i)), { v: 420, gap: 420, start: 1300, z: 80 });
+        this.troop(act, [buildBiker(1, 1)], { v: 420, start: 1300, z: 80 });
         let said = 0;
         act.update = () => {
             if (said === 0 && crew[1].x < 260) { said = 1; crew[1].state = 'hiss'; this.say('HISSSS!', crew[1].x, GROUND_Y + 250); act.t = this.t; }
@@ -260,8 +271,8 @@ export class Credits {
 
     act_desert() {
         const act = { brisk: true };
-        const crew = this.troop(act, [0, 1, 2, 3, 4].map(i => buildWalker(i, i, 'egypt')), { v: 275, gap: 185 });
-        this.add(buildCamelRider(0, 2), { act, x: -2050, vx: 285, z: -30 });
+        const crew = this.troop(act, [1, 2, 4].map(i => buildWalker(i, i, 'egypt')), { v: 275, gap: 215 });
+        this.add(buildCamelRider(0, 3), { act, x: -1720, vx: 285, z: -30 });
         this.add(buildChariot(0, 0), { act, x: 1500, vx: -430, face: -1, z: 90 });
         let said = false;
         act.update = () => {
@@ -276,6 +287,7 @@ export class Credits {
         const q = this.add(buildSphynx(), { act, x: -1150, vx: 240, state: 'walk', z: -30 });
         const cats = CAT_KINDS.map((k, i) => this.add(buildCat(k), { act, x: -900 + i * 120 - (i === 2 ? 900 : 0), vx: 330, state: 'run', z: 50 + i * 20 }));
         cats.forEach((c, i) => { c.next = 0.7 + i * 0.35; });
+        this.drone(act, 'i', { x: 1200, y: 260, vx: -210, yaw: 0.35 });       // the spy drone, keeping an eye on them
         let phase = 0;
         act.update = (dt, t) => {
             for (const c of cats) {
@@ -309,16 +321,7 @@ export class Credits {
 
     act_surf() {
         const act = {};
-        const drones = [];
-        for (let i = 0; i < 5; i++) {
-            const m = buildDrone('fghij'[i]);
-            this.fit(m, i === 1 ? 190 : 150);
-            // where a rider's feet go: just below the top, like riding one in-game
-            const bb = new THREE.Box3().setFromObject(m);
-            m.userData.deck = bb.max.y - (bb.max.y - bb.min.y) * 0.36;
-            drones.push(this.add(m, { act, x: 1000 + i * 320, y: 80 + i * 70, z: -10, vx: -330, yaw: 0.35, bob: [2.2, 40, i * 1.7] }));
-        }
-        const ride = drones[1];
+        const ride = this.drone(act, 'f', { x: 1100, y: 150, vx: -330, yaw: 0.35 }, 190);
         const deck = () => ride.y + ride.m.userData.deck + Math.sin(this.t * ride.bob[0] + ride.bob[2]) * ride.bob[1];
         const c = Object.assign(this.hero('corg', { x: ride.x, y: deck(), face: -1, riding: true, state: 'stand' }), { act });
         let jumped = false;
@@ -333,7 +336,6 @@ export class Credits {
                     sfx.jump();
                 }
             } else if (c.y <= GROUND_Y + 1) { c.state = 'walk'; c.vx = -420; }
-            for (const d of drones) d.m.userData.update && d.m.userData.update(dt);
             return jumped;
         };
         return act;
@@ -345,12 +347,12 @@ export class Credits {
         m.scale.setScalar(0.72);
         const u = m.userData;
         const s = this.add(m, { act, x: -1250, y: 230, z: -60, vx: 230, noRot: true, bob: [1.6, 22, 0], pilot: u.pilot });
-        const kinds = ['box', 'tube', 'fragile', 'heavy', 'box'];
+        const kinds = ['box', 'tube', 'fragile', 'heavy'];
         let dropped = 0, said = false;
         act.update = (dt, t) => {
             m.rotation.set(0.12, -0.12, Math.sin(this.t * 1.3) * 0.06);
             if (u.beam) u.beam.material.opacity = 0.25 + Math.sin(this.t * 6) * 0.1;
-            if (s.x > -650 + dropped * 260 && dropped < kinds.length) {
+            if (s.x > -600 + dropped * 330 && dropped < kinds.length) {
                 const pk = buildPackage(kinds[dropped]);
                 const p = this.add(pk, { act, x: s.x, y: s.y - 90, z: 20, vx: 60 + Math.random() * 80, vy: 100, grav: 1500, bounce: 0.5, spin: (Math.random() - 0.5) * 6, floor: GROUND_Y + 24, keepGrav: true });
                 p.thud = () => sfx.thwack();
@@ -389,7 +391,7 @@ export class Credits {
 
     act_conga() {
         const act = {};
-        const n = 6;
+        const n = 5;
         const line = [];
         for (let i = 0; i < n; i++) line.push(Object.assign(this.lizard(i, { x: -950 - i * 110, vx: 230, face: 1, z: 0, state: 'walk' }), { act }));
         const c = Object.assign(this.hero('corg', { x: -950 - n * 110 - 60, vx: 230, face: 1 }), { act });

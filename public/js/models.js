@@ -1,7 +1,7 @@
 // Procedural 3D versions of the Corginite Crisis cast, each with its own
 // code-driven animation. Units are the game's pixel units (the 1600x900 play field).
 import * as THREE from 'three';
-import { PAL, toon, noOutline, G, S, B, Cy, Co, Cap, Tor, Rod, Decal, shade, addOutlines } from './toon.js';
+import { PAL, toon, noOutline, G, S, B, Cy, Co, Cap, Tor, Rod, Decal, shade, addOutlines, skinnedOutlineMaterial } from './toon.js';
 import { droneDecalTex, lizardLogoTex, logoBadgeTex, strapsTex, envelopeTex, tennisTex } from './textures.js';
 import { meshy } from './meshy.js';
 import { rig as meshyRig, hasRig, strip, turned, patch, sash, patchMaterial } from './rigged.js';
@@ -1518,33 +1518,56 @@ export const buildCat = (kind) => rigged4(kind, 100, () => plainCat({ catblack: 
 // Cleocatra, the Great Sphynx (sphynx.js): 330 tall. Also walks, roars, whips her tail,
 // sits and (once) lies down.
 export const buildSphynx = () => rigged4('sphynx', 330, () => plainCat(0xE0A890, 330));
-// A baby in a home-made hero suit who climbs up and down Cap Uthoff's turret: hand over
-// hand to the top, a look back over the shoulder at the street, then a long slide down.
-// Null until his model has loaded. from, to: how high his feet go.
-export function buildClimbingKid(h, from, to) {
+// A baby in a home-made hero suit who climbs Cap Uthoff's turret: hand over hand up to the
+// ledge, where he stands up, turns round and waves; on up to the eaves for a look back over
+// his shoulder; then a long slide down. Null until his model has loaded.
+// from, ledge, to: how high his feet go. wall(y): how far out the wall is at that height.
+let kidHull = null;       // a finer outline: the usual one would swallow a face this small
+export function buildClimbingKid(h, from, ledge, to, wall) {
     if (!hasRig('climbkid')) return null;
     const root = new THREE.Group(), r = beast('climbkid', root, h), k = r.obj.scale.x, head = r.I(MX + 'Head');
-    const held = new Set([head]), turn = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), rate = 0.7;
-    let state = 'up', t = 0, y = from + Math.random() * (to - from), look = 0;
+    if (!kidHull) { kidHull = skinnedOutlineMaterial().clone(); kidHull.uniforms.thickness.value = 0.0008; kidHull.userData.cached = true; }
+    r.obj.traverse(o => { if (o.userData.isHull) o.material = kidHull; });
+    const held = new Set([head]), turn = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), rate = 1.5;
+    const ARM = ['LeftArm', 'LeftForeArm', 'LeftHand'].map(n => r.I(MX + n)), waveHeld = new Set(ARM), armUp = new THREE.Quaternion(), foreUp = new THREE.Quaternion(), FWD = new THREE.Vector3(1, 0, 0);
+    const REACH = h * 0.3, WAVE = 3.2, ease = (x) => x * x * (3 - 2 * x);
+    // in the middle of the climb he's flat to the wall; standing on the ledge he's just off it
+    let state = 'up', t = 0, y = from + Math.random() * (ledge - from) * 0.8, look = 0, about = 0, waved = false;
+    const go = (s) => { state = s; t = 0; };
     root.userData.update = (dt) => {
         t += dt;
         const len = r.length('climb');
         if (state === 'up') {
             y += r.travel * k * rate / len * r.surge() * dt;
-            if (y >= to) { state = 'look'; t = 0; }
-        } else if (state === 'look') { if (t > 3.2) { state = 'slide'; t = 0; } }
+            if (!waved && y >= ledge) { y = ledge; waved = true; go('wave'); }
+            else if (y >= to) go('look');
+        } else if (state === 'wave') { if (t > WAVE + 0.9) go('up'); }
+        else if (state === 'look') { if (t > 2) go('slide'); }
         else {
-            y -= Math.min(150, 40 + t * 160) * dt;
-            if (y <= from) { y = from; state = 'up'; t = 0; }
+            y -= Math.min(130, 30 + t * 140) * dt;
+            if (y <= from) { y = from; waved = false; go('up'); }
         }
-        // a glance back over the shoulder at the top, and all the way down
-        look += ((state === 'up' ? 0 : 1) - look) * Math.min(1, dt * 5);
+        const waving = state === 'wave';
+        // round to face the street, and back to the wall again
+        about = waving ? ease(Math.min(1, t / 0.45, Math.max(0, (WAVE + 0.9 - t) / 0.45))) : 0;
+        look += ((state === 'look' || state === 'slide' ? 1 : 0) - look) * Math.min(1, dt * 5);
         turn.setFromAxisAngle(UP, look * -1.6);
-        r.obj.rotation.y = Math.PI / 2 - 0.25 - look * 0.85;     // and half his body with it
         const turns = []; if (look > 0.01) turns[head] = turn;
-        r.pose(dt, turns, 'climb', state === 'up' ? rate : 0, look > 0.01 ? held : null);
+        const arm = waving && t > 0.4 && t < WAVE + 0.3;
+        if (arm) {          // the arm well out to the side: straight up it would be lost behind his head
+            const s = Math.sin((t - 0.4) * 11);
+            turns[ARM[0]] = armUp.setFromAxisAngle(FWD, 0.5 + s * 0.14);
+            turns[ARM[1]] = turns[ARM[2]] = foreUp.setFromAxisAngle(FWD, 0.85 + s * 0.5);
+        }
+        // (the rest of him stands as the wave has it)
+        r.pose(dt, turns, waving ? 'wave' : 'climb', state === 'up' ? rate : waving ? 0.5 : 0, arm ? waveHeld : look > 0.01 ? held : null, null, waving);
+        r.obj.rotation.set(state === 'slide' ? Math.sin(t * 9) * 0.05 : 0, Math.PI / 2 - look * 0.5 - about * Math.PI, 0);
+        // he hugs the wall, and swings out over anything that sticks out of it
+        let out = 0;
+        for (let d = 0; d <= h; d += h / 6) out = Math.max(out, wall(y + d) - Math.max(0, d - h * 0.8) * 0.4);
+        const off = (waving ? wall(y + h / 2) + h * 0.2 : out + REACH);
         root.position.y = y;
-        r.obj.rotation.x = state === 'slide' ? Math.sin(t * 9) * 0.05 : 0;
+        root.position.z += (off - root.position.z) * (dt ? Math.min(1, dt * 7) : 1);
     };
     root.userData.update(0);
     addOutlines(root);
