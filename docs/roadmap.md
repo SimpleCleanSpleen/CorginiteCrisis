@@ -32,7 +32,8 @@ level 12, then the ending, then the credits.
    A cruise liner and a container ship sail past on the river behind it
    (`buildCruiseShip()`, `buildContainerShip()` in `vehicles3d.js`; preview
    `solo=cruise`, `solo=container`, or both in `solo=bridge`).
-3. **Desert**: ancient-Egypt style. Pyramids, the Sphinx, obelisks, palms,
+3. **Desert** (built: level 13 "Pyramid Scheme" and level 14, the Sphynx boss Cleocatra, any
+   of the four dogs; `DesertRun` in `desert3d.js`, `cats.js`, `sphynx.js`): ancient-Egypt style. Pyramids, the Sphinx, obelisks, palms,
    temple ruins and dunes. The lizards dress as Egyptians: pharaoh, priest,
    guard, scribe and porter. Assets: `desert3d.js` and `buildWalker(i, skin,
    'egypt')` in `models.js`. The pyramids have chunky outlined block courses,
@@ -124,7 +125,9 @@ per-character riffs play during dialogue. See `bridge-mission.md`.
 New from Luna (2026-12-19), all in the credits:
 - "Level Complete": the results card after a win, carrying on into the cutscene ("bees into cutscenes").
 - "Limbo": for somewhere in hell.
-- "Old Memories", "He's Right Behind Me, Isn't He?", "Mischievous", "Gardens of Forever": no job yet.
+- "Gardens of Forever": the desert (level 13).
+- "Mischievous": the Sphynx boss (level 14).
+- "Old Memories", "He's Right Behind Me, Isn't He?": no job yet.
 
 ## Overworld map
 PLAY (the only way in now; the old level list is dev-only) opens the story map

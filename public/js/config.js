@@ -1,6 +1,6 @@
 // Game-wide constants, level definitions and hero stats.
 export const GAME_W = 1600, GAME_H = 900, SCREEN_HEIGHT = GAME_H;
-export const TOTAL_LEVELS = 12;
+export const TOTAL_LEVELS = 14;
 // Level 1: collect mail. Level 2: night-time lizard attack - just survive.
 // Level 3: ramp trucks launch bikes; ends with rescuing Barky Bella.
 // Level 4: play as Bella in a level like 3.
@@ -13,6 +13,8 @@ export const TOTAL_LEVELS = 12;
 // Level 10: Lady Allie's long night - survive until sunrise.
 // Level 11: Bridge Out - pick a dog and cross the broken river bridge.
 // Level 12: Stop the Presses - Super Corg keeps the lizards off Corgi Lane's roof.
+// Level 13: Pyramid Scheme - the desert: Egyptian lizards, chariots, camels and cats. Any dog.
+// Level 14: BOSS - Cleocatra, the Great Sphynx (sphynx.js). Any dog.
 // Levels get harder through new enemy types, not by getting faster.
 export const LEVELS = {
     1: { name: 'Special Delivery', theme: 'day', goal: 10, par: 75 },
@@ -31,6 +33,10 @@ export const LEVELS = {
     // galaxy: defend Corgi Lane on the roof of The Weekly Galaxy (galaxyplay.js):
     // three waves of climbers and drones, then KING KOMODZILLA
     12: { name: 'Stop the Presses', theme: 'night', galaxy: true, noMail: true, par: 170, track: 'forces' },
+    // desert: the city makes way for the desert (desert3d.js) and everyone in it dresses for it.
+    // pick 'all': Super Corg can go too. walkers: carriers on foot as well as the stalking lizards. cats: how many at once
+    13: { name: 'Pyramid Scheme', theme: 'day', desert: true, pick: 'all', lizards: true, lizardCap: 2, watch: 0, walkers: true, cats: 2, goal: 12, par: 95, track: 'desert' },
+    14: { name: 'Queen of the Nile', theme: 'dusk', desert: true, pick: 'all', boss: 'sphynx', par: 150, track: 'sphynx' },
 };
 // mail needed to clear a level (0 = survival / boss)
 export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v.goal || 0]));

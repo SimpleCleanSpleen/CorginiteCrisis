@@ -1,4 +1,4 @@
-// Desert biome assets (not wired into a level yet): the road out past the
+// The desert (levels 13 and 14): the road out past the
 // river bridge into an ancient-Egypt desert.
 //
 //  buildPyramid(size, opts)   block-course pyramid; opts.cap: casing cap,
@@ -10,11 +10,12 @@
 //  buildColumn(h, broken)     lotus column, optionally snapped off
 //  buildTempleRuin()          two columns and a carved lintel, plus rubble
 //  buildDune(w, h)            a soft sand dune
+//  DesertRun                  the whole scene, scrolling by (dusk: at sunset)
 //  buildDesertPreview()       dev preview (?viewer=1&solo=desert)
 //
 // Units are world units like the street: ground at GROUND_Y, z toward camera.
 import * as THREE from 'three';
-import { toon, noOutline, G as Grp, S, B, Cy, Co, Tor, addOutlines, shade } from './toon.js';
+import { toon, noOutline, G as Grp, S, B, Cy, Co, Tor, addOutlines, shade, disposeModel } from './toon.js';
 import { GROUND_Y } from './world.js';
 import { buildWalker, buildChariot, buildCamelRider } from './models.js';
 
@@ -106,10 +107,10 @@ function glyphTex() {
         ctx.fillStyle = 'rgba(120,80,50,0.4)'; ctx.fillRect(0, 0, 3, h); ctx.fillRect(w - 3, 0, 3, h);
     });
 }
-function skyTex() {
-    return canvasTex('dsky', 4, 256, (ctx, w, h) => {
+function skyTex(dusk) {
+    return canvasTex('dsky' + !!dusk, 4, 256, (ctx, w, h) => {
         const g = ctx.createLinearGradient(0, 0, 0, h);
-        g.addColorStop(0, '#9FD0D8'); g.addColorStop(0.55, '#F2E0B0'); g.addColorStop(1, '#F6C98E');
+        (dusk ? ['#6A4A78', '#E2856A', '#F7C078'] : ['#9FD0D8', '#F2E0B0', '#F6C98E']).forEach((c, i) => g.addColorStop([0, 0.55, 1][i], c));
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     }, false);
 }
@@ -380,54 +381,80 @@ export function buildDune(w, h) {
     return root;
 }
 
-// ------------------------------------------------------------------ dev preview
-// The desert street scrolling by: layered dunes, pyramids, the Sphinx, palms,
-// obelisks and ruins, with Egyptian-dressed lizards walking the road.
-export function buildDesertPreview(dog, scene) {
-    const group = new THREE.Group();
-    const keep = { bg: scene.background, fog: scene.fog };
-    scene.background = skyTex();
-    scene.fog = new THREE.Fog(0xF2DDB0, 2600, 9500);
-    // ground: stone road, a low kerb, sand beyond
-    const rt = roadTex().clone(); rt.needsUpdate = true; rt.repeat.set(9000 / 420, 1);
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(9000, 560), noOutline(toon(0xffffff, { map: rt, unique: true })));
-    road.rotation.x = -Math.PI / 2; road.position.set(0, GROUND_Y, 20);
-    group.add(road);
-    B(group, 0xC79A62, 9000, 12, 14, 0, GROUND_Y + 5, -262).userData.noHull = true;
-    const st = sandTex().clone(); st.needsUpdate = true; st.repeat.set(30000 / 400, 9000 / 400);
-    const sand = new THREE.Mesh(new THREE.PlaneGeometry(30000, 9000), noOutline(toon(0xffffff, { map: st, unique: true })));
-    sand.rotation.x = -Math.PI / 2; sand.position.set(0, GROUND_Y + 2, -268 - 4500);
-    group.add(sand);
-    // a hot sun
-    const sun = new THREE.Mesh(new THREE.SphereGeometry(220, 24, 16), noOutline(new THREE.MeshBasicMaterial({ color: 0xFFF4D0, fog: false })));
-    sun.position.set(-2600, 2300, -7600);
-    group.add(sun);
+// ------------------------------------------------------------------ the scene
+// A stone road past layered dunes, pyramids, the Sphinx, palms, obelisks and ruins.
+// dusk: sunset at the temple, where the queen of the cats holds court.
+export class DesertRun {
+    constructor(scene, opts) {
+        const dusk = !!(opts && opts.dusk);
+        this.scene = scene;
+        this.keep = { bg: scene.background, fog: scene.fog };
+        scene.background = skyTex(dusk);
+        scene.fog = new THREE.Fog(dusk ? 0xE59A78 : 0xF2DDB0, 2600, 9500);
+        const group = this.group = new THREE.Group();
+        scene.add(group);
+        // ground: stone road, a low kerb, sand beyond
+        const rt = this.road = roadTex().clone(); rt.needsUpdate = true; rt.repeat.set(9000 / 420, 1);
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(9000, 560), noOutline(toon(0xffffff, { map: rt, unique: true })));
+        road.rotation.x = -Math.PI / 2; road.position.set(0, GROUND_Y, 20);
+        group.add(road);
+        B(group, 0xC79A62, 9000, 12, 14, 0, GROUND_Y + 5, -262).userData.noHull = true;
+        const st = sandTex().clone(); st.needsUpdate = true; st.repeat.set(30000 / 400, 9000 / 400);
+        const sand = new THREE.Mesh(new THREE.PlaneGeometry(30000, 9000), noOutline(toon(0xffffff, { map: st, unique: true })));
+        sand.rotation.x = -Math.PI / 2; sand.position.set(0, GROUND_Y + 2, -268 - 4500);
+        group.add(sand);
+        // a hot sun, or a big low one
+        const sun = new THREE.Mesh(new THREE.SphereGeometry(dusk ? 620 : 220, 24, 16), noOutline(new THREE.MeshBasicMaterial({ color: dusk ? 0xFFD08A : 0xFFF4D0, fog: false })));
+        sun.position.set(dusk ? 900 : -2600, dusk ? 500 : 2300, -7600);
+        group.add(sun);
 
-    const D = 1679;
-    const half = (z) => 800 * (D - z) / D + 600;
-    const r = rng(3);
-    const rows = [];
-    // `first` makers are placed first, and the row is then rotated so they start on screen
-    const row = (z, makers, gap, first) => {
-        const items = [];
-        const W = half(z) * 2;
-        let x = -W / 2, n = 0;
-        while (x < W / 2) {
-            const m = first && n < first.length ? first[n]() : makers[Math.floor(r() * makers.length)]();
-            n++;
-            x += m.userData.width / 2 + gap[0] + r() * (gap[1] - gap[0]);
-            m.position.set(x, GROUND_Y, z + (r() - 0.5) * 120);
-            x += m.userData.width / 2;
-            group.add(m); items.push(m);
+        const D = 1679, half = (z) => 800 * (D - z) / D + 600, r = rng(dusk ? 9 : 3);
+        this.rows = [];
+        // `first` makers are placed first, and the row is then rotated so they start on screen
+        const row = (z, makers, gap, first) => {
+            const items = [], W = half(z) * 2;
+            let x = -W / 2, n = 0;
+            while (x < W / 2) {
+                const m = first && n < first.length ? first[n]() : makers[Math.floor(r() * makers.length)]();
+                n++;
+                x += m.userData.width / 2 + gap[0] + r() * (gap[1] - gap[0]);
+                m.position.set(x, GROUND_Y, z + (r() - 0.5) * 120);
+                x += m.userData.width / 2;
+                group.add(m); items.push(m);
+            }
+            const Wt = Math.max(W, x + W / 2);
+            if (first) { const shift = W / 2 - 500; for (const m of items) m.position.x = ((m.position.x + W / 2 + shift) % Wt + Wt) % Wt - W / 2; }
+            this.rows.push({ items, W: Wt });
+        };
+        const palm = () => buildPalm(280 + r() * 80, (r() - 0.5) * 80);
+        row(-6200, [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildDune(2400, 260)], [100, 900], [() => buildGiza(), () => buildPyramid(1100, { gold: true })]);
+        row(-3600, [() => buildPyramid(700), () => buildDune(1400, 180), () => buildDune(1000, 140), () => buildPalm(320, 30)], [80, 500]);
+        if (dusk) {
+            row(-1700, [() => buildTempleRuin(), () => buildObelisk(600), () => buildDune(900, 110)], [150, 420], [() => buildTempleRuin(), () => buildSphinx(), () => buildTempleRuin()]);
+            row(-480, [() => buildColumn(340, false), () => buildColumn(340, false), () => buildColumn(260, true), () => buildObelisk(440)], [150, 330]);
+        } else {
+            row(-1700, [() => buildTempleRuin(), () => buildDune(900, 110), () => buildPalm(340, -40), () => buildObelisk(600)], [150, 600], [() => buildSphinx(), () => buildPalm(340, -30), () => buildTempleRuin()]);
+            row(-480, [palm, () => buildObelisk(440), () => buildColumn(260, true), () => buildColumn(300, false)], [180, 520]);
         }
-        const Wt = Math.max(W, x + W / 2);
-        if (first) { const shift = W / 2 - 500; for (const m of items) m.position.x = ((m.position.x + W / 2 + shift) % Wt + Wt) % Wt - W / 2; }
-        rows.push({ items, W: Wt });
-    };
-    row(-6200, [() => buildPyramid(1500, { cap: true }), () => buildPyramid(1100, { gold: true }), () => buildDune(2400, 260)], [100, 900], [() => buildGiza(), () => buildPyramid(1100, { gold: true })]);
-    row(-3600, [() => buildPyramid(700), () => buildDune(1400, 180), () => buildDune(1000, 140), () => buildPalm(320, 30)], [80, 500]);
-    row(-1700, [() => buildTempleRuin(), () => buildDune(900, 110), () => buildPalm(340, -40), () => buildObelisk(600)], [150, 600], [() => buildSphinx(), () => buildPalm(340, -30), () => buildTempleRuin()]);
-    row(-480, [() => buildPalm(280 + r() * 80, (r() - 0.5) * 80), () => buildObelisk(440), () => buildColumn(260, true), () => buildColumn(300, false)], [180, 520]);
+    }
+    update(dx) {
+        this.road.offset.x += dx / 420;
+        for (const rw of this.rows) for (const m of rw.items) {
+            m.position.x -= dx;
+            if (m.position.x < -rw.W / 2) m.position.x += rw.W;
+        }
+    }
+    dispose() {
+        this.scene.background = this.keep.bg; this.scene.fog = this.keep.fog;
+        this.scene.remove(this.group);
+        disposeModel(this.group);
+    }
+}
+
+// ------------------------------------------------------------------ dev preview
+// The same scene with Egyptian-dressed lizards walking the road, chariots and camels.
+export function buildDesertPreview(dog, scene) {
+    const run = new DesertRun(scene), group = new THREE.Group();
     // lizards in Egyptian dress walking the road
     const walkers = [];
     for (let i = 0; i < 5; i++) {
@@ -451,11 +478,7 @@ export function buildDesertPreview(dog, scene) {
         group,
         update(dtSec) {
             const dx = speed * dtSec;
-            rt.offset.x += dx / 420;
-            for (const rw of rows) for (const m of rw.items) {
-                m.position.x -= dx;
-                if (m.position.x < -rw.W / 2) m.position.x += rw.W;
-            }
+            run.update(dx);
             for (const w of walkers) {
                 w.position.x -= dx + 90 * dtSec;
                 if (w.position.x < -1100) w.position.x += 2200;
@@ -468,6 +491,6 @@ export function buildDesertPreview(dog, scene) {
             }
             dog.userData.update && dog.userData.update(dtSec, 'walk');
         },
-        dispose() { scene.background = keep.bg; scene.fog = keep.fog; },
+        dispose() { run.dispose(); },
     };
 }

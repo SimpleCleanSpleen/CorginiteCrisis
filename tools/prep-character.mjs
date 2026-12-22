@@ -5,6 +5,10 @@
 // A clip ending in :loop has its best-matching stride cut out, for actions that
 // start and stop (walk=push.glb:loop). bits=y drops loose scraps of mesh that sit
 // entirely above y (a stray wire on a hat, say).
+// walk=file.glb#2 takes the file's third animation. :low keeps the hips from rising
+// above where they stand (for leaps, where the game does the rising). tail=y hangs a
+// tail that the skeleton doesn't know about on the hips: everything well behind them,
+// below y (as a share of the height), so it stops following the feet.
 // Needs: npm i --no-save @gltf-transform/core @gltf-transform/functions @gltf-transform/extensions sharp
 import { NodeIO } from '@gltf-transform/core';
 import { EXTTextureWebP, KHRMeshQuantization } from '@gltf-transform/extensions';
@@ -13,20 +17,21 @@ import sharp from 'sharp';
 
 const [src, out, ...rest] = process.argv.slice(2);
 const opt = Object.fromEntries(rest.map(a => { const i = a.indexOf('='); return [a.slice(0, i), a.slice(i + 1)]; }));
-const { size = '512', bits, ...clips } = opt;
+const { size = '512', bits, tail, ...clips } = opt;
 const io = new NodeIO().registerExtensions([EXTTextureWebP, KHRMeshQuantization]);
 const doc = await io.read(src), root = doc.getRoot(), buffer = root.listBuffers()[0];
 for (const m of root.listMaterials()) m.setNormalTexture(null).setMetallicRoughnessTexture(null).setOcclusionTexture(null).setEmissiveTexture(null);
-for (const m of root.listMeshes()) for (const p of m.listPrimitives()) { p.setAttribute('TANGENT', null); if (bits) dropBits(p, +bits); }
+for (const m of root.listMeshes()) for (const p of m.listPrimitives()) { p.setAttribute('TANGENT', null); if (bits) dropBits(p, +bits); if (tail) hangTail(p, +tail); }
 root.listAnimations().forEach(a => a.dispose());
 const nodes = new Map(root.listNodes().map(n => [n.getName(), n]));
 
 for (const [name, spec] of Object.entries(clips)) {
-    const [file, mode] = spec.split(':');
-    const from = (await io.read(file)).getRoot().listAnimations()[0];
+    const [path, mode] = spec.split(':'), [file, nth = 0] = path.split('#');
+    const from = (await io.read(file)).getRoot().listAnimations()[+nth];
     const tracks = [];
     for (const c of from.listChannels()) {
         const bone = c.getTargetNode().getName(), path = c.getTargetPath();
+        if (bone === 'root') continue;      // some files turn it a quarter-turn, to undo one of their own
         if (path !== 'rotation' && !(path === 'translation' && /hips/i.test(bone))) continue;
         tracks.push({ bone, path, t: c.getSampler().getInput().getArray(), v: c.getSampler().getOutput().getArray(), n: path === 'rotation' ? 4 : 3 });
     }
@@ -51,6 +56,7 @@ for (const [name, spec] of Object.entries(clips)) {
             const d = a[q] - a[n * k.n + q];
             for (let i = 0; i <= 5; i++) a[(n - i) * k.n + q] += d * (1 - i / 6);
         }
+        if (mode === 'low' && k.n === 3) { const rest = nodes.get(k.bone).getTranslation()[1]; for (let i = 1; i < a.length; i += 3) a[i] = Math.min(a[i], rest); }
         const o = doc.createAccessor().setType(k.n === 4 ? 'VEC4' : 'VEC3').setBuffer(buffer).setArray(new Float32Array(a));
         const s = doc.createAnimationSampler().setInput(input).setOutput(o).setInterpolation('LINEAR');
         anim.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(nodes.get(k.bone)).setTargetPath(k.path).setSampler(s));
@@ -90,4 +96,25 @@ function dropBits(prim, minY) {
     for (let i = 0; i < ix.length; i += 3) if (low.get(find(ix[i])) < minY) keep.push(ix[i], ix[i + 1], ix[i + 2]);
     console.log('pieces', [...low.values()].map(y => y.toFixed(3)).join(' '), '| dropped', (ix.length - keep.length) / 3, 'triangles');
     prim.getIndices().setArray(new Uint16Array(keep));
+}
+function hangTail(prim, top) {
+    const pos = prim.getAttribute('POSITION'), J = prim.getAttribute('JOINTS_0'), W = prim.getAttribute('WEIGHTS_0'), v = [];
+    const skin = root.listSkins()[0], hips = skin.listJoints().findIndex(j => /hips/i.test(j.getName()));
+    const min = pos.getMin([]), H = pos.getMax([])[1] - min[1], m = skin.getInverseBindMatrices().getElement(hips, []);
+    // where the hips are at rest: the inverse of the bind matrix's movement
+    const z0 = -(m[8] * m[12] + m[9] * m[13] + m[10] * m[14]) / (m[0] ** 2 + m[1] ** 2 + m[2] ** 2);
+    let n = 0;
+    for (let i = 0; i < pos.getCount(); i++) {
+        pos.getElement(i, v);
+        const k = v[1] - min[1] > top * H ? 0 : Math.min(1, Math.max(0, ((z0 - v[2]) / H - 0.1) / 0.06));
+        if (!k) continue;
+        n++;
+        const all = new Map(), j = J.getElement(i, []), w = W.getElement(i, []);
+        j.forEach((b, q) => all.set(b, (all.get(b) || 0) + w[q] * (1 - k)));
+        all.set(hips, (all.get(hips) || 0) + k);
+        const four = [...all].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = four.reduce((t, x) => t + x[1], 0);
+        while (four.length < 4) four.push([0, 0]);
+        J.setElement(i, four.map(x => x[0])); W.setElement(i, four.map(x => x[1] / sum));
+    }
+    console.log('tail', n, 'of', pos.getCount(), 'corners; hips z', z0.toFixed(3), 'height', H.toFixed(3));
 }

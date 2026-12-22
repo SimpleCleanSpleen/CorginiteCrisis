@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { GAME_W, GAME_H, SCREEN_HEIGHT, TOTAL_LEVELS, levelGoals, LEVELS, HEROES, heroStats, GRAVITY, FLAP_STRENGTH, BASE_OBSTACLE_SPEED, BASE_OBSTACLE_FREQUENCY, BACKGROUND_SCROLL_SPEED, MAX_HEALTH, colliderect } from './config.js';
 import { Boss, BOSS_NAME, buildMothership } from './boss.js';
+import { SphynxBoss, SPHYNX_NAME } from './sphynx.js';
+import { Cat } from './cats.js';
 import { recordRun, submitScore, fetchLeaderboard, bestFor, mergeCloudRecords, fmtTime, canSubmit, medalFor } from './records.js';
 import { settings, setSetting, onSettingsChange, shakeScale } from './settings.js';
 import { reportCrash, fetchCrashes } from './crashlog.js';
@@ -13,17 +15,17 @@ import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, m
 import { Obstacle, Lizard, Truck, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
 import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard, tutTabs } from './tutorials.js';
-import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene } from './story.js';
+import { BARK, BELLA, HERC, say, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene, postLevel13Cutscene, postLevel14Cutscene } from './story.js';
 import { BridgeRun } from './bridgeplay.js';
 import { GalaxyRun } from './galaxyplay.js';
 import { getItem, setItem } from './storage.js';
-import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
+import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildBarklee, CAT_KINDS, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, MESHY_FRONT, MESHY_MID, buildWeeklyGalaxy } from './buildings3d.js';
 import { buildCruiseShip, buildContainerShip, buildBannerPlane } from './vehicles3d.js';
 import { ActionScene } from './cutscene.js';
 import { buildBridgePreview, buildFerret, ferretPortrait } from './bridge3d.js';
-import { buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid, buildGiza } from './desert3d.js';
+import { DesertRun, buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid, buildGiza } from './desert3d.js';
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, buildAnunnakiClassic } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
@@ -199,9 +201,11 @@ const tutHeroFor = (type) => (type && type.startsWith('bella')) ? 'bella' : (typ
 // the dog chosen for "pick your dog" levels (the bridge)
 let pickedHero = getItem('cc3d_pick');
 if (!['bella', 'hercules', 'allie'].includes(pickedHero)) pickedHero = 'bella';
+let pickedAll = getItem('cc3d_pick_corg') !== '0';      // Super Corg, for the levels he can go on
 function currentHero() {
     if (heroOverride) return heroOverride;
-    if (playMode === 'NORMAL' && LEVELS[currentLevel] && LEVELS[currentLevel].pick) return pickedHero;
+    // (Super Corg can be picked too where pick is 'all')
+    if (playMode === 'NORMAL' && LEVELS[currentLevel] && LEVELS[currentLevel].pick) return LEVELS[currentLevel].pick === 'all' && pickedAll ? 'corgi' : pickedHero;
     if (playMode === 'TUTORIAL') return tutHeroFor(currentTutType || (tutorialQueue && tutorialQueue[0]));
     return (playMode === 'NORMAL' && LEVELS[currentLevel] && LEVELS[currentLevel].hero) || 'corgi';
 }
@@ -331,11 +335,13 @@ function quickRestart() {
 
 // ------------------------------------------------------------------ the bridge (level 11)
 let bridge = null;
+let desert = null;      // levels 13 and 14: the desert, in place of the city (desert3d.js)
 let galaxy = null;      // level 12: the roof of The Weekly Galaxy (galaxyplay.js)
 let galaxyCheckpoint = 0;  // the level whose checkpoint (KING KOMODZILLA) has been reached this run; a retry starts there
 function endBridge() {
     if (bridge) { bridge.dispose(); bridge = null; }
     if (galaxy) { galaxy.dispose(); galaxy = null; }
+    if (desert) { desert.dispose(); desert = null; }
     G.overHole = null;
     world.showCity(true);
 }
@@ -366,6 +372,11 @@ function setupBridge() {
     if (playMode === 'TUTORIAL' && trainingMode === 'throw') {
         world.showCity(false);
         galaxy = new GalaxyRun(scene, Object.assign({ portrait: heroPortrait('lane'), drill: true }, galaxyHooks));
+        return;
+    }
+    if (playMode === 'NORMAL' && levelCfg().desert) {
+        world.showCity(false);
+        desert = new DesertRun(scene, { dusk: levelCfg().theme === 'dusk' });
         return;
     }
     if (playMode !== 'NORMAL' || !levelCfg().bridge) return;
@@ -486,25 +497,27 @@ function showHeroPick(level) {
     gameState = 'PICK';
     const grid = $('pick-grid');
     grid.innerHTML = '';
+    const all = LEVELS[level].pick === 'all';
     const dogs = [
+        ...(all ? [['corgi', 'Super Corg', 'Flies. Hold DOWN over a drone to sploot-bomb what\'s below.']] : []),
         ['bella', 'Barky Bella', 'Flipping double jump. SHIFT to shout things out of the sky.'],
         ['hercules', 'Hercules', 'Tiny and fast. Chupacabra Bite gives hearts back.'],
         ['allie', 'Lady Allie', 'Double jump. SHIFT to ghost straight through trouble.'],
     ];
     for (const [h, name, what] of dogs) {
         const b = document.createElement('button');
-        b.className = 'ui-box menu-btn pick-card' + (h === pickedHero ? ' active' : '');
+        b.className = 'ui-box menu-btn pick-card' + ((all && pickedAll ? h === 'corgi' : h === pickedHero) ? ' active' : '');
         b.innerHTML = `<img alt="" src="${heroPortrait(h)}"><span class="pk-name">${name}</span><span class="pk-hp">${'♥'.repeat(heroStats(h).maxHP)}</span><span class="pk-what">${what}</span>`;
         b.setAttribute('aria-label', 'Play as ' + name);
-        b.onclick = () => { pickedHero = h; setItem('cc3d_pick', h); sfx.click(); pickMenu.style.display = 'none'; startGame('NORMAL', null, [], level); };
+        b.onclick = () => { if (all) { pickedAll = h === 'corgi'; setItem('cc3d_pick_corg', pickedAll ? '1' : '0'); } if (h !== 'corgi') { pickedHero = h; setItem('cc3d_pick', h); } sfx.click(); pickMenu.style.display = 'none'; startGame('NORMAL', null, [], level); };
         grid.appendChild(b);
     }
     const busy = document.createElement('button');
     busy.className = 'ui-box menu-btn pick-card busy';
     busy.innerHTML = `<img alt="" src="${heroPortrait('corgi')}"><span class="pk-name">Super Corg</span><span class="pk-hp">&nbsp;</span><span class="pk-what">Busy rescuing Corgi Lane!</span>`;
     busy.tabIndex = -1;
-    grid.appendChild(busy);
-    $('pick-sub').textContent = 'Level ' + level + ': ' + LEVELS[level].name + ' · who\'s crossing the bridge?';
+    if (!all) grid.appendChild(busy);
+    $('pick-sub').textContent = 'Level ' + level + ': ' + LEVELS[level].name + (all ? ' · who\'s going?' : ' · who\'s crossing the bridge?');
     pickMenu.style.display = 'flex';
 }
 
@@ -529,9 +542,10 @@ const bossHooks = {
 };
 function spawnBoss() {
     if (boss) boss.remove();
-    boss = new Boss(bossHooks);
+    const sphynx = levelCfg().boss === 'sphynx';
+    boss = sphynx ? new SphynxBoss(bossHooks) : new Boss(bossHooks);
     G.boss = boss;
-    $('boss-name').textContent = BOSS_NAME;
+    $('boss-name').textContent = sphynx ? SPHYNX_NAME : BOSS_NAME;
     bossHud.style.display = 'block';
 }
 let bannerTimer = null;
@@ -606,12 +620,13 @@ function renderCodecFrame() {
 // Render a hero's codec portrait from their 3D model (once each). The camera
 // is framed for Bella and scaled to the other dogs' height.
 const portraitURLs = {};
-let ferretURL = null, laneModel = null;
+let ferretURL = null, laneModel = null, portraitModel = null;
 function ferretFace() { return ferretURL || (ferretURL = ferretPortrait(renderer, 360)); }
 function heroPortrait(hero) {
     if (portraitURLs[hero]) return portraitURLs[hero];
     if (hero === 'lane' && !laneModel) laneModel = buildCorgi({ lane: true });
-    const model = hero === 'lane' ? laneModel : heroModels[hero] || bellaModel;
+    if (hero === 'barklee') { const b = buildBarklee(); if (!b) return 'assets/agentBarklee.png'; portraitModel = b; }
+    const model = hero === 'barklee' ? portraitModel : hero === 'lane' ? laneModel : heroModels[hero] || bellaModel;
     const size = 360;
     const rt = new THREE.WebGLRenderTarget(size, size);
     rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -630,6 +645,7 @@ function heroPortrait(hero) {
     const ly = hero === 'hercules' ? 0.74 : 1; // his head sits lower on his body than Bella's
     const zk = hero === 'hercules' ? 0.8 : 1;
     pc.position.set(48 * k, 116 * k * ly * 1.04, (50 + 155 * zk) * k); pc.lookAt(26 * k, 98 * k * ly * 1.06, 50 * k);
+    if (hero === 'barklee') { pc.position.y -= 24 * k; pc.lookAt(26 * k, 72 * k, 50 * k); }
     if (hero === 'lane' || hero === 'corgi') {
         // corgis are long and low: frame the head at the front end instead
         m.updateMatrixWorld(true);
@@ -891,6 +907,9 @@ function openViewer() {
             lane: [() => buildCorgi({ lane: true }), () => buildCorgi()],
             egypt: WALKERS.map((_, i) => () => buildWalker(i, i, 'egypt')),
             sphinx: [() => buildSphinx()],
+            cats: [...CAT_KINDS.map(k => () => buildCat(k)), () => buildSphynx()],
+            barklee: [() => buildBarklee()],
+            disguise: [5, 6, 7, 8].map(i => () => buildWalker(i, i)),
             chariot: [0, 1, 2].map(i => () => buildChariot(i, i)),
             camel: [0, 1, 2].map(i => () => buildCamelRider(i, i + 2)),
             hooded: WALKERS.map((_, i) => () => buildWalker(i, i, 'hooded')),
@@ -1009,12 +1028,12 @@ function updatePlayButton() {
 function playMain() {
     if (!account.trainingDone && !params.has('unlock')) { startTraining(); return; }
     // the map, with the pack standing on the next level to play
-    // (once every level is beaten, the pack waits on the desert side, where the story carries on)
+    // (once every level is beaten, the pack waits at the last one)
     const done = mapProgress();
     // the first time after level 12, Super Corg flies over from the tower to join the team
-    const flyIn = done >= TOTAL_LEVELS && ((getItem('cc3d_corgflew') !== '1' && !params.has('unlock')) || params.has('corgfly'));
+    const flyIn = done >= 12 && ((getItem('cc3d_corgflew') !== '1' && !params.has('unlock')) || params.has('corgfly'));
     if (flyIn && !params.has('unlock')) setItem('cc3d_corgflew', '1');
-    openMap({ at: done >= TOTAL_LEVELS ? 'desert' : Math.max(1, done + 1), flyIn });
+    openMap({ at: Math.max(1, Math.min(TOTAL_LEVELS, done + 1)), flyIn });
 }
 
 // ------------------------------------------------------------------ overworld map
@@ -1025,8 +1044,8 @@ const mapProgress = () => params.has('unlock') ? (parseInt(params.get('unlock'),
 const MAP_DRILL_AFTER = { bella: 3, herc: 6, allie: 8, throw: 11 };
 function mapInfo(id) {
     const done = mapProgress(), dev = account.isDev && !params.has('unlock');
-    if (id === 'desert' || id === 'cave' || id === 'hell') {
-        const name = { desert: 'The Desert', cave: 'The Cave', hell: 'Hell' }[id];
+    if (id === 'cave' || id === 'hell') {
+        const name = { cave: 'The Cave', hell: 'Hell' }[id];
         // you can walk out to them (not play them) once every level is beaten
         return { soon: true, open: done >= TOTAL_LEVELS, cleared: false, num: '?', name, sub: 'Coming soon', tag: '', best: '' };
     }
@@ -1105,7 +1124,7 @@ const BIOMES = [
         { name: 'LADY ALLIE', sub: 'The long night', items: ['allie', 9, 10] },
     ] },
     { id: 'bridge', name: 'BRIDGE', rows: [{ name: 'THE RIVER', sub: 'Pick your dog', items: [11] }, { name: 'THE WEEKLY GALAXY', sub: 'Meanwhile, at the tower', items: ['throw', 12] }] },
-    { id: 'desert', name: 'DESERT', rows: [] },
+    { id: 'desert', name: 'DESERT', rows: [{ name: 'THE PYRAMIDS', sub: 'Pick your dog', items: [13, 14] }] },
     { id: 'cave', name: 'CAVE', rows: [] },
     { id: 'hell', name: 'HELL', rows: [] },
 ];
@@ -1230,7 +1249,7 @@ addBtnListener('dev-back-btn', () => {
 // dev page: play any story scene (or the credits), then come back here
 const backToDev = () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; };
 const DEV_CUTS = { pre2: preLevel2Cutscene, post2: postLevel2Cutscene, post3: postLevel3Cutscene, post4: postLevel4Cutscene,
-    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene, post8: postLevel8Cutscene, post9: postLevel9Cutscene, post10: postLevel10Cutscene, post11: postLevel11Cutscene, post12: postLevel12Cutscene };
+    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene, post8: postLevel8Cutscene, post9: postLevel9Cutscene, post10: postLevel10Cutscene, post11: postLevel11Cutscene, post12: postLevel12Cutscene, post13: postLevel13Cutscene, post14: postLevel14Cutscene };
 document.querySelectorAll('.dev-cut-btn').forEach(btn => addBtnListener(null, null, btn, () => {
     devMenu.style.display = 'none';
     const which = btn.dataset.cut;
@@ -1357,6 +1376,7 @@ addBtnListener('objective-btn', () => {
     pauseMenu.style.display = 'none'; objectiveMenu.style.display = 'flex';
     const cfg = levelCfg();
     $('objective-text').innerText = playMode !== 'NORMAL' ? 'PRACTICE: ' + (tutObjective() || 'have fun')
+        : cfg.boss === 'sphynx' ? 'STOMP CLEOCATRA, THE GREAT SPHYNX'
         : cfg.boss ? 'TAKE DOWN THE POSTMASTER GENERAL\'S MOTHERSHIP'
         : cfg.galaxy ? 'KEEP THE LIZARDS OFF CORGI LANE\'S ROOF'
         : cfg.cross ? 'CROSS THE BRIDGE'
@@ -1364,6 +1384,8 @@ addBtnListener('objective-btn', () => {
         : cfg.cross ? 'CROSS THE BRIDGE'
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
     const tips = playMode !== 'NORMAL' ? [] : cfg.galaxy ? ['NEW MOVE: hold SHIFT near a climber, a drone or a tennis ball to grab it. He hovers while you aim with the arrows; let go to throw.', 'Thrown tennis balls can be grabbed again before they fall away.', 'Anything you throw knocks enemies off the tower. Tennis balls ricochet into the next enemy: go for DOUBLES and TRIPLES!', 'Lane tosses tennis balls up to her left and right. Catch them before they fall off the tower!', 'Lizards climb three lanes. They see straight throws coming and hop to another lane, but ricochets catch them off guard.', 'A lizard that hops out past the wings falls... unless it lands on a drone, or grabs one.', 'Touching a lizard still hurts. Sploot drones to drop them down the wall.', 'Anything that reaches Corgi Lane costs her a heart before she butt-bumps it off. She only has 3!', 'Fly down the tower (all the way to the street, if you like) to catch climbers early, but watch for the alert: it means Lane needs you.', 'The Weekly Galaxy News chopper is covering the fight. Give Chief Furry White a front page!', 'Bones turn up every 20 seconds, high on the left and right of the tower.', 'Reaching KING KOMODZILLA is a checkpoint, and it refills your hearts.', 'Once Lane is safe, KING KOMODZILLA throws lizards at you. Grab one out of the air and throw it back!', 'Land on her roof, or hold DOWN to drop through it.', 'KING KOMODZILLA is too big to grab, and he dodges anything he sees coming. Get him with ricochets!', 'KING KOMODZILLA rides drones up the tower. They wear out under him... knock his drone out first!'] : cfg.bridge ? ['Keep going until you reach the far side.', 'The holes are too wide to jump, even with a double jump. Hop on a drone in the middle, or...', 'On a drone in a hole, ride it until you can see the far side, then jump for it.', 'Press E (or LB / L1, or tap his picture) and Squiggly stretches across the next hole.', 'Squiggly needs 15 seconds to catch his breath between holes.', 'Fall in and you lose a heart. Lizards can fall in too, and bikes jump them.', 'Grab bones to heal.']
+        : cfg.boss === 'sphynx' ? ['Land on her head or her back to stomp her.', 'She hops away if she sees you coming. Wait until she sits down to catch her breath.', 'A red ring shows where she\'ll pounce. Move, then jump the shockwave.', 'When she turns her back, her tail is about to sweep the ground: jump!', 'Sploot a drone into her, or bite her with Hercules, and that counts too.']
+        : cfg.desert ? ['Chariots are fast and long. Jump early, or ride a drone over them.', 'Cats crouch just before they leap: that\'s your cue to move.', 'Cats like to sit on drones. Bring the drone down and the cat goes too.', 'Grab bones to heal.']
         : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
         : cfg.hero === 'allie' ? ['Press SHIFT to ghost: nothing can touch you for a moment, then it needs a breather.', 'Sorting Beams and Express Vans can\'t be dodged. Ghost through them.', 'Jump twice for a double jump.']
         : cfg.hero === 'hercules' ? ['Jump twice for a double jump.', 'Chupacabra Bite carriers, lizards and low drones.', 'Every bite kill gives you a heart back.', 'Stay out of the lantern light!']
@@ -1714,7 +1736,7 @@ function spawnWave(t) {
         const truckOnScreen = obstacles.some(o => o.type === 'truck' && !o.markedForDeletion);
         if (cfg.trucks && !truckOnScreen && Math.random() < 0.4) obstacles.push(new Truck());
         else if (canSpawnBike && Math.random() < 0.20) obstacles.push(new Obstacle('bike'));
-        else if (!cfg.lizards && obstacles.filter(o => o.type === 'mailman' && !o.isLizard && !o.markedForDeletion).length < 4) {
+        else if ((!cfg.lizards || cfg.walkers) && obstacles.filter(o => o.type === 'mailman' && !o.isLizard && !o.markedForDeletion).length < 4) {
             obstacles.push(new Obstacle('mailman')); // max 4 walkers - they share the one bottom lane
         }
         avail = avail.filter(l => l !== 3);
@@ -1762,6 +1784,14 @@ function spawnLizards(frameTime) {
         obstacles.push(new Lizard(fromLeft, undefined, { watch }));
     }
 }
+// The desert's cats: one bounds in every few seconds, from either side
+let catTimer = 0;
+function spawnCats(frameTime) {
+    catTimer -= frameTime;
+    if (catTimer > 0 || obstacles.filter(o => o.isCat && !o.isFalling).length >= levelCfg().cats) return;
+    catTimer = 4500 + Math.random() * 3500;
+    obstacles.push(new Cat(corg.x > SCREEN_WIDTH * 0.6 ? true : corg.x < SCREEN_WIDTH * 0.3 ? false : Math.random() < 0.5));
+}
 // Allie's levels: a Sorting Beam or an Express Van every so often, one at a time
 let hazardTimer = 0, lastHazard = 'van';
 function spawnHazards(frameTime) {
@@ -1777,8 +1807,9 @@ function cullEntities() {
     bones = bones.filter(b => { if (b.collected || b.x <= -b.w) { b.remove(); return false; } return true; });
     obstacles = obstacles.filter(o => {
         if (o.markedForDeletion) { o.remove(); return false; }
+        if (o.isCat) return true;           // (they see themselves out)
         if (o.movingRight && o.x < SCREEN_WIDTH + 100) return true;
-        if (!o.movingRight && o.x > -o.w - 100) return true;
+        if (!o.movingRight && o.x > -o.w - 100 - (o.tail || 0)) return true;
         o.remove(); return false;
     });
 }
@@ -1925,7 +1956,7 @@ function afterResults() {
     const scripts = { 1: [preLevel2Cutscene, go(2)], 2: [postLevel2Cutscene, go(3)], 3: [postLevel3Cutscene, go('bella')],
         4: [postLevel4Cutscene, go(5)], 5: [postLevel5Cutscene, go(6)], 6: [postLevel6Cutscene, go('herc')], 7: [postLevel7Cutscene, go(8)],
         8: [postLevel8Cutscene, go('allie')], 9: [postLevel9Cutscene, go(10)], 10: [postLevel10Cutscene, go(11)],
-        11: [postLevel11Cutscene, go('throw')], 12: [postLevel12Cutscene, () => startCredits()] };
+        11: [postLevel11Cutscene, go('throw')], 12: [postLevel12Cutscene, go(13)], 13: [postLevel13Cutscene, go(14)], 14: [postLevel14Cutscene, () => startCredits()] };
     const [script, next] = scripts[level] || [[], initMenu];
     clearEntities();
     endBridge();
@@ -2031,6 +2062,7 @@ function frame(t, render) {
 
         if (gameState !== 'CUTSCENE' && gameState !== 'VIEWER') {
             world.update(galaxy ? 0 : BACKGROUND_SCROLL_SPEED * 1.15, dt, dtSec);
+            if (desert) desert.update(boss ? 0 : BACKGROUND_SCROLL_SPEED * 1.15 * dt);      // (the temple stays put for the queen)
             if (bridge) bridge.update(BACKGROUND_SCROLL_SPEED * 1.15 * dt, dtSec, corg);
             if (galaxy) galaxy.update(dtSec, gameState === 'PLAY');
         }
@@ -2091,7 +2123,7 @@ function frame(t, render) {
             if (n > 0) { hudCountdown.style.display = 'block'; hudCountdown.innerText = String(n); }
             else {
                 hudCountdown.style.display = 'none'; gameState = 'PLAY'; lastSpawn = t;
-                hazardTimer = 4000;
+                hazardTimer = 4000; catTimer = 5000;
                 if (playMode === 'NORMAL' && levelCfg().lizards) {
                     // the ambush picks up right where the cutscene left off
                     if (levelCfg().survive) spawnOpeningLizards(); else lizardTimer = 4000;
@@ -2124,6 +2156,7 @@ function frame(t, render) {
                 if (boss) boss.update(frameTime);
                 if (gameState === 'PLAY' && !cfg.boss && !cfg.galaxy && t - lastSpawn > currentObsFreq && !levelCompleteTriggered) spawnWave(t);
                 if (gameState === 'PLAY' && cfg.lizards && !levelCompleteTriggered) spawnLizards(frameTime);
+                if (gameState === 'PLAY' && cfg.cats && !levelCompleteTriggered) spawnCats(frameTime);
                 if (gameState === 'PLAY' && cfg.hazards && !levelCompleteTriggered) spawnHazards(frameTime);
             } else if (playMode === 'DEV') {
                 if (obstacles.length === 0 && t - lastSpawn > 500) {
@@ -2294,7 +2327,7 @@ function frame(t, render) {
                     const cfg = levelCfg();
                     $('go-score').innerText = playMode === 'DEV' ? 'Knocked out!'
                         : galaxy ? (galaxy.laneHP <= 0 ? 'The lizards got to Corgi Lane! ' : 'Super Corg is down! ') + galaxy.progressText() + (galaxyCheckpoint === currentLevel ? '. RETRY starts at the checkpoint.' : '')
-                        : cfg.boss && boss ? 'The mothership had ' + boss.hp + ' of ' + boss.maxHp + ' health left'
+                        : cfg.boss && boss ? (cfg.boss === 'sphynx' ? 'Cleocatra had ' : 'The mothership had ') + boss.hp + ' of ' + boss.maxHp + ' health left'
                         : cfg.cross ? 'You made it ' + Math.floor(100 * runTime / cfg.survive) + '% of the way across'
                         : cfg.survive ? 'You held out for ' + fmtTime(runTime).replace(/\.\d$/, '') + ' of ' + fmtTime(cfg.survive).replace(/\.\d$/, '')
                         : 'Mail delivered: ' + score + ' / ' + (levelGoals[currentLevel] || 0);
@@ -2381,7 +2414,7 @@ async function boot() {
     } else if (params.has('cut')) {
         hideMenus();
         const which = params.get('cut');
-        const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene, J: postLevel11Cutscene, K: postLevel12Cutscene }[which] || preLevel2Cutscene;
+        const script = { B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene, J: postLevel11Cutscene, K: postLevel12Cutscene, L: postLevel13Cutscene, M: postLevel14Cutscene }[which] || preLevel2Cutscene;
         startCodecSequence(script, initMenu);
         const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '4' : '0'), 10);
         for (let i = 0; i < skip; i++) advanceCodec();
@@ -2391,7 +2424,7 @@ async function boot() {
     else if (params.has('credits')) startCredits();
     else if (params.has('board')) $('score-btn').click();
     else if (params.has('ctl')) { noteDevice(params.get('ctl')); openControls('MENU'); }
-    else if (params.has('pick')) showHeroPick(11);
+    else if (params.has('pick')) showHeroPick(parseInt(params.get('pick'), 10) || 11);
     else if (params.has('levels')) { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); }
     else if (params.has('devenemy')) startGame('DEV', params.get('devenemy'));
     if (params.has('sim')) {

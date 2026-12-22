@@ -2,7 +2,7 @@
 // spirit of the old platformer world maps. The pack (every dog unlocked so far,
 // and Squiggly once he has joined) walks a dotted path from node to node in story
 // order: the city's four districts, the broken river bridge, The Weekly Galaxy,
-// then the desert and the cave (greyed out until they're built). Hell will be
+// then the desert and the cave (greyed out until it's built). Hell will be
 // under the ground, reached through the cave, so it isn't on the map yet. Out
 // in the north-east sea is a bonus island: a cave, a lighthouse and one grey
 // stop, not joined to the paths yet (an easter egg for later).
@@ -24,8 +24,8 @@
 //   unlocks()  -> { progress (levels beaten), bella, herc, allie, ferret, chopper, bridgeFixed }
 //   play(id)   start that node's level or drills
 //   back()     back to the main menu
-// Node ids: 'train', 1-12, the drills 'bella' 'herc' 'allie' 'throw', and the
-// coming-soon biomes 'desert' 'cave'.
+// Node ids: 'train', 1-14, the drills 'bella' 'herc' 'allie' 'throw', and the
+// coming-soon biome 'cave'.
 import * as THREE from 'three';
 import { toon, noOutline, basic, G, S, B, Cy, Co, Rod, Tor, addOutlines, disposeModel } from './toon.js';
 import { buildCorgi, buildBella, buildHercules, buildAllie, buildTree, buildMailTruck, bubbleTexture } from './models.js';
@@ -100,7 +100,8 @@ const NODES = [
     { id: 11, p: [1348, -253], area: 'THE RIVER BRIDGE' },
     { id: 'throw', p: [330, -780], area: 'THE WEEKLY GALAXY' },
     { id: 12, p: [480, -1330], area: 'THE WEEKLY GALAXY' },
-    { id: 'desert', p: [2700, 420], area: 'THE DESERT' },
+    { id: 13, p: [2700, 420], area: 'THE DESERT' },
+    { id: 14, p: [2850, 1850], area: 'THE DESERT' },
     { id: 'cave', p: [3950, 2050], area: 'THE CAVE' },
 ];
 // Corners where the paths meet, with no stop of their own: the city end of the
@@ -114,7 +115,7 @@ const EDGES = [
     ['6', 'herc'], ['herc', '7'], ['7', '8'], ['8', 'allie', [[-2850, 650]]], ['allie', '9', [[-1050, 850]]], ['9', '10'],
     ['10', 'J', [[620, -60]]], ['J', '11'], ['11', 'E'],
     ['J', 'throw', [[640, -440]]], ['throw', '12'],
-    ['E', 'desert', [[2250, 60]]], ['desert', 'cave', [[2850, 1850], [3550, 2350]]],
+    ['E', '13', [[2250, 60]]], ['13', '14'], ['14', 'cave', [[3550, 2350]]],
 ];
 // side branches (up or down takes them at a fork; right keeps to the main path)
 const BRANCHES = ['J-throw'];
@@ -124,7 +125,7 @@ const CORG_NODES = ['throw', '12'];     // Super Corg's own stops while he's awa
 const BELLA_LINES = ['Help! What\'s going on?!', 'I need a snack. Like, NOW.', 'This cage is SO not my aesthetic.', 'Somebody call my groomer!',
     'These bars are giving prison.', 'Corg? Bestie? Anyone??', 'I did NOT sign up for this. Periodt.', 'Is that a treat? Gimme!', 'Let me OUT, I have a brunch!'];
 const DRILL_IDS = ['train', 'bella', 'herc', 'allie', 'throw'];
-const SOON_IDS = ['desert', 'cave'];
+const SOON_IDS = ['cave'];
 // parks: [x, z, radius] (trees, no buildings)
 const PARKS = [[-4750, -500, 420], [-2350, 300, 300], [-500, 1250, 300], [-3700, 2000, 360], [-4800, -3250, 380]];
 

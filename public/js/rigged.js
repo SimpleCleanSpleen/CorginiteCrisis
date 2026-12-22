@@ -16,6 +16,12 @@ import { toon, noOutline, skinnedOutlineMaterial } from './toon.js';
 export const RIGGED = {
     corgi: {}, bella: {}, hercules: {}, allie: {}, ferret: {},
     pete: { v: 2 }, carla: {}, sam: {}, rita: {}, pablo: {}, lizard: {},
+    // lizards who don't bother with a disguise
+    clerk: {}, bruiser: {}, chameleon: {}, bosslady: {},
+    // the desert's: Egyptian lizards, what they ride, the cats and their queen
+    pharaoh: {}, priest: {}, guard: {}, scribe: {}, porter: {}, horse: {}, camel: {},
+    catblack: {}, catspot: {}, catginger: {}, sphynx: {},
+    barklee: {},
 };
 const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);   // the files face +z, the game's cast +x
 const protos = new Map();
@@ -225,7 +231,7 @@ export function rig(id, look) {
     obj.add(scene);
     const world = proto.bones.map(b => b.world.clone()), clipQ = new THREE.Quaternion(), par = new THREE.Quaternion();
     const I = (name) => { const i = proto.index.get(name); return i === undefined ? -1 : i; };
-    const st = { w: 0, clip: null, t: 0 };
+    const st = { w: 0, clip: null, t: 0, mix: 0, was: null };
     return {
         obj, box: proto.box, I,
         find: (...names) => names.find(n => proto.index.has(n)),
@@ -254,18 +260,25 @@ export function rig(id, look) {
         // turns: bone index -> how far it has turned from rest, seen from obj.
         // clip: the animation to play over them (null for none), at `rate`; held: bones
         // that keep to turns even then. shift: bone index -> extra movement, seen from obj.
-        pose(dt, turns, clip, rate, held, shift) {
+        // once: play it through from the start and stay on its last frame.
+        pose(dt, turns, clip, rate, held, shift, once) {
             const c = clip && proto.clips[clip];
-            if (c && st.clip !== c) { st.clip = c; if (st.w < 0.05) st.t = Math.random() * c.length; }
+            if (c && st.clip !== c) {
+                if (st.w >= 0.05) { st.mix = 1; st.was = bones.map(b => [b.quaternion.clone(), b.position.clone()]); }     // ease over from the last one
+                if (st.w < 0.05 || once) st.t = once ? 0 : Math.random() * c.length;
+                st.clip = c;
+            }
+            st.mix = Math.max(0, st.mix - dt * 8);
             st.w += ((c ? 1 : 0) - st.w) * Math.min(1, dt * 12);
             const p = st.clip, w = p && st.w > 0.004 ? st.w : 0;
-            if (p) st.t = (st.t + dt * (rate || 1)) % p.length;
+            if (p) st.t = once ? Math.min(st.t + dt * (rate || 1), p.length - 0.001) : (st.t + dt * (rate || 1)) % p.length;
             for (let i = 0; i < bones.length; i++) {
                 const r = proto.bones[i], b = bones[i], t = turns[i];
                 par.copy(r.up < 0 ? r.base : world[r.up]);
                 if (t) b.quaternion.copy(_q.copy(par).invert().multiply(t)).multiply(r.world);
                 else b.quaternion.copy(r.q);
                 if (w && !(held && held.has(i)) && p.turn[i]) b.quaternion.slerp(clipQ.fromArray(p.turn[i].evaluate(st.t)), w);
+                if (st.mix) b.quaternion.slerp(st.was[i][0], st.mix);
                 world[i].copy(par).multiply(b.quaternion);
                 b.position.copy(r.p);
                 if (w && p.move[i]) {                       // the hips' bobbing, but not their travel
@@ -273,9 +286,12 @@ export function rig(id, look) {
                     _v.x = _v.z = 0;
                     b.position.addScaledVector(_v.applyQuaternion(_q.copy(par).invert()), w);
                 }
+                if (st.mix) b.position.lerp(st.was[i][1], st.mix);
                 if (shift && shift[i]) b.position.add(_v.copy(shift[i]).applyQuaternion(_q.copy(par).invert()).divideScalar(r.scale));
             }
         },
+        done: () => !!st.clip && st.t >= st.clip.length - 0.01,
+        length: (clip) => proto.clips[clip] ? proto.clips[clip].length : 0,
     };
 }
 // how a chain of joints has turned, all told, from the way it was built

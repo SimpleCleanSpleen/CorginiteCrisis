@@ -113,6 +113,9 @@ export const sfx = {
     hiss() { noise(0.7, 'highpass', 6500, 0.1, 0.7, 0, 2600); noise(0.25, 'bandpass', 4200, 0.05, 6, 0.1); },
     rip() { noise(0.25, 'bandpass', 1500, 0.25, 2); },
     bite() { tone('square', 220, 90, 0.09, 0.08); noise(0.06, 'bandpass', 1600, 0.16, 2); },
+    // the desert cats: a soft whoosh as they spring, and a yowl (k: deeper for the queen)
+    pounce(k) { noise(0.16, 'bandpass', 900 * (k || 1), 0.09, 1.2, 0, 2600 * (k || 1)); },
+    yowl(k) { k = k || 1; voice(520 * k, 860 * k, 0.12, 0.09, 1500 * k); voice(860 * k, 400 * k, 0.3, 0.1, 1200 * k, 0.11); },
     thwack() { tone('sine', 160, 60, 0.12, 0.2); noise(0.06, 'bandpass', 2500, 0.15); },
     // drone crash: deep thump, crunchy debris, then a rumble tail
     boom() { tone('sine', 140, 28, 0.7, 0.3); noise(1.0, 'lowpass', 900, 0.32, 0.8, 0, 120); noise(0.3, 'bandpass', 2200, 0.1, 1.5, 0.05); },

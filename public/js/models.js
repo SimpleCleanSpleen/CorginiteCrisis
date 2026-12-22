@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { PAL, toon, noOutline, G, S, B, Cy, Co, Cap, Tor, Rod, Decal, shade, addOutlines } from './toon.js';
 import { droneDecalTex, lizardLogoTex, logoBadgeTex, strapsTex, envelopeTex, tennisTex } from './textures.js';
 import { meshy } from './meshy.js';
-import { rig as meshyRig, strip, turned, patch, sash, patchMaterial } from './rigged.js';
+import { rig as meshyRig, hasRig, strip, turned, patch, sash, patchMaterial } from './rigged.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 function approach(obj, key, target, k) { obj[key] = lerp(obj[key], target, k); }
@@ -466,6 +466,12 @@ export const LIZARD_SKINS = [
     { skin: 0x8E9B4E, belly: 0xEADFA0, eye: 0xE8553C, spike: 0x6B7538 },
     { skin: 0x7B6E9B, belly: 0xD9CFE6, eye: 0xC8F03C, spike: 0x564B75 },
     { skin: 0xC9794A, belly: 0xF2D49A, eye: 0x8FE3D0, spike: 0x96522E },
+    // these turn up for work as they are: no disguise, just the uniform (a model of
+    // their own each, see CARRIERS; the colours are for when it didn't load)
+    { model: 'clerk', skin: 0x7DAE58, belly: 0xCFE0A0, eye: 0xE8B83C, spike: 0x5E8C45 },
+    { model: 'bruiser', skin: 0xD1552F, belly: 0xEBCB8A, eye: 0xF5D547, spike: 0xF2DFA6 },
+    { model: 'chameleon', skin: 0x9A6BA6, belly: 0xD9CFE6, eye: 0xF3E2AE, spike: 0x7B5088 },
+    { model: 'bosslady', skin: 0x4F9AA0, belly: 0xCFE0C0, eye: 0xF7F0D0, spike: 0x3B6F78 },
 ];
 
 export function buildHuman(o, opts) {
@@ -787,18 +793,30 @@ const CARRIERS = {
     sam: { rate: 1.5, cap: [0.918, 0.07, 0.05] },
     rita: { rate: 1.2, cap: [0.91, 0.07, 0.05] },
     pablo: { rate: 1.6, hold: 'arms', cap: [0.856, 0.092, 0.065] },
-    lizard: { rate: 1.3, hold: 'arms', cap: [0.924, 0.066, 0.047], bag: [0.025, 0.45, 0.085, 0.061] },
+    lizard: { rate: 1.3, hold: 'arms', cap: [0.924, 0.066, 0.047], bag: [0.025, 0.45, 0.085, 0.061], tongue: [0.1, 0.812] },
+    clerk: { rate: 1.3, cap: [0.9, 0.09, 0.064], tongue: [0.16, 0.79] },
+    bruiser: { rate: 1.4, cap: [0.472, 0.085, 0.061, -0.098], bare: true },
+    chameleon: { rate: 1, cap: [0.853, 0.08, 0.057], tongue: [0.12, 0.735] },
+    bosslady: { rate: 1.2, cap: [0.9, 0.08, 0.057], bare: true },
+    // the Egyptians. arms: how far each is raised at the shoulder and bent at the elbow to
+    // carry something (N: the near one, as they come at you; F: the far one)
+    pharaoh: { rate: 1, arms: { F: [0.55, 1.0] }, bare: true },
+    priest: { rate: 1.1, arms: { N: [0.6, 0.95] }, bare: true },
+    guard: { rate: 1.2, arms: { F: [0.55, 1.0], N: [0.35, 1.2] }, bare: true },
+    scribe: { rate: 1.2, arms: { N: [0.5, 1.1] }, bare: true },
+    porter: { rate: 1.1, bare: true },
 };
 // how tall each is, next to the others
-const STATURE = { pete: 0.94, carla: 1, sam: 1, rita: 1.03, pablo: 0.9, lizard: 1 };
+const STATURE = { pete: 0.94, carla: 1, sam: 1, rita: 1.03, pablo: 0.9, lizard: 1, clerk: 0.93, bruiser: 0.95, chameleon: 1.06, bosslady: 1, pharaoh: 1.02, priest: 1, guard: 1.05, scribe: 0.95, porter: 0.95 };
 let badgeMat = null, logoMat = null;
 const MX = 'mixamorig';
 function dressCarrier(root, o, lz, usual) {
-    const id = lz ? 'lizard' : o.model, def = CARRIERS[id], { hips, torso, head, legs, arms, tail, propObj } = root.userData.parts;
-    const r = meshyRig(id, lz && lz !== LIZARD_SKINS[1] ? { key: lz.skin, paint: (map) => scaleTex(map, lz.skin) } : null);
+    const id = lz ? o.outfit || lz.model || 'lizard' : o.model, def = CARRIERS[id], { hips, torso, head, legs, arms, tail, propObj } = root.userData.parts;
+    const r = meshyRig(id, id === 'lizard' && lz !== LIZARD_SKINS[1] ? { key: lz.skin, paint: (map) => scaleTex(map, lz.skin) } : null);
     if (!r) return;
     const bag = torso.userData.bag, tongue = head.userData.tongue, pushing = !lz && o.prop === 'push';
     root.userData.rigged = r;
+    root.userData.cast = id;
     strip(root, [bag, propObj, tongue].filter(Boolean));
     const k = 196 / r.box.max.y, inner = 1 / k;
     r.obj.scale.setScalar(k);
@@ -818,7 +836,16 @@ function dressCarrier(root, o, lz, usual) {
         sh.position.copy(a).sub(spine);
         el.position.copy(e.applyQuaternion(down));
         turn(side + 'Arm', [torso, sh], down); turn(side + 'ForeArm', [torso, sh, el], down);
-        if (def.hold || pushing) { held.add(r.I(MX + side + 'Arm')); held.add(r.I(MX + side + 'ForeArm')); }
+        const carry = def.arms && def.arms[s > 0 ? 'F' : 'N'];
+        if (carry) {        // where things in that hand go: upright, once the arm is held out like that
+            const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), carry[0] + carry[1]).multiply(down);
+            const grip = new THREE.Group();
+            grip.position.copy(r.at(MX + side + 'Hand')).add(new THREE.Vector3(0, 0, s * 0.035));
+            grip.quaternion.copy(q.invert()); grip.scale.setScalar(inner);
+            r.pin(grip, MX + side + 'ForeArm');
+            (root.userData.grips = root.userData.grips || {})[s > 0 ? 'F' : 'N'] = grip;
+        }
+        if (def.hold || pushing || carry) { held.add(r.I(MX + side + 'Arm')); held.add(r.I(MX + side + 'ForeArm')); }
     }
     for (const { hip, knee, s } of legs) {
         const side = s > 0 ? 'Right' : 'Left', a = at(side + 'UpLeg');
@@ -829,11 +856,11 @@ function dressCarrier(root, o, lz, usual) {
     if (tail) hips.remove(tail);
     // the lizard logo, on the cap and on the bag
     badgeMat = badgeMat || patchMaterial(logoBadgeTex()); logoMat = logoMat || patchMaterial(lizardLogoTex());
-    r.wear(patch(id, 'cap', [0, def.cap[0], 0], [-1, 0, 0], def.cap[1], def.cap[2]), badgeMat);
+    if (def.cap) r.wear(patch(id, 'cap', [0, def.cap[0], def.cap[3] || 0], [-1, 0, 0], def.cap[1], def.cap[2]), badgeMat);
     if (def.bag) r.wear(patch(id, 'bag', [def.bag[0], def.bag[1], 0], [0, 0, 1], def.bag[2], def.bag[3]), logoMat);
     if (bag) {
         bag.parent.remove(bag);
-        if (!def.bag) {
+        if (!def.bag && !def.bare) {
             const belt = sash(id, -1, 0.42, 0.655, 0.02);
             r.wear(belt.geo, toon(o.bag, { side: THREE.DoubleSide }));
             bag.position.copy(belt.bag).add(new THREE.Vector3(0, -0.03, -0.02)); bag.scale.setScalar(inner);
@@ -841,7 +868,8 @@ function dressCarrier(root, o, lz, usual) {
             r.pin(bag, MX + 'Hips');
         }
     }
-    if (tongue) { tongue.position.set(0.1, 0.812, 0); tongue.scale.set(0.01, inner, inner); r.pin(tongue, MX + 'Head'); }
+    if (tongue && !def.tongue) tongue.parent.remove(tongue);
+    else if (tongue) { tongue.position.set(def.tongue[0], def.tongue[1], 0); tongue.scale.set(0.01, inner, inner); r.pin(tongue, MX + 'Head'); }
     if (propObj) {
         propObj.parent.remove(propObj);
         if (!lz) { propObj.position.set(id === 'pablo' ? 0.25 : 0.2, 0.56, 0); propObj.scale.setScalar(inner); r.pin(propObj, MX + 'Spine2'); }
@@ -851,7 +879,9 @@ function dressCarrier(root, o, lz, usual) {
         pose(dt, state);
         const walking = (state || usual) === 'walk';
         if (tongue) tongue.scale.x *= inner;
-        if (lz && walking) arms.forEach(({ sh, el, s }, i) => {       // arms out in front, groping
+        if (def.arms && walking) for (const { sh, el, s } of arms) { const c = def.arms[s > 0 ? 'F' : 'N']; if (c) { sh.rotation.set(0, 0, c[0]); el.rotation.z = c[1]; } }
+        if (root.userData.tweak) root.userData.tweak();
+        if (id === 'lizard' && walking) arms.forEach(({ sh, el, s }, i) => {       // arms out in front, groping
             const t = performance.now() / 1000 + i * 1.7;
             sh.rotation.set(s * 0.12, 0, 1.32 + Math.sin(t * 2.3) * 0.16); el.rotation.z = 0.22 + Math.sin(t * 3.1) * 0.14;
         });
@@ -962,16 +992,14 @@ export function buildWalker(idx, lizardIdx, costume) {
         lz = Object.assign({}, lz, { eye: 0xFF4A2A });                     // eyes glow red under the hood
         o = Object.assign({}, o, { model: null, shirt: robe, pants: robe, sleeve: 'long', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0, slim: false });
     }
-    // bare scales under the costume: no uniform, bag, tie or cap
-    if (egypt) o = Object.assign({}, o, { model: null, shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: o.belly ? 1.1 : 0 });
-    const human = buildHuman(o, { pose: 'walk', lizard: lz, keepHat: !egypt && lz && idx % 2 === 0 });
-    if (egypt) dressEgyptian(human, EGYPT_OUTFITS[idx % EGYPT_OUTFITS.length], o.slim ? 19 : 22);
+    const human = egypt ? egyptLizard(idx, lz, EGYPT_OUTFITS[idx % EGYPT_OUTFITS.length], 'walk')
+        : buildHuman(o, { pose: 'walk', lizard: lz, keepHat: lz && idx % 2 === 0 });
     if (hooded) { human.userData.skin = lz.skin; human.userData.blinkOff = idx * 1.3; }
     if (hooded) dressHooded(human, HOOD_ROLES[idx % HOOD_ROLES.length], o.shirt, 22);
     const holder = G(root);
     holder.add(human);
     if (human.userData.rigged) {        // everyone by their height, whatever their arms are doing
-        holder.scale.setScalar(182 / 196 * (STATURE[lz ? 'lizard' : o.model] || 1));
+        holder.scale.setScalar(182 / 196 * (STATURE[human.userData.cast] || 1));
         human.position.y = 0;
         root.userData.fitScale = holder.scale.x;
     } else fitBottom(root, holder, 150, 182);
@@ -1007,6 +1035,52 @@ const spots = () => patternMat('leopard', (ctx) => {
     ctx.fillStyle = '#5A3A22';
     for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.arc((i * 37) % 64, (i * 23) % 64, 3 + (i % 3), 0, Math.PI * 2); ctx.fill(); }
 });
+// A lizard in one of those outfits: its Meshy model with something in its hands, or the
+// built one in costume (bare scales underneath: no uniform, bag, tie or cap).
+function egyptLizard(idx, lz, outfit, pose) {
+    let o = WALKERS[idx % WALKERS.length];
+    const made = hasRig(outfit);
+    o = Object.assign({}, o, { model: made ? outfit : null, outfit: made ? outfit : null, shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0 });
+    const human = buildHuman(o, { pose, lizard: lz });
+    if (made) giveProps(human, outfit); else dressEgyptian(human, outfit, o.slim ? 19 : 22);
+    return human;
+}
+// what each of the Meshy Egyptians carries, all in the game's units with the hand at 0
+function giveProps(human, kind) {
+    const { N, F } = human.userData.grips || {};
+    const staff = (p, h, up) => { Cy(p, 0x8D6A55, 2.2, 2.2, h, 0, up, 0, 8); return up + h / 2; };
+    if (kind === 'pharaoh') {            // the crook
+        Cy(F, EG.lapis, 2.4, 2.4, 74, 0, 6, 0, 8);
+        for (let i = -4; i <= 4; i++) Cy(F, EG.gold, 2.8, 2.8, 3.4, 0, 6 + i * 8.4, 0, 8);
+        Tor(F, EG.gold, 9, 2.6, 9, 43, 0, Math.PI * 1.2).rotation.z = -0.2;
+    } else if (kind === 'priest') {      // a tall ankh
+        const t = staff(N, 128, 18);
+        Tor(N, EG.gold, 9, 3, 0, t + 18, 0).scale.y = 1.25;
+        B(N, EG.gold, 30, 5.5, 5, 0, t + 5, 0); B(N, EG.gold, 5.5, 18, 5, 0, t - 2, 0);
+    } else if (kind === 'guard') {       // spear and hide shield
+        const t = staff(F, 150, 24);
+        Co(F, 0xC9C2B4, 6, 22, 0, t + 9, 0, 8); Cy(F, EG.carn, 3.4, 3.4, 7, 0, t - 4, 0, 8);
+        const sh = G(N, 2, 4, -9);
+        for (const [m, k, z] of [[EG.gold, 1, 0], [EG.hide, 0.86, -1]]) {
+            B(sh, m, 46 * k, 62 * k, 4, 0, -6, z);
+            Cy(sh, m, 23 * k, 23 * k, 4, 0, -6 + 31 * k, z, 20).rotation.x = Math.PI / 2;
+        }
+        for (const [x, y, r] of [[-9, 14, 6], [8, 2, 8], [-6, -16, 7], [11, 24, 5]]) S(sh, 0x7A4A34, r, r * 0.8, 2, x, y, -2.6);
+    } else if (kind === 'scribe') {      // the mail, on papyrus
+        for (const y of [-14, 14]) { Cy(N, 0xE3CF9A, 4.6, 4.6, 30, 4, y, 0, 12).rotation.x = Math.PI / 2; for (const z of [-17, 17]) S(N, EG.gold, 3.4, 3.4, 3.4, 4, y, z); }
+        B(N, 0xF2E6C2, 1.6, 28, 27, 4, 0, 0);
+        for (let i = 0; i < 4; i++) for (const x of [2.9, 5.1]) B(N, 0x7A4A34, 0.8, 1.8, 18 - (i % 2) * 6, x, 8 - i * 5.4, 0);
+    } else if (kind === 'porter') {      // a big jar of mail in his arms
+        const r = human.userData.rigged, k = 196 / r.box.max.y, jar = new THREE.Group();
+        S(jar, EG.clay, 23, 26, 23, 0, 0, 0);
+        Cy(jar, EG.clay, 11, 14, 16, 0, 26, 0, 14);
+        Tor(jar, shade(EG.clay, 0.8), 12, 2.8, 0, 34, 0).rotation.x = Math.PI / 2;
+        Cy(jar, 0xE8D3A8, 23.4, 23.4, 6, 0, 0, 0, 18);
+        for (let i = 0; i < 3; i++) B(jar, i % 2 ? 0xF3E2AE : EG.linen, 14, 18, 2, -3 + i * 3, 38, -5 + i * 5).rotation.set(0.15 * i, i * 0.8, 0.25 - i * 0.2);
+        jar.position.set(0.27, 0.62, 0); jar.scale.setScalar(1 / k);
+        r.pin(jar, MX + 'Spine2');
+    }
+}
 function dressEgyptian(human, kind, torsoR) {
     const { hips, torso, head, arms } = human.userData.parts;
     // linen kilt (shendyt) with a gold belt
@@ -1286,13 +1360,88 @@ function quadLeg(parent, x, y, z, up, low, r, color, hoof) {
 }
 // a lizard in Egyptian dress, for riding
 function egyptRider(idx, lizardIdx, outfit, pose) {
-    const lz = LIZARD_SKINS[(lizardIdx == null ? idx : lizardIdx) % LIZARD_SKINS.length];
-    let o = WALKERS[idx % WALKERS.length];
-    o = Object.assign({}, o, { model: null, shirt: lz.skin, pants: lz.skin, sleeve: 'short', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0 });
-    const human = buildHuman(o, { pose, lizard: lz });
-    dressEgyptian(human, outfit, o.slim ? 19 : 22);
-    return human;
+    return egyptLizard(idx, LIZARD_SKINS[(lizardIdx == null ? idx : lizardIdx) % LIZARD_SKINS.length], outfit, pose);
 }
+// one of the desert's animals: the Meshy model, h tall, running through its own animation
+function beast(id, parent, h) {
+    const r = meshyRig(id), k = h / (r.box.max.y - r.box.min.y);
+    r.obj.scale.setScalar(k); r.obj.position.y = -r.box.min.y * k;
+    parent.add(r.obj);
+    return r;
+}
+function meshyChariot(idx, lizardIdx) {
+    const root = new THREE.Group(), all = G(root), car = G(all, -70, 0, 0), WH = 47.4, wheels = [];
+    const body = meshy('chariot'); body.position.y = WH - 9.8; car.add(body);
+    for (const s of [-1, 1]) { const w = G(car, -89.5, WH, s * 70), m = meshy('chariotwheel'); m.position.y = -WH; w.add(m); wheels.push(w); }
+    const hg = G(all, 98, 0, 0), horse = beast('horse', hg, 248);
+    const rider = egyptRider(idx, lizardIdx, idx % 2 ? 'guard' : 'pharaoh', 'stand'), floor = 74;
+    rider.position.set(-88, 0, 0); car.add(rider);
+    const { arms, torso } = rider.userData.parts;
+    rider.userData.tweak = () => { torso.rotation.z = -0.1 + Math.sin(st.t * 12) * 0.03; for (const { sh, el } of arms) { sh.rotation.set(0, 0, 0.95 + Math.sin(st.t * 12) * 0.07); el.rotation.z = 0.6; } };
+    const st = { t: 0 };
+    // the reins, back to his hands
+    for (const z of [-1, 1]) Rod(all, 0x5E3B24, 1.5, [-62, 196, z * 24], [184, 146, z * 14]).userData.noHull = true;
+    all.scale.setScalar(182 / 196);
+    root.userData.wide = 1;
+    root.userData.update = (dt) => {
+        st.t += dt;
+        horse.pose(dt, [], 'run', 1.15);
+        for (const w of wheels) w.rotation.z -= dt * 9;
+        car.position.y = Math.abs(Math.sin(st.t * 17)) * 1.6;
+        rider.position.y = floor;
+        rider.userData.update(dt, 'stand');
+    };
+    addOutlines(root);
+    return root;
+}
+function meshyCamel(idx, lizardIdx) {
+    const root = new THREE.Group(), all = G(root), camel = beast('camel', all, 236);
+    const rider = egyptRider(idx + 3, lizardIdx, ['scribe', 'priest', 'porter'][idx % 3], 'stand');
+    const { arms, legs, torso } = rider.userData.parts, st = { t: 0 };
+    rider.userData.tweak = () => {
+        torso.rotation.z = -0.06 + Math.sin(st.t * 3) * 0.05;
+        for (const { hip, knee, s } of legs) { hip.rotation.set(-s * 0.35, 0, 1.15); knee.rotation.z = -1.0; }
+        for (const { sh, el } of arms) { sh.rotation.set(0, 0, 0.6); el.rotation.z = 0.95; }
+    };
+    all.add(rider);
+    all.scale.setScalar(182 / 196);
+    root.userData.update = (dt) => {
+        st.t += dt;
+        camel.pose(dt, [], 'walk', 1.1);
+        rider.position.set(-14, 104 + Math.abs(Math.sin(st.t * 3)) * 3, 0);
+        rider.userData.update(dt, 'stand');
+    };
+    addOutlines(root);
+    return root;
+}
+
+// ---------------------------------------------------------------- THE DESERT CATS
+// kind: 'catblack', 'catspot' or 'catginger'. Poses: idle, run (then, for a
+// leap), leap, fly, land. About 130 long, facing +x.
+export const CAT_KINDS = ['catblack', 'catspot', 'catginger'];
+function rigged4(id, h, plain) {
+    const root = new THREE.Group();
+    if (!hasRig(id)) { const g = plain(); root.add(g); root.userData.update = () => {}; addOutlines(root); return root; }
+    const r = beast(id, root, h), once = { leap: 1, fly: 0, land: 1, whip: 1, dead: 1 };
+    root.userData.rigged = r;
+    root.userData.update = (dt, state, rate) => r.pose(dt, [], state || 'idle', rate || 1, null, null, !!once[state || 'idle']);
+    return root;
+}
+function plainCat(coat, h) {        // a stand-in, for when the model didn't load
+    const g = new THREE.Group(), k = h / 100;
+    g.scale.setScalar(k);
+    S(g, coat, 42, 18, 16, 0, 48, 0); S(g, coat, 19, 17, 17, 46, 74, 0);
+    for (const z of [-9, 9]) { Co(g, coat, 6, 16, 44, 94, z, 8); S(g, 0xF5D547, 3, 4, 2, 62, 78, z * 0.7); for (const x of [-28, 28]) Cap(g, coat, 5, 30, x, 20, z, 0); }
+    Cap(g, coat, 4, 44, -52, 66, 0).rotation.z = 0.7;
+    return g;
+}
+export const buildCat = (kind) => rigged4(kind, 100, () => plainCat({ catblack: 0x3B3133, catspot: 0xC9B28C, catginger: 0xD9752E }[kind], 100));
+// Cleocatra, the Great Sphynx (sphynx.js): 330 tall. Also walks, roars, whips her tail,
+// sits and (once) lies down.
+export const buildSphynx = () => rigged4('sphynx', 330, () => plainCat(0xE0A890, 330));
+// Agent Barklee, for his codec picture. Poses: idle, walk.
+export const buildBarklee = () => hasRig('barklee') ? rigged4('barklee', 190) : null;
+
 const HORSE_COATS = [
     { coat: 0xEFE6D6, mane: 0x8A7A66 },   // white
     { coat: 0x9A5B36, mane: 0x2E2220 },   // bay
@@ -1300,6 +1449,7 @@ const HORSE_COATS = [
 ];
 export function buildChariot(idx, lizardIdx) {
     idx = idx || 0;
+    if (hasRig('horse') && meshy('chariot') && meshy('chariotwheel')) return meshyChariot(idx, lizardIdx);
     const coat = HORSE_COATS[idx % HORSE_COATS.length];
     const root = new THREE.Group();
     const rig = G(root);
@@ -1404,6 +1554,7 @@ export function buildChariot(idx, lizardIdx) {
 }
 export function buildCamelRider(idx, lizardIdx) {
     idx = idx || 0;
+    if (hasRig('camel')) return meshyCamel(idx, lizardIdx);
     const CAMEL = [0xCFA571, 0xB98A55, 0xE2C495][idx % 3];
     const root = new THREE.Group();
     const rig = G(root);

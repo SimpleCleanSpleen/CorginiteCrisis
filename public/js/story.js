@@ -1,6 +1,6 @@
 // Story scripts: Agent Barklee's codec calls, the dogs' dialogue and the
 // staged 3D scenes (action3d parts live in cutscene.js).
-export const BARK = { type: 'dialogue', speaker: 'AGENT BARKLEE', image: 'assets/agentBarklee.png' };
+export const BARK = { type: 'dialogue', speaker: 'AGENT BARKLEE', image: 'PORTRAIT:barklee' };
 export const BELLA = { type: 'dialogue', speaker: 'BARKY BELLA', image: 'PORTRAIT:bella' };
 export const HERC = { type: 'dialogue', speaker: 'HERCULES', image: 'PORTRAIT:hercules' };
 export const ALLIE = { type: 'dialogue', speaker: 'LADY ALLIE', image: 'PORTRAIT:allie' };
@@ -128,4 +128,24 @@ export const postLevel12Cutscene = [
     say(ALLIE, "Welcome back, darling. Do look at those pyramids. I haven't seen sand like this since my honeymoon in 1897."),
     squig("∿~! ∿∿~ ∿!", 'happy'),
     say(BARK, "The scales crawled out of that desert five thousand years ago, and every trail leads back there. Rest up, team. Next stop: the pyramids. Barklee out."),
+];
+// After level 13: something is coming down the temple steps (leads into the boss)
+export const postLevel13Cutscene = [
+    say(BARK, "That's the last of the scrolls. Let me see here... invoices. It's all invoices. Five thousand years of late fees."),
+    say(HERC, "A pyramid scheme. An actual pyramid scheme."),
+    say(BELLA, "Okay but can we talk about the CATS? They jump off of NOTHING. It's not fair."),
+    say(BARK, "The scales don't hire cats. Nobody hires cats. Those cats answer to somebody else, and she's been on that throne since before there were mailboxes."),
+    say(ALLIE, "Oh, dear. Not Cleocatra. We met on a cruise. She bit the captain."),
+    squig("∿...?", 'chat'),
+    say(BARK, "The Great Sphynx herself. Her temple's dead ahead, and the sun's going down. She'll leap, so watch the ground. When she sits down to catch her breath, land on her. Barklee out."),
+];
+// After level 14: the queen naps, and the road leads down
+export const postLevel14Cutscene = [
+    say(BARK, "She's down! Nice work. ...Is she purring?"),
+    say(BELLA, "Aww, she's asleep. Honestly? Queen behavior."),
+    say(HERC, "Where'd she get hairballs from? She's BALD."),
+    say(ALLIE, "One never asks a lady, darling."),
+    say(BARK, "There's a draft coming up from under that throne. A cave, and it goes down a long, long way. That's where all this mail has been going."),
+    squig("∿∿~! ∿!", 'happy'),
+    say(BARK, "Get some water, get some rest, and let sleeping cats lie. Barklee out."),
 ];

@@ -29,6 +29,8 @@ export const MESHY_MODELS = {
     drone: { w: 178, h: 94.7, d: 150, ry: Math.PI / 2 },
     // the mail cart (models.js adds the handle, the wheels that roll and the lizard logo)
     mailcart: { w: 88, ry: Math.PI },
+    // the desert lizards' chariot, its pole out in front, and one of its two wheels (models.js hangs them on)
+    chariot: { w: 290, ry: Math.PI }, chariotwheel: { h: 94.8 },
     // the landmarks (buildings3d.js puts the lettering on)
     gym: { h: 560, building: true }, church: { h: 780, building: true }, megs: { h: 700, building: true },
 };

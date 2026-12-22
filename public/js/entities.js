@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GAME_H, GRAVITY, FLAP_STRENGTH, BACKGROUND_SCROLL_SPEED, colliderect } from './config.js';
-import { buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildMailTruck, buildTennisBall, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
+import { buildDrone, buildWalker, buildBiker, buildChariot, buildCamelRider, buildMail, buildBone, buildMailTruck, buildTennisBall, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { disposeModel, noOutline, B as TB, addOutlines } from './toon.js';
 import { sfx } from './sfx.js';
 import { spawnParticles, makeShadow, placeShadow, groundBlast } from './fx.js';
@@ -11,6 +11,9 @@ import { spawnParticles, makeShadow, placeShadow, groundBlast } from './fx.js';
 // ------------------------------------------------------------------ OBSTACLES
 export const DRONE_KEYS = ['a', 'b', 'c', 'd', 'e', 3, 4, 'f', 'g', 'h', 'i', 'j'];
 export const REGULAR_DRONES = [0, 1, 2, 3, 4, 7, 8, 9, 10, 11];
+
+const inDesert = () => G.playMode === 'NORMAL' && !!G.levelCfg().desert;       // Egyptian lizards, chariots and camels
+const skin = () => Math.floor(Math.random() * LIZARD_SKINS.length);
 
 export class Obstacle {
     constructor(type, lane, isBigDrone, spawnLeft, specificType, stationary) {
@@ -114,14 +117,22 @@ export class Obstacle {
         } else if (this.type === 'mailman') {
             const v = this.variant != null ? this.variant : Math.floor(Math.random() * WALKERS.length);
             this.variant = v;
-            inner = buildWalker(v, this.lizard ? Math.floor(Math.random() * LIZARD_SKINS.length) : null);
+            const camel = inDesert() && Math.random() < 0.3;
+            if (camel) {
+                inner = buildCamelRider(v); this.rides = 'camel';
+                if (this.speedMult) { this.speedMult = 0.6; this.x += 90; }
+            } else if (inDesert()) inner = buildWalker(v, skin(), 'egypt');
+            else inner = buildWalker(v, this.lizard ? Math.floor(Math.random() * LIZARD_SKINS.length) : null);
             inner.scale.setScalar(this.h / 187);
             inner.position.y = -this.h / 2 + 10;
             inner.rotation.y = -Math.PI + 0.3;
         } else {
             const v = this.variant != null ? this.variant : Math.floor(Math.random() * BIKERS.length);
             this.variant = v;
-            inner = buildBiker(v, this.lizard ? Math.floor(Math.random() * LIZARD_SKINS.length) : null);
+            if (inDesert()) {
+                inner = buildChariot(v, skin()); this.rides = 'chariot';
+                if (this.speedMult) { this.speedMult = 2; this.x += 190; }
+            } else inner = buildBiker(v, this.lizard ? Math.floor(Math.random() * LIZARD_SKINS.length) : null);
             inner.scale.setScalar(this.h / 187);
             inner.position.y = -this.h / 2 + 10;
             inner.rotation.y = -Math.PI + 0.3;
@@ -207,7 +218,8 @@ export class Obstacle {
                 } else if (obsArray) {
                     obsArray.forEach(other => {
                         if (other !== this && !other.markedForDeletion && colliderect(this.getRect(), other.getRect())) {
-                            if (other.isLizard) {
+                            if (other.isCat && other.pit) return;
+                            if (other.isLizard || other.isCat) {
                                 // plows through the lizard tower, taking each one out
                                 other.kill(this);
                             } else if (other.type === 'mailman' || other.type === 'bike' || other.type === 'truck' || other.type === 'van' || other.type === 'dummy') {
@@ -243,8 +255,14 @@ export class Obstacle {
         placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.type === 'drone' ? this.w * 0.8 : this.w * 1.1);
     }
 
-    // the mail cart in front of whoever's pushing one
+    // how far a mount reaches to either side of its middle
+    get tail() { return this.rides ? 150 : 0; }
+    // the mail cart in front of whoever's pushing one (or whoever's up on a chariot or a camel)
     get cartRect() {
+        if (this.rides) {
+            const k = this.h / 187, m = this.x + this.w / 2, f = this.y + this.h - 10, up = this.rides === 'camel' ? [-32, 30, 238] : [52, 112, 236];
+            return () => ({ x: m + up[0] * k, y: f - up[2] * k, w: (up[1] - up[0]) * k, h: 130 * k });
+        }
         const c = this.inner.userData.cart;
         if (this.type !== 'mailman' || !c) return null;
         const k = this.h / 187;
@@ -252,6 +270,10 @@ export class Obstacle {
     }
     getRect() {
         const hitY = this.y + this.currentWobble;
+        if (this.rides) {
+            const k = this.h / 187, m = this.x + this.w / 2, r = this.rides === 'camel' ? [-92, 78, 150] : [-172, 118, 128];
+            return { x: m + r[0] * k, y: this.y + this.h - 10 - r[2] * k, w: (r[1] - r[0]) * k, h: (r[2] - 8) * k };
+        }
         if (this.type === 'mailman' || this.type === 'bike')
             return { x: this.x + this.w * 0.3, y: hitY + this.h * 0.1, w: this.w * 0.4, h: this.h * 0.85 };
         if (this.droneIndex === 6)
@@ -290,7 +312,7 @@ export class Lizard {
         this.markedForDeletion = false;
         this.currentWobble = 0;
         this.pivot = new THREE.Group();
-        this.inner = buildWalker(Math.floor(Math.random() * WALKERS.length), Math.floor(Math.random() * LIZARD_SKINS.length));
+        this.inner = buildWalker(Math.floor(Math.random() * WALKERS.length), skin(), inDesert() ? 'egypt' : undefined);
         this.inner.scale.setScalar(this.h / 187);
         this.inner.position.y = -this.h / 2 + 10;
         this.pivot.add(this.inner);
@@ -1058,7 +1080,7 @@ export function updateBubbles(dtSec) {
         if (b.harmless) { b.sp.material.opacity = Math.min(1, b.life * 2.5); continue; }
         if (G.gameState === 'PLAY') {
             for (const o of G.obstacles) {
-                if (o.markedForDeletion || o.type === 'truck' || (o.type === 'drone' && o.isFalling)) continue;
+                if (o.markedForDeletion || o.type === 'truck' || o.isCat && o.pit || (o.type === 'drone' && o.isFalling)) continue;
                 if (colliderect({ x: b.x, y: b.y, w: b.w, h: b.h }, o.getRect())) {
                     o.kill();
                     if (G.playMode === 'TUTORIAL' && G.currentTutType === 'bellashout') { G.tutProgress++; G.tutorialProgressHUD.innerText = G.tutProgress + '/' + G.tutGoal; }

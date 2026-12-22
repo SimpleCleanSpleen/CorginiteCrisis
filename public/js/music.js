@@ -12,8 +12,9 @@
 //   "Level complete"        - the results card after a win, carrying on into the cutscene
 //   "Limbo"                 - kept for hell (not built yet)
 //   "Spelunking"            - planned for the cave crystal boss fight
-//   "Old Memories", "He's Right Behind Me, Isn't He?", "Mischievous",
-//   "Gardens of Forever"    - in assets/, not used yet
+//   "Gardens of Forever"    - the desert (level 13)
+//   "Mischievous"           - the queen of the cats (level 14)
+//   "Old Memories", "He's Right Behind Me, Isn't He?" - in assets/, not used yet
 // Each loops on its exact musical length (the files carry a few ms of encoder
 // padding at the end that would cause a hiccup).
 //
@@ -131,14 +132,14 @@ const SONGS = {
     hope: { url: 'assets/Hope is somewhere.m4a', len: 64 },
     badass: { url: 'assets/Certified Badass.m4a', len: 24.96 }, // 13 bars at 125 bpm; the file ends on a silent bar
     levelComplete: { url: 'assets/Level complete.m4a', len: 32 },
+    gardens: { url: 'assets/Gardens of forever.m4a', len: 64 },
+    mischievous: { url: 'assets/Mischievous.m4a', len: 72 },
     // in the game's files but not played anywhere yet, so not preloaded
     limbo: { url: 'assets/Limbo.m4a', len: 64, later: true },              // Luna: "for somewhere in hell"
     oldMemories: { url: 'assets/Old memories.m4a', len: 64, later: true },
     behindMe: { url: 'assets/Hes right behind me.m4a', len: 49.9, later: true },   // check the loop point before using it
-    mischievous: { url: 'assets/Mischievous.m4a', len: 72, later: true },
-    gardens: { url: 'assets/Gardens of forever.m4a', len: 64, later: true },
 };
-const SONG_FOR = { menu: 'hope', levelComplete: 'levelComplete', limbo: 'limbo', corgiDay: 'evil', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces' };
+const SONG_FOR = { menu: 'hope', levelComplete: 'levelComplete', limbo: 'limbo', corgiDay: 'evil', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces', desert: 'gardens', sphynx: 'mischievous' };
 const SONG_GAIN = 0.9;
 
 class Music {
