@@ -190,6 +190,14 @@ export function predictHit(s, rect, upSpeed, pad) {
     return null;
 }
 
+// Climbing at v px a second on average (below 0: down). Sets the walker's hands and feet
+// going at the pace that keeps them still on the wall, and gives its speed right now: it
+// moves in surges, as each pull hauls it along.
+function climbStep(inner, v) {
+    const u = inner.userData, round = u.climbTravel * inner.scale.y;
+    u.climbRate = round ? Math.max(-1.6, Math.min(1.6, v / round)) : u.shapeRate;
+    return v * (u.climbSurge == null ? 1 : u.climbSurge);
+}
 class Climber {
     // from: 'below' (climbs up from under the view, in a random lane) or 'drop'
     // (let go by a carrier drone above the roof)
@@ -252,9 +260,7 @@ class Climber {
         this.t += dt;
         if (this.held || this.state === 'thrown') return;   // Super Corg has it (see GalaxyRun)
         // quicker while out of sight below the view, so it doesn't take forever when he's low
-        // it moves up in surges, as each pull hauls it up (see the walker's wallclimb pose)
-        const pull = this.inner.userData.climbPull != null ? this.inner.userData.climbPull : 0.6;
-        const speed = this.climbSpeed * (this.y > run.camY + SCREEN_HEIGHT ? 2.5 : 0.3 + 1.4 * pull);
+        const speed = climbStep(this.inner, this.climbSpeed * (this.y > run.camY + SCREEN_HEIGHT ? 2.5 : 1.14));
         const cxNow = this.x + this.w / 2;
         if (this.state === 'approach') {
             const tx = this.laneX(this.lane) - this.w / 2, d = tx - this.x, step = 150 * dt;
@@ -621,8 +627,8 @@ class Monitor {
         // Super Corg instead, grabbing whatever's near and throwing it at him
         this.hunt = false; this.throwT = 2; this.grip = null; this.laneLook = 0;
         this.pivot = new THREE.Group();
-        this.inner = buildWalker(3, 2);
-        this.inner.userData.climbRate = 0.55;   // big, slow, heavy pulls
+        this.inner = buildWalker(3, 2, 'king');
+        this.inner.userData.shapeRate = 0.55;   // big, slow, heavy pulls (when his model didn't load)
         this.inner.scale.setScalar(this.h / 187);
         this.inner.position.y = -this.h / 2 + 10;
         // facing the wall he's climbing, like the little ones
@@ -631,7 +637,7 @@ class Monitor {
         this.pivot.add(this.inner);
         // a point in each fist, to hold what he grabs
         this.human = this.inner.userData.human;
-        this.hands = this.human.userData.parts.arms.map(a => { const h = new THREE.Object3D(); h.position.set(0, -27, 0); a.el.add(h); return h; });
+        this.hands = this.human.userData.parts.arms.map(a => { const h = new THREE.Object3D(); h.position.set(0, -(a.sh.userData.hand || 24) - 3, 0); a.el.add(h); return h; });
         this.throwPose = 0;
         G.actors.add(this.pivot);
         sfx.bossRoar();
@@ -682,16 +688,15 @@ class Monitor {
         else this.slipV = 0;
         if (this.stun > 0) { this.stun -= dt; return; }
         // he climbs faster as he gets angrier
-        const pull = this.inner.userData.climbPull != null ? this.inner.userData.climbPull : 0.6;
-        const c = G.corg;
+        const c = G.corg, haste = this.y > run.camY + SCREEN_HEIGHT ? 3 : 1.14;
         if (this.hunt && c) {
             // phase 2: up or down the wall to stay level with Super Corg (never over the roof), in the lane nearest him
             const ty = Math.max(ROOF_Y + 30, Math.min(STREET_Y - this.h, c.y + c.h / 2 - this.h * 0.4));
-            const sp = 75 * (this.y > run.camY + SCREEN_HEIGHT ? 3 : 0.3 + 1.4 * pull);
-            this.y += Math.max(-sp * dt, Math.min(sp * dt, ty - this.y));
+            const sp = 75 * haste, up = Math.max(-sp, Math.min(sp, (this.y - ty) * 4));
+            this.y -= climbStep(this.inner, up) * dt;
             this.laneLook -= dt;
             if (this.laneLook <= 0 && this.hop <= 0) { this.laneLook = rnd(2, 3.5); const off = c.x + c.w / 2 - run.cx; this.lane = Math.abs(off) < 160 ? 0 : Math.sign(off); }
-        } else this.y -= (26 + (this.maxHp - this.hp) * 2) * (this.y > run.camY + SCREEN_HEIGHT ? 3 : 0.3 + 1.4 * pull) * dt;
+        } else this.y -= climbStep(this.inner, (26 + (this.maxHp - this.hp) * 2) * haste) * dt;
         // he shifts between his three lanes, quicker when he dodges (a gentle sway only up the middle)
         const tx = this.laneX(this.lane) - run.cx;
         this.offX += (tx - this.offX) * Math.min(1, dt * (this.hop > 0 ? 7 : 3));

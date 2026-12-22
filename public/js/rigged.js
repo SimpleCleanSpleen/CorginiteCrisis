@@ -11,16 +11,18 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { clone as cloneRig } from '../vendor/addons/utils/SkeletonUtils.js';
 import { toon, noOutline, skinnedOutlineMaterial } from './toon.js';
-import { fewAtATime } from './lite.js';
+import { shrinkMap, fewAtATime } from './lite.js';
 
 // Raise v when a file is replaced: the service worker keeps old files for good.
 // later: not needed for the menu, training or level 1, so it loads after the game has started.
 export const RIGGED = {
     corgi: {}, bella: {}, hercules: {}, allie: {}, ferret: {},
     pete: { v: 2 }, carla: {}, sam: {}, rita: {}, pablo: {}, barklee: {},
-    lizard: { later: true },
+    lizard: { v: 2, later: true },
     // lizards who don't bother with a disguise
-    clerk: { later: true }, bruiser: { later: true }, chameleon: { later: true }, bosslady: { later: true },
+    clerk: { v: 2, later: true }, bruiser: { v: 2, later: true }, chameleon: { v: 2, later: true }, bosslady: { v: 2, later: true },
+    // the bosses of levels 6 and 12
+    postmaster: { later: true }, komodzilla: { later: true },
     // the desert's: Egyptian lizards, what they ride, the cats and their queen
     pharaoh: { later: true }, priest: { later: true }, guard: { later: true }, scribe: { later: true }, porter: { later: true }, horse: { later: true }, camel: { later: true },
     catblack: { later: true }, catspot: { later: true }, catginger: { later: true }, sphynx: { later: true },
@@ -32,7 +34,12 @@ const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _m = new THREE.Matr
 export async function loadRigged(later) {
     const loader = new GLTFLoader();
     await fewAtATime(Object.entries(RIGGED).filter(([, def]) => !!def.later === !!later), async ([id, def]) => {
-        try { protos.set(id, prepare(await loader.loadAsync(`assets/models/${id}.glb?v=${def.v || 1}`))); }
+        try {
+            const gltf = await loader.loadAsync(`assets/models/${id}.glb?v=${def.v || 1}`), maps = new Set();
+            gltf.scene.traverse(o => { if (o.isMesh) maps.add(o.material.map); });
+            for (const t of maps) await shrinkMap(t, 512);
+            protos.set(id, prepare(gltf));
+        }
         catch (e) { console.warn('Character "' + id + '" did not load; using the built one.', e); }
     });
 }
@@ -77,11 +84,22 @@ function prepare(gltf) {
             if (i !== undefined) (prop === 'quaternion' ? c.turn : c.move)[i] = t.createInterpolant();
         }
     }
+    if (proto.clips.climb) climbing(proto, proto.clips.climb);
     // culling: the pose moves, so allow for a good reach around it
     const s = box.getBoundingSphere(new THREE.Sphere());
     s.radius *= 1.7;
     for (const m of [skin, hull]) { m.boundingSphere = s.clone().applyMatrix4(_m.copy(m.matrixWorld).invert()); m.boundingBox = box.clone().applyMatrix4(_m); }
     return proto;
+}
+// A climb hauls the body up a wall and starts again. How far it has got at each moment is
+// kept apart, so the game can move the climber by just that much and its hands stay put.
+function climbing(proto, c) {
+    const i = c.move.findIndex(Boolean), r = proto.bones[i], N = 32, at = [];
+    for (let j = 0; j <= N; j++) at.push(new THREE.Vector3().fromArray(c.move[i].evaluate(j / N * c.length)).applyQuaternion(r.base));
+    c.travel = (at[N].y - at[0].y) * r.scale;
+    c.mid = at.slice(0, N).reduce((m, p) => m.add(p), new THREE.Vector3()).divideScalar(N).setY(0);
+    const up = at.slice(1).map((p, j) => (p.y - at[j].y) * N / (at[N].y - at[0].y));
+    c.surge = up.map((_, j) => Math.max(0, (up[(j + N - 1) % N] + up[j] * 2 + up[(j + 1) % N]) / 4));      // 1 on average
 }
 // the same mesh with one vertex per corner
 function weld(geo) {
@@ -140,7 +158,7 @@ function strike(proto, from, dir, last) {
 const wornCache = new Map();
 // A picture laid on the model like a sewn patch. at: [x, y, z] in the model's units
 // (y 0 at the feet); it is thrown along dir, w x h across.
-export function patch(id, key, at, dir, w, h) {
+export function patch(id, key, at, dir, w, h, lift = 0.006) {
     const k = id + '/' + key;
     if (wornCache.has(k)) return wornCache.get(k);
     const proto = protos.get(id), d = new THREE.Vector3(...dir).normalize(), N = 6;
@@ -168,7 +186,7 @@ export function patch(id, key, at, dir, w, h) {
         s.point = s.p.clone().addScaledVector(d, s.depth); s.normal = d.clone().negate();
     }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; index.push(a, a + 1, a + N + 2, a, a + N + 2, a + N + 1); }
-    const g = worn(proto, spots, index, uv, 0.006);
+    const g = worn(proto, spots, index, uv, lift);
     wornCache.set(k, g);
     return g;
 }
@@ -273,7 +291,7 @@ export function rig(id, look) {
             st.mix = Math.max(0, st.mix - dt * 8);
             st.w += ((c ? 1 : 0) - st.w) * Math.min(1, dt * 12);
             const p = st.clip, w = p && st.w > 0.004 ? st.w : 0;
-            if (p) st.t = once ? Math.min(st.t + dt * (rate || 1), p.length - 0.001) : (st.t + dt * (rate || 1)) % p.length;
+            if (p) st.t = once ? Math.min(st.t + dt * (rate || 1), p.length - 0.001) : (st.t + dt * (rate == null ? 1 : rate) + p.length * 8) % p.length;
             for (let i = 0; i < bones.length; i++) {
                 const r = proto.bones[i], b = bones[i], t = turns[i];
                 par.copy(r.up < 0 ? r.base : world[r.up]);
@@ -284,8 +302,9 @@ export function rig(id, look) {
                 world[i].copy(par).multiply(b.quaternion);
                 b.position.copy(r.p);
                 if (w && p.move[i]) {                       // the hips' bobbing, but not their travel
-                    _v.fromArray(p.move[i].evaluate(st.t)).sub(r.p).applyQuaternion(par);
-                    _v.x = _v.z = 0;
+                    _v.fromArray(p.move[i].evaluate(st.t));
+                    if (p.mid) { _v.applyQuaternion(par).sub(p.mid); _v.y = 0; }     // (up a wall: its swaying, but not the climb)
+                    else { _v.sub(r.p).applyQuaternion(par); _v.x = _v.z = 0; }
                     b.position.addScaledVector(_v.applyQuaternion(_q.copy(par).invert()), w);
                 }
                 if (st.mix) b.position.lerp(st.was[i][1], st.mix);
@@ -293,6 +312,9 @@ export function rig(id, look) {
             }
         },
         done: () => !!st.clip && st.t >= st.clip.length - 0.01,
+        // climbing: how far one round of it goes, and how fast it is going up right now (1 is average)
+        travel: proto.clips.climb ? proto.clips.climb.travel : 0,
+        surge: () => { const c = proto.clips.climb; return st.clip === c ? c.surge[Math.min(c.surge.length - 1, Math.floor(st.t / c.length * c.surge.length))] : 1; },
         length: (clip) => proto.clips[clip] ? proto.clips[clip].length : 0,
     };
 }

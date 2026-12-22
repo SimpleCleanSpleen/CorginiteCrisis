@@ -19,6 +19,8 @@ import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, colliderect } from './config.js';
 import { toon, noOutline, disposeModel, G as Grp, S, B, Cy, Tor, Decal, addOutlines, PAL } from './toon.js';
 import { buildHuman } from './models.js';
+import { meshy } from './meshy.js';
+import { hasRig } from './rigged.js';
 import { lizardLogoTex } from './textures.js';
 import { sfx } from './sfx.js';
 import { spawnParticles, makeShadow, placeShadow, groundBlast } from './fx.js';
@@ -103,6 +105,8 @@ export function buildMothership(opts) {
     const root = new THREE.Group();
     const flashMats = [];
     const U = (c) => { const m = toon(c, { unique: true, emissive: 0xffffff, emissiveIntensity: 0 }); flashMats.push(m); return m; };
+    const saucer = meshy('saucer');
+    if (saucer) { dressSaucer(root, saucer, flashMats, opts); return root; }
     const hullM = U(PAL.droneCream), redM = U(PAL.droneRed), tealM = U(PAL.postTeal), darkM = U(0x3A2A2A), deckM = U(0xE9D49A);
     // main disc, red rim band, upper deck, teal belly, emitter underneath
     S(root, hullM, 240, 44, 240, 0, 0, 0);
@@ -130,23 +134,74 @@ export function buildMothership(opts) {
     }
     // cockpit
     const ring = Tor(root, darkM, 96, 7, 0, 42, 0); ring.rotation.x = Math.PI / 2;
-    let pilot = null, dome = null;
-    if (!opts.wreck) {
-        pilot = buildHuman({
-            skin: 0x6E9F5A, shirt: 0x2E3E5C, sleeve: 'long', tie: 0xEBD188, collar: 0xFFFFFF,
-            pants: 0x2E3E5C, shoes: PAL.dark, hat: 'peaked', hatColor: 0x2E3E5C, hair: 0x3A2222, hairStyle: 'short',
-        }, { pose: 'sit', lizard: { skin: 0x6E9F5A, belly: 0xD9E3A0, eye: 0xF5D547, spike: 0x4E7A45 }, keepHat: true });
-        pilot.position.y = 40 - 84;          // hips level with the deck; legs hidden in the hull
-        pilot.rotation.y = -Math.PI / 2;     // faces the camera
-        root.add(pilot);
-        dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-            noOutline(new THREE.MeshToonMaterial({ color: 0xBFE8F0, transparent: true, opacity: 0.28, depthWrite: false })));
-        dome.scale.set(94, 120, 94); dome.position.y = 40; dome.renderOrder = 2; dome.userData.noHull = true;
-        root.add(dome);
-    }
+    const { pilot, dome } = opts.wreck ? { pilot: null, dome: null } : cockpit(root, 40, 94, 120);
     addOutlines(root);
     Object.assign(root.userData, { flashMats, lights, pilot, dome, beam });
     return root;
+}
+// the pilot, hips level with the deck (his legs are hidden in the hull), under his glass dome
+function cockpit(root, y, r, h) {
+    const pilot = buildHuman({
+        model: hasRig('postmaster') ? 'postmaster' : null,
+        skin: 0x6E9F5A, shirt: 0x2E3E5C, sleeve: 'long', tie: 0xEBD188, collar: 0xFFFFFF,
+        pants: 0x2E3E5C, shoes: PAL.dark, hat: 'peaked', hatColor: 0x2E3E5C, hair: 0x3A2222, hairStyle: 'short',
+    }, { pose: 'sit', lizard: { model: 'postmaster', skin: 0x6E9F5A, belly: 0xD9E3A0, eye: 0xF5D547, spike: 0x4E7A45 }, keepHat: true });
+    pilot.position.y = y - 84;
+    pilot.rotation.y = -Math.PI / 2;     // faces the camera
+    root.add(pilot);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+        noOutline(new THREE.MeshToonMaterial({ color: 0xBFE8F0, transparent: true, opacity: 0.28, depthWrite: false })));
+    dome.scale.set(r, h, r); dome.position.y = y; dome.renderOrder = 2; dome.userData.noHull = true;
+    root.add(dome);
+    Object.assign(root.userData, { seat: y - 84, glass: h });
+    return { pilot, dome };
+}
+// the Postal Lizard logo's cloth: a patch laid over the front of the saucer's belly
+let bellyGeo = null;
+function bellyPatch(hull) {
+    if (bellyGeo) return bellyGeo;
+    hull.updateMatrixWorld(true);
+    const N = 10, geo = new THREE.PlaneGeometry(1, 1, N, N), p = geo.attributes.position, ray = new THREE.Raycaster(), at = new THREE.Vector3(), dir = new THREE.Vector3();
+    const skin = [];
+    hull.traverse(o => { if (o.isMesh && !o.userData.isHull) skin.push(o); });
+    let r = 180;
+    for (let i = 0; i < p.count; i++) {
+        const a = p.getX(i) * 0.66, y = -44 + p.getY(i) * 42;
+        dir.set(-Math.sin(a), 0, -Math.cos(a));
+        ray.set(at.set(0, y, 0).addScaledVector(dir, -300), dir);
+        const hit = ray.intersectObjects(skin, false)[0];
+        if (hit) r = 300 - hit.distance;
+        p.setXYZ(i, Math.sin(a) * (r + 5), y - 2, Math.cos(a) * (r + 5));
+    }
+    geo.computeVertexNormals();
+    geo.userData.shared = true;
+    return bellyGeo = geo;
+}
+// Meshy's saucer: its hull, with the moving parts put on
+function dressSaucer(root, hull, flashMats, opts) {
+    hull.position.y = -84;          // its middle is the row of lamps round the rim
+    root.add(hull);
+    hull.traverse(o => {
+        if (!o.isMesh || o.userData.isHull) return;
+        o.material.emissive.setHex(0xffffff); o.material.emissiveIntensity = 0;     // (every saucer shares it)
+        flashMats.push(o.material);
+    });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(40, 40, 6, 24),
+        noOutline(new THREE.MeshBasicMaterial({ color: 0xF4FFB0, transparent: true, opacity: 0.85 })));
+    beam.position.y = -84; beam.userData.noHull = true; root.add(beam);
+    const logo = new THREE.Mesh(bellyPatch(hull), noOutline(new THREE.MeshToonMaterial({ map: lizardLogoTex(), transparent: true, alphaTest: 0.05 })));
+    logo.userData.noHull = true;
+    root.add(logo);
+    const lights = [];
+    for (let i = 0; i < 14; i++) {
+        const a = i / 14 * Math.PI * 2, l = new THREE.Mesh(new THREE.SphereGeometry(9, 10, 8), noOutline(new THREE.MeshBasicMaterial({ color: 0xFFE9A0 })));
+        l.position.set(Math.cos(a) * 236, 0, Math.sin(a) * 236);
+        l.userData.noHull = true;
+        root.add(l); lights.push(l);
+    }
+    const { pilot, dome } = opts.wreck ? { pilot: null, dome: null } : cockpit(root, 54, 84, 128);
+    if (pilot) addOutlines(pilot);
+    Object.assign(root.userData, { flashMats, lights, pilot, dome, beam });
 }
 
 // gameplay box: 460 x 220 px. The model's origin sits ORIGIN px below the box top.
@@ -544,8 +599,8 @@ export class Boss {
         const t = g ? g.t : 0;
         // the dome slides down into its ring while he's out of his seat
         const open = !g ? 0 : t < 250 ? t / 250 : t < 1150 ? 1 : Math.max(0, 1 - (t - 1150) / 300);
-        if (u.dome) u.dome.scale.y = 120 - 112 * open;
-        u.pilot.position.y = -44 + 46 * open;
+        if (u.dome) u.dome.scale.y = u.glass * (1 - 0.93 * open);
+        u.pilot.position.y = u.seat + 46 * open;
         if (!g) return;
         const ease = (k) => k * k * (3 - 2 * k);
         const reach = ease(Math.min(1, Math.max(0, (t - 200) / 250)));
@@ -562,7 +617,7 @@ export class Boss {
         m.updateMatrixWorld(true);
         let hand = null, best = -Infinity;
         for (const a of parts.arms) {
-            const v = a.el.localToWorld(new THREE.Vector3(0, -28, 0));
+            const v = a.el.localToWorld(new THREE.Vector3(0, -(a.sh.userData.hand || 24) - 4, 0));
             if (v.x * g.side > best) { best = v.x * g.side; hand = v; }
         }
         const c = G.corg;

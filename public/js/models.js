@@ -474,6 +474,9 @@ export const LIZARD_SKINS = [
     { model: 'bosslady', skin: 0x4F9AA0, belly: 0xCFE0C0, eye: 0xF7F0D0, spike: 0x3B6F78 },
 ];
 
+// KING KOMODZILLA (level 12) and the Postmaster General (level 6) have models of their own
+const KING_SKIN = { model: 'komodzilla', skin: 0x8E9B4E, belly: 0xEADFA0, eye: 0xE8553C, spike: 0x6B7538 };
+
 export function buildHuman(o, opts) {
     opts = opts || {};
     const lz = opts.lizard || null;
@@ -651,6 +654,7 @@ export function buildHuman(o, opts) {
             for (const i of [0, 1]) { const ph = armPh(i); if (ph >= REACH) pull = Math.max(pull, Math.sin((ph - REACH) / (1 - REACH) * Math.PI)); }
             root.userData.climbPull = pull;
             root.userData.climbSway = Math.sin(cyc * Math.PI * 2);
+            root.userData.climbSurge = (0.3 + 1.4 * pull) / 1.4;
         }
         legs.forEach(({ hip, knee, s }, i) => {
             const ph = t * walkSp + (i ? Math.PI : 0);
@@ -798,6 +802,10 @@ const CARRIERS = {
     bruiser: { rate: 1.4, cap: [0.472, 0.085, 0.061, -0.098], bare: true },
     chameleon: { rate: 1, cap: [0.853, 0.08, 0.057], tongue: [0.12, 0.735] },
     bosslady: { rate: 1.2, cap: [0.9, 0.08, 0.057], bare: true },
+    // the bosses. logos: [at, thrown along, width, height, how far off the cloth] of each
+    komodzilla: { bare: true, logos: [[[-0.35, 0.88, 0], [1, 0, 0], 0.34, 0.24, 0.02]] },
+    // (his legs stay straight down, out of sight in the saucer: lifted, they'd drag his coat up)
+    postmaster: { bare: true, legs: false, logos: [[[0.3, 1.7, 0], [-1, 0, 0], 0.3, 0.215, 0.05]] },
     // the Egyptians. arms: how far each is raised at the shoulder and bent at the elbow to
     // carry something (N: the near one, as they come at you; F: the far one)
     pharaoh: { rate: 1, arms: { F: [0.55, 1.0] }, bare: true },
@@ -832,6 +840,7 @@ function dressCarrier(root, o, lz, usual) {
     const held = new Set();
     for (const { sh, el, s } of arms) {
         const side = s > 0 ? 'Right' : 'Left', a = at(side + 'Arm'), e = at(side + 'ForeArm').sub(a);
+        sh.userData.hand = r.at(MX + side + 'Hand').distanceTo(r.at(MX + side + 'ForeArm')) * k;     // elbow to wrist
         const down = new THREE.Quaternion().setFromUnitVectors(e.clone().normalize(), new THREE.Vector3(0, -Math.cos(0.14), s * Math.sin(0.14)));
         sh.position.copy(a).sub(spine);
         el.position.copy(e.applyQuaternion(down));
@@ -847,7 +856,7 @@ function dressCarrier(root, o, lz, usual) {
         }
         if (def.hold || pushing || carry) { held.add(r.I(MX + side + 'Arm')); held.add(r.I(MX + side + 'ForeArm')); }
     }
-    for (const { hip, knee, s } of legs) {
+    if (def.legs !== false) for (const { hip, knee, s } of legs) {
         const side = s > 0 ? 'Right' : 'Left', a = at(side + 'UpLeg');
         hip.position.copy(a);
         knee.position.copy(at(side + 'Leg')).sub(a);
@@ -857,6 +866,7 @@ function dressCarrier(root, o, lz, usual) {
     // the lizard logo, on the cap and on the bag
     badgeMat = badgeMat || patchMaterial(logoBadgeTex()); logoMat = logoMat || patchMaterial(lizardLogoTex());
     if (def.cap) r.wear(patch(id, 'cap', [0, def.cap[0], def.cap[3] || 0], [-1, 0, 0], def.cap[1], def.cap[2]), badgeMat);
+    for (const [at, dir, w, h, lift] of def.logos || []) r.wear(patch(id, 'logo' + at, at, dir, w, h, lift), logoMat);
     if (def.bag) r.wear(patch(id, 'bag', [def.bag[0], def.bag[1], 0], [0, 0, 1], def.bag[2], def.bag[3]), logoMat);
     if (bag) {
         bag.parent.remove(bag);
@@ -875,6 +885,7 @@ function dressCarrier(root, o, lz, usual) {
         if (!lz) { propObj.position.set(id === 'pablo' ? 0.25 : 0.2, 0.56, 0); propObj.scale.setScalar(inner); r.pin(propObj, MX + 'Spine2'); }
     }
     const pose = root.userData.update, turns = [];
+    root.userData.climbTravel = r.travel * k;
     root.userData.update = function (dt, state) {
         pose(dt, state);
         const walking = (state || usual) === 'walk';
@@ -886,7 +897,12 @@ function dressCarrier(root, o, lz, usual) {
             sh.rotation.set(s * 0.12, 0, 1.32 + Math.sin(t * 2.3) * 0.16); el.rotation.z = 0.22 + Math.sin(t * 3.1) * 0.14;
         });
         for (const d of drive) { turned(d.q, d.chain); if (d.rest) d.q.multiply(d.rest); turns[d.i] = d.q; }
-        r.pose(dt, turns, walking ? 'walk' : null, def.rate, held);
+        if (state === 'wallclimb' && r.travel) {        // up the tower, hand over hand (see galaxyplay.js)
+            const u = root.userData;
+            hips.position.y = 84;
+            r.pose(dt, turns, 'climb', (u.climbRate == null ? 0.7 : u.climbRate) * r.length('climb'));
+            u.climbSurge = r.surge(); u.climbSway = 0;      // (it sways by itself)
+        } else r.pose(dt, turns, walking ? 'walk' : null, def.rate, held);
     };
 }
 // the lizard's scales in another colour: only the light teal of the skin changes
@@ -992,6 +1008,7 @@ export function buildWalker(idx, lizardIdx, costume) {
         lz = Object.assign({}, lz, { eye: 0xFF4A2A });                     // eyes glow red under the hood
         o = Object.assign({}, o, { model: null, shirt: robe, pants: robe, sleeve: 'long', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0, slim: false });
     }
+    if (costume === 'king' && hasRig('komodzilla')) { lz = KING_SKIN; o = Object.assign({}, o, { bag: null, hat: null, prop: null }); }
     const human = egypt ? egyptLizard(idx, lz, EGYPT_OUTFITS[idx % EGYPT_OUTFITS.length], 'walk')
         : buildHuman(o, { pose: 'walk', lizard: lz, keepHat: lz && idx % 2 === 0 });
     if (hooded) { human.userData.skin = lz.skin; human.userData.blinkOff = idx * 1.3; }
@@ -1005,7 +1022,10 @@ export function buildWalker(idx, lizardIdx, costume) {
     } else fitBottom(root, holder, 150, 182);
     const roll = o.prop === 'push' && !lz ? giveCart(root) : null;
     root.userData.human = human;
-    root.userData.update = (dt, state) => { human.userData.update(dt, state || 'walk'); if (roll && (!state || state === 'walk')) roll(dt); };
+    // climbing: climbRate in (rounds a second), climbSurge / climbSway out; climbTravel: how far a round goes
+    const u = root.userData, hu = human.userData;
+    u.climbTravel = (hu.climbTravel || 0) * holder.scale.x;
+    u.update = (dt, state) => { hu.climbRate = u.climbRate; hu.update(dt, state || 'walk'); u.climbSurge = hu.climbSurge; u.climbSway = hu.climbSway; if (roll && (!state || state === 'walk')) roll(dt); };
     addOutlines(root);
     return root;
 }

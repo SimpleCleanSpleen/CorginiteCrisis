@@ -29,7 +29,7 @@ import { DesertRun, buildDesertPreview, buildSphinx, buildTempleRuin, buildPyram
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, buildAnunnakiClassic } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
-import { loadMeshyModels, loadMeshyBuildings, loadMeshyDesert, desertReady } from './meshy.js';
+import { loadMeshyModels, loadMeshyLater, loadMeshyBuildings, loadMeshyDesert, desertReady } from './meshy.js';
 import { loadRigged } from './rigged.js';
 import { clone as cloneModel } from '../vendor/addons/utils/SkeletonUtils.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
@@ -2421,7 +2421,7 @@ async function boot() {
     await world.load();
     setLoad(85);
     // the later levels' cast and the extra buildings come in the background, so nobody waits for them
-    laterCast = loadRigged(true).then(() => { laterCast = null; });
+    laterCast = Promise.all([loadMeshyLater(), loadRigged(true)]).then(() => { laterCast = null; });
     const moreCity = laterCast.then(loadMeshyBuildings).then(() => world.addMeshyBuildings(t => renderer.initTexture(t)));
     const moreDesert = moreCity.then(loadMeshyDesert);
     if (['play', 'cut', 'tut', 'train', 'pick'].some(k => params.has(k))) await laterCast;

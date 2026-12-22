@@ -54,6 +54,10 @@ export const MESHY_DESERT = {
     mudhouse: { h: 430 }, market: { h: 300 }, domes: { h: 400 }, tents: { h: 300, sink: 0.03 },
 };
 
+// Bigger things that only one later level needs (the Postmaster General's saucer: boss.js
+// adds the lights, the logo, the beam, the dome and the pilot).
+export const MESHY_LATER = { saucer: { w: 480 } };
+
 const protos = new Map();
 
 function prepare(gltf, def, building) {
@@ -121,6 +125,7 @@ function dropInward(geo) {
 }
 
 export const loadMeshyModels = () => loadAll(MESHY_MODELS);
+export const loadMeshyLater = () => loadAll(MESHY_LATER);
 export const loadMeshyBuildings = () => loadAll(MESHY_BUILDINGS, true);
 export const loadMeshyDesert = () => loadAll(MESHY_DESERT, true);
 // all of the desert's models are in (until then, or if one is missing, the plainer desert is built)

@@ -8,6 +8,9 @@
 // range, and the muted teal window glass becomes an emissive map: about three windows
 // in four lit, for the night and dusk streets.
 //   node tools/prep-model.mjs in.glb public/assets/models/name.glb 1024 --building
+// --squash=y,above,below flattens a model about the height y: what's above it is scaled by
+// `above`, what's below by `below`, and
+// anything lower than y2 by `lowest` (y,above,below,y2,lowest; the saucer: 0.238,0.72,0.5,-0.33,0.2).
 // Needs: npm i --no-save @gltf-transform/core @gltf-transform/functions @gltf-transform/extensions sharp
 // (three.js itself doesn't: the game loads the result with public/vendor/addons).
 import { NodeIO } from '@gltf-transform/core';
@@ -18,11 +21,21 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
 const building = process.argv.includes('--building');
-const [src, out, size = '512'] = process.argv.slice(2).filter(a => a !== '--building');
+const squash = (process.argv.find(a => a.startsWith('--squash=')) || '').slice(9).split(',').map(Number);
+const [src, out, size = '512'] = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const io = new NodeIO().registerExtensions([EXTTextureWebP]);
 const doc = await io.read(src);
 for (const m of doc.getRoot().listMaterials()) {
     m.setNormalTexture(null).setMetallicRoughnessTexture(null).setOcclusionTexture(null).setEmissiveTexture(null);
+}
+if (squash.length > 2) for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) {
+    const [y, above, below, y2 = -Infinity, lowest = 1] = squash, pos = p.getAttribute('POSITION'), nor = p.getAttribute('NORMAL'), v = [];
+    for (let i = 0; i < pos.getCount(); i++) {
+        pos.getElement(i, v);
+        const k = v[1] > y ? above : v[1] > y2 ? below : lowest;
+        v[1] = k === lowest && v[1] < y2 ? y + (y2 - y) * below + (v[1] - y2) * k : y + (v[1] - y) * k; pos.setElement(i, v);
+        if (nor) { nor.getElement(i, v); v[1] /= k; const l = Math.hypot(...v) || 1; nor.setElement(i, v.map(x => x / l)); }
+    }
 }
 const palettes = JSON.parse(readFileSync(new URL('./meshy-palettes.json', import.meta.url)));
 const palette = palettes[basename(out, '.glb')];

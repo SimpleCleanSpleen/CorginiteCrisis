@@ -9,6 +9,7 @@
 // above where they stand (for leaps, where the game does the rising). tail=y hangs a
 // tail that the skeleton doesn't know about on the hips: everything well behind them,
 // below y (as a share of the height), so it stops following the feet.
+// light=0.86: how much its colours are lifted (lower: lighter).
 // Needs: npm i --no-save @gltf-transform/core @gltf-transform/functions @gltf-transform/extensions sharp
 import { NodeIO } from '@gltf-transform/core';
 import { EXTTextureWebP, KHRMeshQuantization } from '@gltf-transform/extensions';
@@ -17,7 +18,7 @@ import sharp from 'sharp';
 
 const [src, out, ...rest] = process.argv.slice(2);
 const opt = Object.fromEntries(rest.map(a => { const i = a.indexOf('='); return [a.slice(0, i), a.slice(i + 1)]; }));
-const { size = '512', bits, tail, ...clips } = opt;
+const { size = '512', light = 0.86, bits, tail, ...clips } = opt;
 const io = new NodeIO().registerExtensions([EXTTextureWebP, KHRMeshQuantization]);
 const doc = await io.read(src), root = doc.getRoot(), buffer = root.listBuffers()[0];
 for (const m of root.listMaterials()) m.setNormalTexture(null).setMetallicRoughnessTexture(null).setOcclusionTexture(null).setEmissiveTexture(null);
@@ -66,7 +67,7 @@ for (const [name, spec] of Object.entries(clips)) {
 for (const t of root.listTextures()) {
     const { data, info } = await sharp(Buffer.from(t.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     for (let i = 0; i < data.length; i += 3) {
-        const c = [0, 1, 2].map(k => 255 * Math.pow(data[i + k] / 255, 0.86)), l = (c[0] + c[1] + c[2]) / 3;
+        const c = [0, 1, 2].map(k => 255 * Math.pow(data[i + k] / 255, +light)), l = (c[0] + c[1] + c[2]) / 3;
         for (let k = 0; k < 3; k++) data[i + k] = Math.max(0, Math.min(255, Math.round(l + (c[k] - l) * 0.86)));
     }
     t.setImage(await sharp(data, { raw: info }).png().toBuffer()).setMimeType('image/png');
