@@ -2,7 +2,7 @@
 // trucks, Bella's speech bubbles, mail and bones.
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
-import { SCREEN_HEIGHT, GAME_H, GRAVITY, FLAP_STRENGTH, colliderect } from './config.js';
+import { SCREEN_HEIGHT, GAME_H, GRAVITY, FLAP_STRENGTH, BACKGROUND_SCROLL_SPEED, colliderect } from './config.js';
 import { buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildMailTruck, buildTennisBall, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { disposeModel, noOutline, B as TB, addOutlines } from './toon.js';
 import { sfx } from './sfx.js';
@@ -92,6 +92,8 @@ export class Obstacle {
             this.y = isBigDrone ? (lane + 1) * laneHeight - this.h / 2 : lane * laneHeight + laneHeight / 2 - this.h / 2;
         }
         this.buildModel();
+        const cart = this.inner.userData.cart;       // it leads the way in: start it off the screen too
+        if (cart && this.speedMult && this.type === 'mailman') this.x += (cart.x1 - 50) * this.h / 187;
     }
 
     buildModel() {
@@ -241,6 +243,13 @@ export class Obstacle {
         placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.type === 'drone' ? this.w * 0.8 : this.w * 1.1);
     }
 
+    // the mail cart in front of whoever's pushing one
+    get cartRect() {
+        const c = this.inner.userData.cart;
+        if (this.type !== 'mailman' || !c) return null;
+        const k = this.h / 187;
+        return () => ({ x: this.x + this.w / 2 - (c.x1 - 8) * k, y: this.y + this.h - 10 - c.top * k, w: (c.x1 - c.x0) * k, h: c.top * k });
+    }
     getRect() {
         const hitY = this.y + this.currentWobble;
         if (this.type === 'mailman' || this.type === 'bike')
@@ -533,7 +542,7 @@ export class Lizard {
                     const ddx = (base.x + base.w / 2) - (this.x + this.w / 2);
                     if (Math.abs(ddx) < this.w * 0.55 && (Math.sign(ddx) === this.face || Math.abs(ddx) < this.w * 0.25)) {
                         const t = base.top();
-                        if (t === this || this.carries(t) || t.state === 'climb' || t.above || t.stackHeight() >= 5) continue;
+                        if (t === this || this.carries(t) || t.state === 'climb' || t.above || t.stackHeight() >= 4) continue;
                         this.startClimb(t);
                         break;
                     }
@@ -552,7 +561,7 @@ export class Lizard {
                     if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb' || o.state === 'dangle' || o.watch) continue;
                     const t = o.top();
                     if (t.state === 'climb') continue;
-                    if (t === this || this.carries(t) || t.stackHeight() >= 5) continue;
+                    if (t === this || this.carries(t) || t.stackHeight() >= 4) continue;
                     const d = Math.abs((t.x + t.w / 2) - cx);
                     if (Math.abs(t.x - this.x) < 420 && d < bd) { bd = d; best = t; }
                 }
@@ -621,11 +630,12 @@ export class Lizard {
 }
 
 // ------------------------------------------------------------------ RAMP TRUCKS (levels 3 & 4)
+const TRUCK_S = 1.25;       // the size of the trucks
 // Height of the walkable top of a truck (cab roof, cargo roof, ramp) at screen x, or null.
 export function truckSurface(t, cx) {
     const rel = cx - (t.x + t.w / 2);
     const bottom = t.y + t.h;
-    const k = 1.05, off = 20;
+    const k = TRUCK_S, off = 20;
     const m = (rel - off) / k;                 // into truck-model units
     if (m >= -160 && m < -76) return bottom - 136 * k;       // cab roof
     if (m >= -76 && m <= 162) return bottom - 176 * k;       // cargo roof
@@ -644,16 +654,15 @@ const TRUCK_LIFT = (SCREEN_HEIGHT - 14 - GAME_H / 2) * (1 - 1 / TRUCK_K);
 export class Truck {
     constructor() {
         this.type = 'truck';
-        this.w = TRUCK.bodyW * 1.05; this.h = TRUCK.h * 1.05;
+        this.w = TRUCK.bodyW * TRUCK_S; this.h = TRUCK.h * TRUCK_S;
         this.x = G.SCREEN_WIDTH + 40;
         this.y = SCREEN_HEIGHT - this.h - 14 - TRUCK_LIFT;
-        this.speedMult = 0.45; // lumbers along slowly
         this.movingRight = false;
         this.markedForDeletion = false;
         this.currentWobble = 0;
         this.pivot = new THREE.Group();
         this.inner = buildMailTruck(G.lizardsActive()); // a scaly driver at night
-        this.inner.scale.setScalar(1.05);
+        this.inner.scale.setScalar(TRUCK_S);
         this.inner.position.set(20, -this.h / 2, -30);
         this.inner.rotation.y = 0; // perfectly side-on
         this.pivot.add(this.inner);
@@ -662,9 +671,11 @@ export class Truck {
         this.bikesLeft = 1 + (Math.random() < 0.6 ? 1 : 0);
         this.nextBike = 400;
     }
+    // it's parked: it goes by exactly as fast as the street it stands on
+    get speedMult() { return BACKGROUND_SCROLL_SPEED * 1.15 / TRUCK_K / G.currentObsSpeed; }
     // ramp runs from rampFoot (ground) up to rampTop (roof height) at the truck's rear
     rampTopX() { return this.x + this.w + 30; }
-    rampFootX() { return this.rampTopX() + TRUCK.rampLen * 1.05; }
+    rampFootX() { return this.rampTopX() + TRUCK.rampLen * TRUCK_S; }
     update(obsArray, frameTime) {
         this.x -= G.currentObsSpeed * this.speedMult * G.dt;
         if (this.bikesLeft > 0 && this.x < G.SCREEN_WIDTH - 200) {
@@ -680,7 +691,7 @@ export class Truck {
     draw(dtSec) {
         this.pivot.position.set(wx(this.x + this.w / 2) * TRUCK_K, wy(this.y + this.h / 2) * TRUCK_K, -TRUCK_Z);
         this.pivot.scale.setScalar(TRUCK_K);
-        this.inner.userData.update(dtSec, G.currentObsSpeed * this.speedMult);
+        this.inner.userData.update(dtSec, 0);       // parked: wheels still
         placeShadow(this.shadow, this.x + this.w / 2, SCREEN_HEIGHT - 30, this.w * 1.2 * TRUCK_K);
         this.shadow.position.x *= TRUCK_K; this.shadow.position.z = -TRUCK_Z + 10;
     }
@@ -704,7 +715,7 @@ function plowThrough(hazard, obsArray) {
 export class ExpressVan {
     constructor() {
         this.type = 'van'; this.harmful = true;
-        this.w = TRUCK.bodyW * 1.05; this.h = TRUCK.h * 1.05;
+        this.w = TRUCK.bodyW * TRUCK_S; this.h = TRUCK.h * TRUCK_S;
         this.x = G.SCREEN_WIDTH + 650;           // starts well off screen: you hear it first
         this.y = SCREEN_HEIGHT - this.h - 14 - TRUCK_LIFT;
         this.speedMult = 1.7;
@@ -713,17 +724,17 @@ export class ExpressVan {
         this.currentWobble = 0;
         this.pivot = new THREE.Group();
         this.inner = buildMailTruck(true, { express: true });
-        this.inner.scale.setScalar(1.05);
+        this.inner.scale.setScalar(TRUCK_S);
         this.inner.position.set(20, -this.h / 2, -30);
         this.pivot.add(this.inner);
         // the lizard tower on the cargo roof, two columns wide, up past the top of the screen
         this.riders = [];
-        const LH = 156 * G.MAILMAN_SCALE, roofY = this.y + this.h - 176 * 1.05;   // screen y of the cargo roof
+        const LH = 156 * G.MAILMAN_SCALE, roofY = this.y + this.h - 176 * TRUCK_S;   // screen y of the cargo roof
         const rows = Math.ceil(roofY / (LH * 0.78));
-        for (let r = 0; r < rows; r++) for (const cx of [-8, 108]) {
+        for (let r = 0; r < rows; r++) for (const cx of [-12, 136]) {
             const m = buildWalker(Math.floor(Math.random() * WALKERS.length), Math.floor(Math.random() * LIZARD_SKINS.length));
             m.scale.setScalar(LH / 187);
-            m.position.set(cx + (r % 2 ? 10 : -10), -this.h / 2 + 176 * 1.05 + r * LH * 0.78, -20 + (cx > 0 ? 18 : 0));
+            m.position.set(cx + (r % 2 ? 10 : -10), -this.h / 2 + 176 * TRUCK_S + r * LH * 0.78, -20 + (cx > 0 ? 18 : 0));
             m.rotation.y = 0.3 + (Math.random() - 0.5) * 0.4;
             m.userData.pose = r === rows - 1 ? 'reach' : (Math.random() < 0.5 ? 'look' : 'hiss');
             this.pivot.add(m);
@@ -754,7 +765,7 @@ export class ExpressVan {
         this.warn.visible = off;
         if (off) this.warn.position.set(wx(G.SCREEN_WIDTH - 110), wy(SCREEN_HEIGHT - 260) + Math.sin(performance.now() / 70) * 6, 60);
     }
-    getRect() { return { x: this.x + 14, y: -200, w: this.w - 28, h: this.y + this.h + 200 }; }
+    getRect() { return { x: this.x + 46, y: -200, w: this.w - 92, h: this.y + this.h + 200 }; }
     remove() { G.actors.remove(this.pivot); disposeModel(this.pivot); G.actors.remove(this.shadow); G.actors.remove(this.warn); this.warn.material.dispose(); }
 }
 
@@ -963,7 +974,7 @@ export class RampBike extends Obstacle {
             this.x -= sp;
             const cx = this.x + this.w / 2;
             const k = (t.rampFootX() - cx) / (t.rampFootX() - t.rampTopX());
-            this.y = ground - Math.min(1, k) * (TRUCK.roofY * 1.05 + TRUCK_LIFT);
+            this.y = ground - Math.min(1, k) * (TRUCK.roofY * TRUCK_S + TRUCK_LIFT);
             this.pitch = 0.6;
             if (k >= 1 || t.markedForDeletion) {
                 // launch: aim the arc at where the corgi is right now

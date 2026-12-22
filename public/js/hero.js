@@ -169,7 +169,7 @@ export class Hero {
             }
         } else if (this.hero === 'hercules') {
             if (keys.shift && this.dashCooldown <= 0 && !this.isDashing && playing) {
-                this.startDash(210, 2.3);
+                this.startDash(210, 2.9);
                 this.dashCooldown = 620;
                 this.velocity = Math.min(this.velocity, 0);
                 sfx.lunge();
@@ -219,7 +219,7 @@ export class Hero {
                 const dRect = d.getRect();
                 let verticalOffset = 0.15 * d.h;
                 if (d.droneIndex === 5) verticalOffset = 0.05 * d.h;
-                if (d.droneIndex === 6) verticalOffset = 0.22 * d.h;
+                if (d.droneIndex === 6) verticalOffset = 0.353 * d.w - 0.05 * d.h;
                 this.y = dRect.y + verticalOffset - this.h - 10;
                 this.velocity = 0;
             }
@@ -274,7 +274,7 @@ export class Hero {
         if (this.isDashing) this.pose = this.hero === 'hercules' ? 'bite' : 'dash';
         else if (isDiving) this.pose = 'dive';
         else if (isJumpingUp) this.pose = 'jump';
-        else if (isGrounded || this.ridingDrone) this.pose = (this.ridingDrone && !isMoving) ? 'stand' : 'walk';
+        else if (isGrounded || this.ridingDrone) this.pose = !isMoving && (this.ridingDrone || G.surfaceAt) ? 'stand' : 'walk';   // (level 12's ground doesn't scroll by, so there he can stand still)
         else this.pose = 'fall';
         if (this.ghosting && !isGrounded && !this.ridingDrone) this.pose = 'ghost';
         if (this.grabT > 0) this.pose = 'bite';   // snapping at something to grab (or letting go)

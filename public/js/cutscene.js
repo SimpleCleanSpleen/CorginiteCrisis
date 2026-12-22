@@ -133,7 +133,8 @@ export class ActionScene {
             [15.2, 'Barky Bella has joined the resistance!'],
         ];
         const truck = buildMailTruck(true);
-        truck.position.set(470, GROUND_Y, -170);
+        truck.position.set(490, GROUND_Y, -170);
+        truck.scale.setScalar(1.1);
         this.group.add(truck);
         this.truck = truck;
         // the same gold birdcage she sits in on the overworld map: bars on a round
@@ -252,7 +253,7 @@ export class ActionScene {
         const BZ = holder ? holder.position.z : -500;
         // Corgi Lane up on the crown, pacing
         const lane = buildCorgi({ lane: true });
-        lane.scale.setScalar(0.85);
+        lane.scale.setScalar(0.66);
         this.group.add(lane);
         this.lane = { m: lane, x: BX, y: GROUND_Y + 10 + 860, z: BZ - 60, face: -1 };
         // the swarm, circling her
@@ -342,6 +343,7 @@ export class ActionScene {
         a.allieModel.visible = true;
         this.allie = { x: 760, y: GROUND_Y, z: 20, face: -1, state: 'stand', hidden: false };
         const ferret = buildFerret();
+        ferret.scale.setScalar(0.7);
         g.add(ferret);
         this.squig = { m: ferret, x: 510, run: false };
         // Super Corg starts out of sight, up over the river

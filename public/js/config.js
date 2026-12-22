@@ -46,13 +46,13 @@ export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v])
 // smallest); modelW is the model width that maps to size 1.
 export const HEROES = {
     corgi: { name: 'Super Corg', maxHP: 4, speed: 7.2, size: 1, modelW: 145 },
-    bella: { name: 'Barky Bella', maxHP: 5, speed: 7.2, size: 1.35, modelW: 145 },
-    hercules: { name: 'Hercules', maxHP: 3, speed: 9.8, size: 0.75, modelW: 145 },
-    allie: { name: 'Lady Allie', maxHP: 4, speed: 7.6, size: 1.12, modelW: 145 },
+    bella: { name: 'Barky Bella', maxHP: 5, speed: 7.2, size: 1.3, modelW: 145 },
+    hercules: { name: 'Hercules', maxHP: 3, speed: 9.8, size: 0.8, modelW: 145 },
+    allie: { name: 'Lady Allie', maxHP: 4, speed: 7.6, size: 1.15, modelW: 145 },
 };
 export const heroStats = (h) => HEROES[h] || HEROES.corgi;
 // model scale for cutscenes and credits: same proportions as in play
-export const heroModelScale = (h) => { const s = heroStats(h); return 0.85 * 145 * s.size / s.modelW; };
+export const heroModelScale = (h) => { const s = heroStats(h); return 0.66 * 145 * s.size / s.modelW; };
 
 // constants from the 2D game
 export const GRAVITY = 0.4, FLAP_STRENGTH = -10;

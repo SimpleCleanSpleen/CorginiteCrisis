@@ -106,7 +106,9 @@ G.hitStop = (ms) => { if (settings.hitPause) hitStopT = Math.max(hitStopT, ms); 
 
 
 // ------------------------------------------------------------------ sizing
-let CORGI_SCALE = 1.2, BIKE_SCALE = 1.2, MAILMAN_SCALE = 1.2, BASE_DRONE_WIDTH = 213, ITEM_SCALE = 1.0;
+// How big everyone is next to each other: people stand about three times as tall as Super Corg.
+const SIZES = { corgi: 0.9, people: 1.42, drone: 166 };
+let CORGI_SCALE = SIZES.corgi, BIKE_SCALE = SIZES.people, MAILMAN_SCALE = SIZES.people, BASE_DRONE_WIDTH = SIZES.drone, ITEM_SCALE = 1.0;
 window.isPortraitDevice = false;
 
 const uiRoot = $('ui-root');
@@ -144,7 +146,7 @@ function resize() {
     uiRoot.dataset.size = designH === 680 ? 'phone' : designH === 820 ? 'laptop' : 'full';
 
     const m = isPortrait ? 1.35 : 1.0;
-    CORGI_SCALE = 1.2 * m; BIKE_SCALE = 1.2 * m; MAILMAN_SCALE = 1.2 * m; BASE_DRONE_WIDTH = 213 * m; ITEM_SCALE = m;
+    CORGI_SCALE = SIZES.corgi * m; BIKE_SCALE = MAILMAN_SCALE = SIZES.people * m; BASE_DRONE_WIDTH = SIZES.drone * m; ITEM_SCALE = m;
     if (corg) corg.resize();
     world.resize(SCREEN_WIDTH);
     fitCodecText();
@@ -2221,7 +2223,7 @@ function frame(t, render) {
                         return;
                     }
                     // Lady Allie ghosting: everything passes straight through her
-                    if (!corg.ghosting && colliderect(cRect, oRect)) {
+                    if (!corg.ghosting && (colliderect(cRect, oRect) || (o.cartRect && colliderect(cRect, o.cartRect())))) {
                         // tower enemies (level 12): nothing happens if it's held, thrown or already falling
                         if (o.onHero && o.onHero(corg)) return;
                         if (o.type === 'drone' && !o.isFalling) {

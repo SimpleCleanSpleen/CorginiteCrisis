@@ -607,7 +607,7 @@ class Monitor {
         this.isLizard = true;
         this.galaxy = true; this.isBoss = true;
         this.markedForDeletion = false; this.movingRight = false; this.currentWobble = 0;
-        this.w = LIZ_W() * 2.3; this.h = LIZ_H() * 2.3;
+        this.w = LIZ_W() * 1.95; this.h = LIZ_H() * 1.95;
         this.x = run.cx - this.w / 2; this.y = Math.min(run.camY + SCREEN_HEIGHT + 30, STREET_Y - this.h);
         this.spawnY = this.y;   // Lane's butt bump sends him all the way back down to here
         this.sway = 1;
@@ -999,7 +999,7 @@ export class GalaxyRun {
         this.buildStage();
         // Corgi Lane
         this.lane = buildCorgi({ lane: true });
-        this.lane.scale.setScalar(0.95);
+        this.lane.scale.setScalar(0.8);
         this.group.add(this.lane);
         this.laneHP = LANE_HP;
         this.laneX = this.cx;

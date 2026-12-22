@@ -183,7 +183,7 @@ export class BridgeRun {
             f.userData.update(dtSec, 'idle');
         } else if (fs.mode === 'dash') {
             f.visible = true;
-            f.scale.setScalar(1);
+            f.scale.setScalar(0.75);
             fs.x += 950 * dtSec;
             const near = this.p0(fs.gap) - 10;
             fs.x = Math.min(fs.x, near);
@@ -194,6 +194,7 @@ export class BridgeRun {
             if (!this.gaps.includes(fs.gap)) fs.mode = 'home';
         } else if (fs.mode === 'bridge') {
             const g = fs.gap;
+            f.scale.setScalar(1);
             const a = this.p0(g), b = this.p1(g);
             f.position.set(a - 10 - this.halfW, GROUND_Y, 6);
             f.userData.span = b - a + 26;
@@ -205,7 +206,7 @@ export class BridgeRun {
             f.rotation.set(0, 0, 0);
             f.userData.update(dtSec, 'run');
             const tx = hero ? hero.model.position.x : 0;
-            f.scale.setScalar(1);
+            f.scale.setScalar(0.75);
             f.position.y = GROUND_Y;
             const d = tx - f.position.x;
             f.position.x += Math.sign(d) * Math.min(Math.abs(d), 900 * dtSec);

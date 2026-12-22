@@ -380,7 +380,7 @@ function buildDroneCore(parent, variant, bodyTop) {
     return { core: g, props, extras };
 }
 
-export const DRONE_ASPECT = { a: 0.548, b: 0.548, c: 0.548, d: 0.548, e: 0.548, 3: 1.091, 4: 1.308, f: 0.548, g: 0.548, h: 0.548, i: 0.548, j: 0.548 };
+export const DRONE_ASPECT = { a: 0.548, b: 0.548, c: 0.548, d: 0.548, e: 0.548, 3: 1.091, 4: 1.9, f: 0.548, g: 0.548, h: 0.548, i: 0.548, j: 0.548 };
 
 export function buildDrone(variant, opts) {
     opts = opts || {};
@@ -390,7 +390,7 @@ export function buildDrone(variant, opts) {
     const s = w / 213;
     const rig = G(root); rig.scale.setScalar(s);
     const H = h / s;
-    const bodyTop = variant === 3 ? 0.35 * H - 10 : variant === 4 ? 0.27 * H - 10 : 0.45 * H - 10;
+    const bodyTop = variant === 3 ? 0.35 * H - 10 : variant === 4 ? 65 : 0.45 * H - 10;
     const decal = (variant === 3 || variant === 4) ? 'a' : variant;
     const { core, props, extras } = buildDroneCore(rig, decal, bodyTop);
     let swinger = null, hanger = null;
@@ -731,7 +731,7 @@ export function buildHuman(o, opts) {
             if (state === 'climb') { const cp = t * 9 + (i ? 0 : Math.PI); sh.rotation.z = 2.3 + Math.sin(cp) * 0.6; el.rotation.z = 0.5 + Math.max(0, Math.cos(cp)) * 0.9; sh.rotation.x = s * 0.15; return; }
             if (state === 'look') { sh.rotation.z = 0.9; el.rotation.z = 1.2; return; }
             if (o.prop === 'clipboard' || o.prop === 'parcel') { sh.rotation.z = 0.7; el.rotation.z = 1.2; sh.rotation.x = s * 0.25; return; }
-            if (o.prop === 'push') { sh.rotation.z = 1.5 + Math.sin(t * 9) * 0.08; el.rotation.z = 0.1; return; }
+            if (o.prop === 'push') { sh.rotation.z = 0.95; el.rotation.z = 0.5; return; }      // hands on the cart's handle
             if (o.belly && s < 0 && o.bag) { sh.rotation.z = 0.25; el.rotation.z = 0.9; return; } // holds bag strap
             sh.rotation.z = state === 'walk' ? -Math.sin(t * walkSp + (i ? Math.PI : 0)) * 0.5 : 0;
             el.rotation.z = state === 'walk' ? 0.35 : 0.1;
@@ -789,13 +789,16 @@ const CARRIERS = {
     pablo: { rate: 1.6, hold: 'arms', cap: [0.856, 0.092, 0.065] },
     lizard: { rate: 1.3, hold: 'arms', cap: [0.924, 0.066, 0.047], bag: [0.025, 0.45, 0.085, 0.061] },
 };
+// how tall each is, next to the others
+const STATURE = { pete: 0.94, carla: 1, sam: 1, rita: 1.03, pablo: 0.9, lizard: 1 };
 let badgeMat = null, logoMat = null;
 const MX = 'mixamorig';
 function dressCarrier(root, o, lz, usual) {
     const id = lz ? 'lizard' : o.model, def = CARRIERS[id], { hips, torso, head, legs, arms, tail, propObj } = root.userData.parts;
     const r = meshyRig(id, lz && lz !== LIZARD_SKINS[1] ? { key: lz.skin, paint: (map) => scaleTex(map, lz.skin) } : null);
     if (!r) return;
-    const bag = torso.userData.bag, tongue = head.userData.tongue;
+    const bag = torso.userData.bag, tongue = head.userData.tongue, pushing = !lz && o.prop === 'push';
+    root.userData.rigged = r;
     strip(root, [bag, propObj, tongue].filter(Boolean));
     const k = 196 / r.box.max.y, inner = 1 / k;
     r.obj.scale.setScalar(k);
@@ -815,7 +818,7 @@ function dressCarrier(root, o, lz, usual) {
         sh.position.copy(a).sub(spine);
         el.position.copy(e.applyQuaternion(down));
         turn(side + 'Arm', [torso, sh], down); turn(side + 'ForeArm', [torso, sh, el], down);
-        if (def.hold) { held.add(r.I(MX + side + 'Arm')); held.add(r.I(MX + side + 'ForeArm')); }
+        if (def.hold || pushing) { held.add(r.I(MX + side + 'Arm')); held.add(r.I(MX + side + 'ForeArm')); }
     }
     for (const { hip, knee, s } of legs) {
         const side = s > 0 ? 'Right' : 'Left', a = at(side + 'UpLeg');
@@ -921,6 +924,33 @@ function dressDog(id, root, rig, W, H, { body, head, legs, ears, tail, keep, rat
 // A walking mail carrier sized to the gameplay box (w x h), facing left.
 // costume 'egypt' dresses a lizard for the desert levels (see dressEgyptian),
 // 'hooded' for the descent into hell (see dressHooded).
+// The cart he pushes: a Meshy hamper full of mail (or a plain one, if that didn't load),
+// with the handle, the logo and the wheels made here so that they can roll.
+// userData.cart: where it reaches in front of him (x0 to x1) and how high, for the game to bump into.
+const CART = { x: 114, w: 88, d: 76, floor: 20, rim: 74, wheel: 8.5 };
+function giveCart(root) {
+    const c = G(root, CART.x, 0, 0), back = -CART.w / 2, wheels = [], RED = 0xDA6A5A;
+    const made = meshy('mailcart');
+    if (made) { made.position.y = CART.floor; c.add(made); }
+    else {
+        B(c, 0x7FA58F, CART.w - 4, CART.rim - CART.floor, CART.d - 4, 0, (CART.rim + CART.floor) / 2, 0);
+        for (let i = 0; i < 6; i++) B(c, i % 2 ? 0xF3E2AE : 0xC9A98A, 24, 14, 26, -26 + (i % 3) * 26, CART.rim + 3, i < 3 ? -16 : 16).rotation.set(0.2, i * 1.3, 0.15);
+    }
+    for (const z of [-28, 28]) Rod(c, RED, 2.4, [back + 1, CART.rim - 12, z], [back - 1, 100, z]);
+    Rod(c, 0x9B5A4E, 3.6, [back - 1, 101, -36], [back - 1, 101, 36]);
+    for (const x of [-34, 34]) for (const z of [-30, 30]) {
+        B(c, RED, 5, 13, 8, x, CART.floor - 4, z);
+        const w = G(c, x, CART.wheel, z);
+        Cy(w, 0x3A2A2A, CART.wheel, CART.wheel, 5, 0, 0, 0, 16).rotation.x = Math.PI / 2;
+        Cy(w, 0xF3E2AE, 3.4, 3.4, 9, 0, 0, 0, 10).rotation.x = Math.PI / 2;
+        B(w, 0xF3E2AE, 13, 2, 6, 0, 0, 0); B(w, 0xF3E2AE, 2, 13, 6, 0, 0, 0);
+        wheels.push(w);
+    }
+    for (const s of [-1, 1]) Decal(c, lizardLogoTex(), 48, 34, 0, 46, s * (CART.d / 2 + 0.6)).rotation.y = s < 0 ? Math.PI : 0;
+    root.userData.cart = { x0: CART.x + back, x1: CART.x - back, top: CART.rim };
+    return (dt) => { for (const w of wheels) w.rotation.z -= dt * 11; };
+}
+
 export function buildWalker(idx, lizardIdx, costume) {
     let o = WALKERS[idx % WALKERS.length];
     const root = new THREE.Group();
@@ -940,9 +970,14 @@ export function buildWalker(idx, lizardIdx, costume) {
     if (hooded) dressHooded(human, HOOD_ROLES[idx % HOOD_ROLES.length], o.shirt, 22);
     const holder = G(root);
     holder.add(human);
-    fitBottom(root, holder, 150, 182);
+    if (human.userData.rigged) {        // everyone by their height, whatever their arms are doing
+        holder.scale.setScalar(182 / 196 * (STATURE[lz ? 'lizard' : o.model] || 1));
+        human.position.y = 0;
+        root.userData.fitScale = holder.scale.x;
+    } else fitBottom(root, holder, 150, 182);
+    const roll = o.prop === 'push' && !lz ? giveCart(root) : null;
     root.userData.human = human;
-    root.userData.update = (dt, state) => human.userData.update(dt, state || 'walk');
+    root.userData.update = (dt, state) => { human.userData.update(dt, state || 'walk'); if (roll && (!state || state === 'walk')) roll(dt); };
     addOutlines(root);
     return root;
 }
@@ -1224,7 +1259,8 @@ export function buildBiker(idx, lizardIdx) {
     rider.position.set(-30, 66 - 84 + 2, 0);
     bike.add(rider);
     const holder = G(root); holder.add(rig);
-    fitBottom(root, holder, 210, 172);
+    if (rider.userData.rigged) holder.scale.setScalar(182 / 196 * 0.97);       // the same size as on foot
+    else fitBottom(root, holder, 210, 172);
     root.userData.update = function (dt) {
         const t = (root.userData.t = (root.userData.t || 0) + dt);
         for (const w of wheels) w.rotation.z -= dt * 14;
@@ -1873,7 +1909,7 @@ export function buildMailTruck(lizard, opts) {
         // roll: angle = distance / radius (speed is px per 60fps frame)
         const spin = ((speed == null ? 3 : speed) * 60 * dt) / 26;
         for (const w of wheels) w.rotation.z += spin;
-        const bounce = Math.sin(t * 9) * 1.2 + Math.sin(t * 23) * 0.4;
+        const bounce = speed === 0 ? 0 : Math.sin(t * 9) * 1.2 + Math.sin(t * 23) * 0.4;
         for (const c of body) c.position.y = (c.userData.baseY != null ? c.userData.baseY : (c.userData.baseY = c.position.y)) + bounce;
     };
     addOutlines(root);
