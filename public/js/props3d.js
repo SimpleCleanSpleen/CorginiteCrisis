@@ -41,9 +41,10 @@ export function buildVan(body, cab) {
     return g;
 }
 
-export function buildCat() {
+export function buildCat(color, patch) {
     const g = new THREE.Group();
-    const C = 0xB8B4C0;
+    const C = color || 0xB8B4C0;
+    if (patch) { S(g, patch, 9, 13, 9, 7, 15, 0); S(g, patch, 6, 5, 7, 11, 38, 0); }   // bib and muzzle
     S(g, C, 14, 18, 12, 0, 18, 0);
     S(g, C, 11, 10, 10, 4, 40, 0);
     for (const s of [-1, 1]) { const e = Co(g, C, 4, 9, 2, 50, s * 6, 4); e.rotation.x = s * 0.25; S(g, 0x2E2A2A, 1.6, 1.6, 1.2, 12, 42, s * 4); }

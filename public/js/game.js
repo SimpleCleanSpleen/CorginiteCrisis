@@ -19,7 +19,7 @@ import { GalaxyRun } from './galaxyplay.js';
 import { getItem, setItem } from './storage.js';
 import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
-import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, buildWeeklyGalaxy } from './buildings3d.js';
+import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, MESHY_FRONT, MESHY_MID, buildWeeklyGalaxy } from './buildings3d.js';
 import { buildCruiseShip, buildContainerShip, buildBannerPlane } from './vehicles3d.js';
 import { ActionScene } from './cutscene.js';
 import { buildBridgePreview, buildFerret, ferretPortrait } from './bridge3d.js';
@@ -27,7 +27,7 @@ import { buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid, buildGi
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, buildAnunnakiClassic } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
-import { loadMeshyModels } from './meshy.js';
+import { loadMeshyModels, loadMeshyBuildings } from './meshy.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
 import { sfx, setSfxVolume } from './sfx.js';
 import { music } from './music.js';
@@ -243,6 +243,7 @@ function initMenu() {
     gameState = 'MENU';
     playMode = 'NORMAL';
     currentLevel = 1;
+    world.refreshRows();
     world.setTheme('day');
     music.play('menu');
     resetCamera();
@@ -275,6 +276,7 @@ function startGame(mode, devEnemy, tutList, startLevel) {
     updateHealthHUD();
     lastOpenLanes = window.isPortraitDevice ? [1, 2] : [0, 1, 2];
     if (playMode === 'DEV') currentDevEnemy = devEnemy;
+    world.refreshRows();
     world.setTheme(playMode === 'NORMAL' ? levelCfg().theme : 'day');
     const track = playMode === 'NORMAL' ? levelTrack() : 'day';
     // every dog has its own theme outside of night levels and boss fights
@@ -893,7 +895,7 @@ function openViewer() {
             container: [() => buildContainerShip()],
             plane: [() => buildBannerPlane(params.get('line') || undefined)],
         };
-        const lm = LANDMARKS.find(L => L.id === solo);
+        const lm = [...LANDMARKS, ...MESHY_FRONT, ...MESHY_MID].find(L => L.id === solo);
         const list = sets[solo] || (lm ? [() => lm.build()] : sets.corgi);
         const sp = solo === 'lane' ? 420 : solo === 'crystalboss' || solo === 'anunnaki' || solo === 'anunnakiclassic' ? 760 : solo === 'chariot' ? 420 : solo === 'camel' ? 340 : solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
         list.forEach((make, i) => {
@@ -2345,6 +2347,9 @@ async function boot() {
     setLoad(60);
     await world.load();
     setLoad(85);
+    // the extra city buildings come in the background, so nobody waits for them
+    const moreCity = loadMeshyBuildings().then(() => world.addMeshyBuildings(t => renderer.initTexture(t)));
+    if (params.has('viewer') || params.has('city')) await moreCity;   // ?city (testing): wait for them
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     setLoad(100);
     clearInterval(tipTimer);

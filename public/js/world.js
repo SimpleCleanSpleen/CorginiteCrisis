@@ -6,7 +6,7 @@ import { toon, noOutline, G, S, B, Cy, Co, shade, addOutlines } from './toon.js'
 import { skyTex, roadTex, sidewalkTex, facadeTex, releaseFacade, FACADE_COUNT, glowTex } from './textures.js';
 import { buildStreetLamp, buildMailbox, buildHydrant, buildTree, buildBench } from './models.js';
 import { buildBannerPlane, pickBannerLine } from './vehicles3d.js';
-import { LANDMARKS, FONTS, glowMats, animated, preloadImages, nightOnly, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR } from './buildings3d.js';
+import { LANDMARKS, FONTS, glowMats, animated, preloadImages, nightOnly, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, MESHY_FRONT, MESHY_MID } from './buildings3d.js';
 
 export const GROUND_Y = -420;      // world y of the street the characters stand on
 const SIDEWALK_Y = GROUND_Y + 10;
@@ -58,6 +58,31 @@ export class World {
         }
         this.applyGlow();
         this.buildRows();
+    }
+
+    // the Meshy buildings, once they've loaded: they take the place of most of the plain blocks
+    // (one at a time, with their textures sent to the graphics card, so a running game doesn't stutter)
+    async addMeshyBuildings(warm) {
+        const mid = [];
+        const add = async (L, into) => {
+            await new Promise(r => setTimeout(r, 60));
+            if (into[L.id]) return null;
+            const proto = L.build();
+            if (!proto) return null;
+            proto.traverse(o => {
+                if (o.geometry) o.geometry.userData.shared = true;
+                if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+                    m.userData.cached = true;
+                    if (warm) for (const t of [m.map, m.emissiveMap]) if (t) warm(t);
+                });
+            });
+            into[L.id] = proto;
+            this.applyGlow();
+            return L;
+        };
+        for (const L of MESHY_FRONT) if (await add(L, this.landmarks)) this.moreFront = true;
+        for (const L of MESHY_MID) if (await add(L, this.backdrops)) { mid.push(L); this.midList = [...BACKDROP_MID, ...mid]; }
+        this.rowsStale = this.moreFront || mid.length > 0;
     }
 
     applyGlow() {
@@ -156,7 +181,7 @@ export class World {
         this.rows = [
             { z: -300, items: [], gap: [140, 420], make: () => self.makeProp() },
             { z: -500, items: [], gap: [14, 60], make: (row) => self.makeFeature(row) },
-            { z: -1050, items: [], gap: [0, 40], make: (row) => (Math.random() < 0.45 && self.makeBackdrop(BACKDROP_MID, 'mid', row)) || self.makeGeneric(rand(200, 360), rand(380, 720), 260) },
+            { z: -1050, items: [], gap: [0, 40], make: (row) => (Math.random() < (self.midList ? 0.75 : 0.45) && self.makeBackdrop(self.midList || BACKDROP_MID, 'mid', row)) || self.makeGeneric(rand(200, 360), rand(380, 720), 260) },
             { z: -1800, items: [], gap: [0, 30], make: (row) => {
                 // the Unca G billboard tower: roughly one per screen-width
                 self.sinceFar = (self.sinceFar || 0);
@@ -168,6 +193,18 @@ export class World {
             { z: -3200, items: [], gap: [0, 10], make: () => self.makeGeneric(rand(380, 620), rand(600, 1300), 360, true) },
         ];
         for (const row of this.rows) this.fillRow(row, true);
+    }
+
+    // deal the front two rows of buildings again, once, if more have loaded since they were
+    // filled; only call this where a jump in the scenery won't be noticed
+    refreshRows() {
+        if (!this.rowsStale) return;
+        this.rowsStale = false;
+        for (const row of [this.rows[1], this.rows[2]]) {
+            for (const it of row.items) { this.city.remove(it); this.disposeItem(it); }
+            row.items = [];
+            this.fillRow(row, true);
+        }
     }
 
     fillRow(row, initial) {
@@ -237,7 +274,7 @@ export class World {
         const ids = Object.keys(this.landmarks || {});
         if (!ids.length) return this.makeGeneric(300, 400, 200);
         // a plain building between some of the landmarks
-        if (Math.random() < 0.3) return this.makeGeneric(rand(180, 260), rand(300, 420), 160, false);
+        if (Math.random() < (this.moreFront ? 0.08 : 0.3)) return this.makeGeneric(rand(180, 260), rand(300, 420), 160, false);
         // never repeat a landmark that's still on screen (or about to scroll off)
         const here = this.inRow(row);
         let free = ids.filter(i => !here.has(i));
@@ -245,7 +282,7 @@ export class World {
         // and prefer ones that haven't shown up lately
         const fresh = free.filter(i => !this.lastTiles.includes(i));
         const id = pick(fresh.length ? fresh : free);
-        this.lastTiles.push(id); if (this.lastTiles.length > 4) this.lastTiles.shift();
+        this.lastTiles.push(id); if (this.lastTiles.length > (this.moreFront ? 9 : 4)) this.lastTiles.shift();
         const proto = this.landmarks[id];
         const g = proto.clone(true);
         g.position.set(0, SIDEWALK_Y, 0);

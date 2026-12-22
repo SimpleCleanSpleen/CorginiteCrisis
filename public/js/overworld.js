@@ -31,7 +31,7 @@ import { toon, noOutline, basic, G, S, B, Cy, Co, Rod, Tor, addOutlines, dispose
 import { buildCorgi, buildBella, buildHercules, buildAllie, buildTree, buildMailTruck, bubbleTexture } from './models.js';
 import { facadeTex, FACADE_COUNT } from './textures.js';
 import { buildFerret } from './bridge3d.js';
-import { LANDMARKS, BACKDROP_MID, buildWeeklyGalaxy } from './buildings3d.js';
+import { LANDMARKS, BACKDROP_MID, buildWeeklyGalaxy, buildCorgiHouse, buildMailDepot } from './buildings3d.js';
 import { buildLiner, buildFreighter, buildTugboat, buildBannerPlane, pickBannerLine, buildNewsChopper } from './vehicles3d.js';
 import { buildGiza, buildSphinx, buildObelisk, buildPalm, buildDune } from './desert3d.js';
 import { buildCrystalCluster } from './underworld3d.js';
@@ -579,7 +579,7 @@ export class Overworld {
     }
     buildCity() {
         // the street (Super Corg): home, the diner block, Meg's and the gym
-        this.place(this.buildHouse(), -4450, -2900, { w: 260 });
+        this.place(buildCorgiHouse() || this.buildHouse(), -4450, -2900, { w: 260 });
         this.landmark('koppies_diner', -2950, -3150, 598);
         this.landmark('megs', -2300, -2900, 494);
         this.landmark('gym', -3700, -1950, 442);
@@ -588,12 +588,13 @@ export class Overworld {
         this.landmark('bigjacks', -2250, -800, 442);
         this.landmark('charlottes', -2850, -1850, 442);
         this.place((BACKDROP_MID.find(l => l.id === 'gotmilk')).build(), -1600, -3150, { h: 400, clear: 220 });
-        this.place(this.buildDepot(), -4250, -1450, { w: 380, clear: 280 });
+        this.place(buildMailDepot() || this.buildDepot(), -4250, -1450, { w: 380, clear: 280 });
         for (const [x, z, ry] of [[-3900, -1250, 0.3], [-4500, -1000, -0.4]]) { const t = buildMailTruck(false); delete t.userData.update; this.place(t, x, z, { w: 190, ry }); }   // parked: no need to animate
         // old town (Hercules): the church, the antique shop, Sugar & Sash
         this.landmark('church', -4650, 250, 442);
         this.landmark('antiques', -3050, 900, 442);
         this.landmark('sugarsash', -4300, 1500, 442);
+        this.landmark('latte', -3500, 1900, 400);
         // the long night (Allie), out on the point: Luna's Birb Shop and a tall block
         this.landmark('lunasbirb', -500, 2350, 442);
         this.place((BACKDROP_MID.find(l => l.id === 'redstriped')).build(), 120, 1300, { h: 380, clear: 220 });

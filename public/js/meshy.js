@@ -21,11 +21,24 @@ export const MESHY_MODELS = {
     // the ramp truck's body only (models.js adds the ramp, stripes and spinning wheels);
     // d includes the wing mirrors
     mailtruck: { w: 362, h: 176, d: 148, ry: -Math.PI / 2 },
+    // the hero's house and the mail depot, for the map
+    corgihouse: { h: 250, building: true },
+    depot: { w: 380, building: true },
+};
+// The filler buildings, made from Gemini's reference pictures (docs/gemini-building-refs.md).
+// These load after the game has started, and join the street as they're ready.
+export const MESHY_BUILDINGS = {
+    // front row
+    brownstone: { h: 460 }, walkup: { h: 500 }, grocery: { h: 430 }, laundromat: { h: 390 }, barbershop: { h: 400 },
+    pizzeria: { h: 430 }, theater: { h: 520 }, firestation: { h: 430 }, bank: { h: 410 }, hardware: { h: 410 },
+    // the rows behind
+    artdeco: { h: 780 }, hotel: { h: 700 }, loft: { h: 640 },
+    garden: { h: 700 }, factory: { h: 520 }, flatiron: { h: 700, ry: -0.6 },
 };
 
 const protos = new Map();
 
-function prepare(gltf, def) {
+function prepare(gltf, def, building) {
     const root = new THREE.Group();
     gltf.scene.updateMatrixWorld(true);
     const parts = [], box = new THREE.Box3();
@@ -35,7 +48,7 @@ function prepare(gltf, def) {
         const geo = o.geometry.clone().applyMatrix4(turn.clone().multiply(o.matrixWorld));
         geo.computeBoundingBox();
         box.union(geo.boundingBox);
-        parts.push({ geo, map: o.material.map, color: o.material.color });
+        parts.push({ geo, map: o.material.map, glow: o.material.emissiveMap, color: o.material.color });
     });
     if (!parts.length) return null;
     const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
@@ -46,13 +59,17 @@ function prepare(gltf, def) {
     for (const p of parts) {
         p.geo.applyMatrix4(fit);
         if (!p.geo.attributes.normal) p.geo.computeVertexNormals();
-        const mat = toon(p.map ? 0xffffff : p.color.getHex(), { map: p.map || null, unique: true });
+        const opts = { map: p.map || null, unique: true };
+        if (building) opts.side = THREE.DoubleSide;   // a few panes and walls come inside-out
+        if (p.glow) { opts.emissiveMap = p.glow; opts.emissive = 0x000000; }   // window light: glowMats turns it on after dark
+        const mat = toon(p.map ? 0xffffff : p.color.getHex(), opts);
         const mesh = new THREE.Mesh(p.geo, mat);
         // the outline hull needs one normal per corner, or it splits open at hard edges
         const hullGeo = new THREE.BufferGeometry();
         hullGeo.setAttribute('position', p.geo.attributes.position.clone());
         if (p.geo.index) hullGeo.setIndex(p.geo.index.clone());
         const welded = mergeVertices(hullGeo, 0.01);
+        if (building) dropInward(welded);
         welded.computeVertexNormals();
         const hull = new THREE.Mesh(welded, outlineMaterial());
         hull.userData.isHull = true;
@@ -66,14 +83,34 @@ function prepare(gltf, def) {
     return root;
 }
 
-export async function loadMeshyModels() {
+// Leaves out the hull's triangles that face into the building: on an inside-out pane
+// they'd be drawn in front of it, as a dark patch. (The outline itself comes from the
+// faces round the edges, so nothing is lost.)
+function dropInward(geo) {
+    const p = geo.attributes.position, ix = geo.index.array, keep = [];
+    geo.computeBoundingBox();
+    const c = geo.boundingBox.getCenter(new THREE.Vector3()), s = geo.boundingBox.getSize(new THREE.Vector3());
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
+    for (let i = 0; i < ix.length; i += 3) {
+        a.fromBufferAttribute(p, ix[i]); b.fromBufferAttribute(p, ix[i + 1]); d.fromBufferAttribute(p, ix[i + 2]);
+        const mx = (a.x + b.x + d.x) / 3, mz = (a.z + b.z + d.z) / 3;
+        b.sub(a); d.sub(a); b.cross(d).normalize();
+        if ((b.x > 0.5 && mx < c.x - s.x * 0.2) || (b.x < -0.5 && mx > c.x + s.x * 0.2) || (b.z > 0.5 && mz < c.z - s.z * 0.1) || (b.z < -0.5 && mz > c.z + s.z * 0.1)) continue;
+        keep.push(ix[i], ix[i + 1], ix[i + 2]);
+    }
+    geo.setIndex(keep);
+}
+
+export const loadMeshyModels = () => loadAll(MESHY_MODELS);
+export const loadMeshyBuildings = () => loadAll(MESHY_BUILDINGS, true);
+async function loadAll(defs, building) {
     const loader = new GLTFLoader();
-    await Promise.all(Object.entries(MESHY_MODELS).map(async ([id, def]) => {
+    await Promise.all(Object.entries(defs).map(async ([id, def]) => {
         try {
-            const proto = prepare(await loader.loadAsync(`assets/models/${id}.glb?v=${def.v || 1}`), def);
+            const proto = prepare(await loader.loadAsync(`assets/models/${id}.glb?v=${def.v || 1}`), def, building || def.building);
             if (proto) protos.set(id, proto);
         } catch (e) {
-            console.warn('Model "' + id + '" did not load; using the built-in one.', e);
+            console.warn('Model "' + id + '" did not load; doing without it.', e);
         }
     }));
 }

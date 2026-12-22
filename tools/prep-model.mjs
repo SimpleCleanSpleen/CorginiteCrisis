@@ -4,6 +4,10 @@
 // colour is snapped to the nearest one listed there and swapped for the game's own,
 // so the model comes out in the same flat colours as everything else.
 //   node tools/prep-model.mjs in.glb public/assets/models/name.glb [texture size, default 512]
+// With --building the painted texture is kept, but lifted to the game's lighter, warmer
+// range, and the muted teal window glass becomes an emissive map: about three windows
+// in four lit, for the night and dusk streets.
+//   node tools/prep-model.mjs in.glb public/assets/models/name.glb 1024 --building
 // Needs: npm i --no-save @gltf-transform/core @gltf-transform/functions @gltf-transform/extensions sharp
 // (three.js itself doesn't: the game loads the result with public/vendor/addons).
 import { NodeIO } from '@gltf-transform/core';
@@ -13,7 +17,8 @@ import sharp from 'sharp';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
-const [src, out, size = '512'] = process.argv.slice(2);
+const building = process.argv.includes('--building');
+const [src, out, size = '512'] = process.argv.slice(2).filter(a => a !== '--building');
 const io = new NodeIO().registerExtensions([EXTTextureWebP]);
 const doc = await io.read(src);
 for (const m of doc.getRoot().listMaterials()) {
@@ -38,6 +43,48 @@ if (palette) {
         t.setImage(await sharp(data, { raw: info }).median(5).png().toBuffer()).setMimeType('image/png');
     }
 }
+if (building) for (const m of doc.getRoot().listMaterials()) await paintBuilding(m);
 await doc.transform(flatten(), join(), weld(), dedup(), prune(),
     textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [+size, +size], quality: 88 }));
 await io.write(out, doc);
+
+// (a function declaration, so it is hoisted above its use)
+async function paintBuilding(m) {
+    const t = m.getBaseColorTexture(), N = 1024;
+    const { data, info } = await sharp(Buffer.from(t.getImage())).removeAlpha().resize(N, N).raw().toBuffer({ resolveWithObject: true });
+    // the window glass: teal, but greyer than any painted trim or awning
+    const glass = new Uint8Array(N * N);
+    for (let i = 0; i < N * N; i++) {
+        const r = data[i * 3], g = data[i * 3 + 1], b = data[i * 3 + 2];
+        if (g > r + 14 && b > r + 6 && g > 68 && g >= b - 4 && (g - r) / g < 0.44) glass[i] = 1;
+    }
+    // the panes of one window sit a few pixels apart: grow them together, then
+    // light whole windows at a time
+    const R = 5, near = new Uint8Array(N * N), tmp = new Uint8Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let k = -R; k <= R; k++) if (glass[y * N + Math.min(N - 1, Math.max(0, x + k))]) { tmp[y * N + x] = 1; break; }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let k = -R; k <= R; k++) if (tmp[Math.min(N - 1, Math.max(0, y + k)) * N + x]) { near[y * N + x] = 1; break; }
+    const label = new Int32Array(N * N), lit = [0];
+    let seed = 7;
+    for (let i = 0; i < N * N; i++) {
+        if (!near[i] || label[i]) continue;
+        const id = lit.length, stack = [i];
+        seed = (seed * 9301 + 49297) % 233280;
+        lit.push(seed / 233280 < 0.75 ? 1 : 0);
+        label[i] = id;
+        while (stack.length) {
+            const p = stack.pop(), x = p % N;
+            for (const q of [x > 0 ? p - 1 : -1, x < N - 1 ? p + 1 : -1, p - N, p + N]) if (q >= 0 && q < N * N && near[q] && !label[q]) { label[q] = id; stack.push(q); }
+        }
+    }
+    const glow = Buffer.alloc(N * N * 3);
+    let any = false;
+    for (let i = 0; i < N * N; i++) if (glass[i] && lit[label[i]]) { glow[i * 3] = 0xF2; glow[i * 3 + 1] = 0xC4; glow[i * 3 + 2] = 0x78; any = true; }
+    // lift the colours
+    for (let i = 0; i < data.length; i += 3) {
+        const c = [0, 1, 2].map(k => 255 * Math.pow(data[i + k] / 255, [0.66, 0.68, 0.72][k]));
+        const l = (c[0] + c[1] + c[2]) / 3;
+        for (let k = 0; k < 3; k++) data[i + k] = Math.round(l + (c[k] - l) * 0.94);
+    }
+    t.setImage(await sharp(data, { raw: info }).png().toBuffer()).setMimeType('image/png');
+    if (any) m.setEmissiveTexture(doc.createTexture('glow').setImage(await sharp(glow, { raw: info }).blur(0.8).png().toBuffer()).setMimeType('image/png')).setEmissiveFactor([1, 1, 1]);
+}

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { toon, noOutline, G, S, B, Cy, Co, Rod, Tor, Decal, addOutlines, shade } from './toon.js';
 import { buildTruck, buildCat, buildDog, buildVan, buildPlantPot, buildCafeSet } from './props3d.js';
+import { meshy } from './meshy.js';
 
 const OUT = '#8D4645';
 const CREAM = 0xF6E3AA, TEAL = 0x3F8A78, BROWN = 0x8D4645;
@@ -1532,6 +1533,232 @@ export function buildAntiqueShop() {
     return addOutlines(g);
 }
 
+// ------------------------------------------------------------ THANKS A LATTE
+// The coffee shop: an easter egg for Charles (gamer tag ThanksALatte) and Christa,
+// their three cats, and Finn, who gets his own drink on the chalkboard.
+function latteWindow(arcade) {
+    return shopWindow(384, 288, (c, w, h) => {
+        c.lineWidth = 3; c.strokeStyle = OUT;
+        for (const lx of [80, 300]) {   // pendant lamps
+            c.strokeStyle = '#3A2222'; c.beginPath(); c.moveTo(lx, 0); c.lineTo(lx, 30); c.stroke();
+            c.fillStyle = '#C9645A'; c.beginPath(); c.moveTo(lx - 22, 48); c.quadraticCurveTo(lx, 18, lx + 22, 48); c.fill(); c.stroke();
+            c.fillStyle = '#FFF2B0'; c.beginPath(); c.arc(lx, 50, 7, 0, 7); c.fill();
+        }
+        c.strokeStyle = OUT;
+        c.fillStyle = '#A86259'; c.fillRect(0, 226, w, h - 226); c.strokeRect(-4, 226, w + 8, h);   // counter
+        const mug = (x, y, s, col) => {
+            c.fillStyle = col; c.fillRect(x, y - 18 * s, 22 * s, 18 * s); c.strokeRect(x, y - 18 * s, 22 * s, 18 * s);
+            c.beginPath(); c.arc(x + 24 * s, y - 9 * s, 6 * s, -1.5, 1.5); c.stroke();
+        };
+        if (!arcade) {
+            // the espresso machine, a shelf of mugs and a jar of beans
+            c.fillStyle = '#8D5A48'; c.fillRect(150, 104, 214, 8); c.strokeRect(150, 104, 214, 8);
+            ['#F6E3AA', '#5E8C7C', '#C9645A', '#F4D86A', '#B4BE9C'].forEach((col, i) => mug(160 + i * 40, 104, 1, col));
+            c.fillStyle = '#C9C4B4'; c.fillRect(30, 130, 150, 96); c.strokeRect(30, 130, 150, 96);
+            c.fillStyle = '#5E8C7C'; c.fillRect(30, 130, 150, 26); c.strokeRect(30, 130, 150, 26);
+            for (const x of [66, 128]) { c.fillStyle = '#3A2222'; c.fillRect(x, 164, 24, 10); c.fillRect(x + 9, 174, 6, 12); mug(x + 1, 224, 1, '#FFF8EA'); }
+            c.fillStyle = 'rgba(220,235,235,0.75)'; c.fillRect(220, 150, 54, 76); c.strokeRect(220, 150, 54, 76);
+            c.fillStyle = '#6E4A3A'; c.fillRect(224, 176, 46, 48); c.fillStyle = '#C9645A'; c.fillRect(216, 140, 62, 12); c.strokeRect(216, 140, 62, 12);
+            for (let i = 0; i < 3; i++) { c.fillStyle = '#D9A060'; c.beginPath(); c.arc(312 + i * 22, 214, 12, Math.PI, 0); c.fill(); c.stroke(); }   // muffins
+        } else {
+            // the arcade cabinet, with a very familiar name on top of the table
+            c.fillStyle = '#5E8C7C'; c.beginPath(); c.moveTo(56, 288); c.lineTo(56, 72); c.lineTo(300, 72); c.lineTo(300, 288); c.closePath(); c.fill(); c.stroke();
+            c.fillStyle = '#C9645A'; c.fillRect(56, 62, 244, 34); c.strokeRect(56, 62, 244, 34);
+            text(c, 'HIGH SCORES', 178, 80, 220, 26, '{s}px Bungee', '#F6E3AA');
+            c.fillStyle = '#2A2238'; c.fillRect(72, 106, 212, 118); c.strokeRect(72, 106, 212, 118);
+            text(c, '1. THANKSALATTE', 178, 130, 200, 36, '{s}px VT323', '#F4D86A');
+            text(c, '2. CHRISTA', 178, 164, 200, 32, '{s}px VT323', '#F2A08A');
+            text(c, '3. FINN', 178, 196, 200, 32, '{s}px VT323', '#9FD8B8');
+            c.fillStyle = '#3A2222'; c.fillRect(64, 234, 228, 30);
+            c.strokeStyle = '#C9C4B4'; c.lineWidth = 5; c.beginPath(); c.moveTo(112, 250); c.lineTo(112, 232); c.stroke();
+            c.fillStyle = '#C9645A'; c.beginPath(); c.arc(112, 230, 8, 0, 7); c.fill();
+            ['#F4D86A', '#C9645A', '#9FD8B8'].forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.arc(190 + i * 28, 249, 8, 0, 7); c.fill(); });
+            c.strokeStyle = OUT; c.lineWidth = 3; mug(320, 226, 1.4, '#FFF8EA');
+        }
+    });
+}
+export function buildThanksALatte() {
+    const W = 340, H = 330, D = 200, GF = 158;
+    const BRICK = 0xB86F5E, DBRICK = 0x9E5C4E, TRIM = 0xF3E2AE, WOOD = 0x6E4A3A, GREEN = 0x5E8C7C;
+    const g = new THREE.Group();
+    B(g, BRICK, W, H, D, 0, H / 2, -D / 2);
+    brickBits(g, DBRICK, [[-150, 190], [-24, 214], [112, 186], [-140, 276], [16, 280], [120, 270]]);
+    // cornice
+    B(g, TRIM, W + 16, 14, D + 16, 0, H + 7, -D / 2);
+    B(g, GREEN, W + 24, 10, D + 24, 0, H + 19, -D / 2);
+    for (let x = -W / 2 + 14; x <= W / 2 - 14; x += 39) B(g, TRIM, 10, 18, 12, x, H - 8, 6);
+    // the wooden shopfront
+    B(g, WOOD, W + 4, GF, 8, 0, GF / 2, 2);
+    for (const x of [-W / 2 + 6, -38, 38, W / 2 - 6]) { B(g, GREEN, 14, GF, 12, x, GF / 2, 4); B(g, TRIM, 18, 8, 16, x, 4, 5); }
+    panel(g, 118, 92, 4, WOOD, latteWindow(false), -101, 84, 8, 0.9);
+    panel(g, 118, 92, 4, WOOD, latteWindow(true), 101, 84, 8, 0.9);
+    for (const x of [-101, 101]) B(g, WOOD, 124, 8, 14, x, 34, 8);
+    shopDoor(g, 54, 116, 0, 6, WOOD, 0x6E9A8C);
+    B(g, 0xC9A47A, 58, 2, 18, 0, 1, 24);   // doormat
+    // the sign, and who runs the place
+    const sign = canvasTex(1024, 224, (c, w, h) => {
+        frame(c, w, h, '#F6E3AA', '#6E4A3A', 18);
+        text(c, 'THANKS A LATTE', w / 2, 88, w - 110, 116, '{s}px "Lilita One"', '#8D4645');
+        text(c, "CHARLES & CHRISTA'S COFFEE", w / 2, 176, w - 240, 46, '800 {s}px Rubik', '#3F7D69');
+    });
+    panel(g, 250, 55, 10, WOOD, sign, 0, GF + 30, 8, 0.7);
+    for (const x of [-148, 148]) wallLamp(g, x, GF + 26, 4);
+    scallopAwning(g, W + 6, 44, GF - 2, 10, ['#C9645A', '#F6E3AA'], null, 14, 0.5);
+    // upstairs: arched windows with flower boxes
+    for (const x of [-110, 0, 110]) { archWindow(g, x, 266, 3, 40, 62); flowerBox(g, 54, x, 226, 4, x ? 0xF2A08A : 0xF4D86A); }
+    // a giant latte on the roof, heart in the foam, steam rising
+    const cup = G(g, 0, H + 24, -50);
+    Cy(cup, TRIM, 78, 60, 10, 0, 5, 0, 28);
+    Cy(cup, 0xC9645A, 58, 38, 62, 0, 41, 0, 28);
+    Cy(cup, TRIM, 59.5, 57, 10, 0, 70, 0, 28);
+    Cy(cup, 0x9B6A4E, 53, 53, 3, 0, 75, 0, 28);
+    const hd = Tor(cup, 0xC9645A, 19, 6, 62, 46, 0); hd.rotation.y = 0;
+    const heart = new THREE.Shape();
+    heart.moveTo(0, -22); heart.bezierCurveTo(-40, 4, -22, 30, 0, 12); heart.bezierCurveTo(22, 30, 40, 4, 0, -22);
+    const face = new THREE.Mesh(new THREE.ExtrudeGeometry(heart, { depth: 4, bevelEnabled: false }), toon(0xFFF2D0));
+    face.position.set(0, 38, 50); face.rotation.x = -0.3; cup.add(face);   // on the front, where the street can see it
+    for (const [i, x] of [-24, 0, 24].entries()) {
+        const curve = new THREE.CatmullRomCurve3([0, 1, 2, 3].map(k => new THREE.Vector3(x + (k % 2 ? 9 : -9), 84 + k * 19 + (i === 1 ? 10 : 0), 0)));
+        const st = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 4.5, 7), toon(0xFFF8EA));
+        cup.add(st);
+    }
+    // the three cats: one on the cornice, one on the pavement, one on the cafe chair
+    const cat = (x, y, z, ry, col, patch) => { const k = buildCat(col, patch); k.position.set(x, y, z); k.rotation.y = ry; g.add(k); };
+    cat(-124, H + 24, -10, -1.2, 0xE39A5C, 0xF6E3AA);
+    cat(66, 0, 42, -1.0, 0x4A4048, 0xF3E9DC);
+    buildCafeSet(g, -140, 0, 44);
+    cat(-114, 21.5, 44, -1.9, 0xB8B4C0);
+    // chalkboard
+    const ab = G(g, 122, 0, 44); ab.rotation.y = -0.2;
+    const chalk = canvasTex(256, 336, (c, w, h) => {
+        c.fillStyle = '#2E3A36'; c.fillRect(0, 0, w, h); c.strokeStyle = '#B07A4E'; c.lineWidth = 18; c.strokeRect(9, 9, w - 18, h - 18);
+        const L = (s, y, size, col) => text(c, s, w / 2, y, w - 46, size, 'bold {s}px "Patrick Hand"', col);
+        L('TODAY', 48, 44, '#F4D86A');
+        L("Charles's Latte", 104, 40, '#F6F0E0');
+        L("Christa's Chai", 150, 40, '#F6F0E0');
+        L("Finn's Cocoa", 196, 40, '#F2A08A');
+        L('3 cats, free', 252, 38, '#9FD8B8');
+        L('cuddles', 290, 38, '#9FD8B8');
+    });
+    const board = panel(ab, 48, 62, 3, 0xB07A4E, chalk, 0, 34, 6); board.rotation.x = -0.16;
+    const back = B(ab, 0xB07A4E, 48, 62, 3, 0, 34, -8); back.rotation.x = 0.16;
+    buildPlantPot(g, -42, 0, 34);
+    g.userData.width = W + 30;
+    return addOutlines(g);
+}
+
+// ------------------------------------------------------------ MESHY BUILDINGS
+// Filler buildings modelled in Meshy (meshy.js), with the lettering drawn here so it
+// stays crisp. Everything is measured in fractions of the model's own box: x from the
+// left, y from the ground, z from the back.
+//   wall: where the front wall stands, so steps and awnings reach out over the pavement
+//   core: a plain block just inside the walls, to close gaps in the mesh
+//   signs: [text, x, y, w, h, options]. The depth and angle come from the model itself;
+//   side: true writes on both faces of a sign that sticks out (then x is z)
+const washers = () => shopWindow(512, 288, (c, w, h) => {
+    c.fillStyle = '#A9C4B4'; c.fillRect(0, 0, w, h); c.fillStyle = '#D9B68E'; c.fillRect(0, h - 34, w, 34);
+    c.strokeStyle = OUT; c.lineWidth = 4;
+    for (let i = 0; i < 4; i++) {
+        const x = 26 + i * 118;
+        c.fillStyle = '#F6EEDC'; c.fillRect(x, 96, 106, 166); c.strokeRect(x, 96, 106, 166);
+        c.fillStyle = '#C9645A'; c.fillRect(x, 96, 106, 30); c.strokeRect(x, 96, 106, 30);
+        c.fillStyle = '#5E8C7C'; c.beginPath(); c.arc(x + 53, 190, 38, 0, 7); c.fill(); c.stroke();
+        c.fillStyle = ['#F4D86A', '#F2A08A', '#F6E3AA', '#B4BE9C'][i]; c.beginPath(); c.arc(x + 50, 200, 22, 0.2, 3.4); c.fill();
+    }
+    text(c, 'WASH 25¢', w / 2, 52, 300, 52, '800 {s}px Rubik', '#8D4645');
+});
+const barberChair = () => shopWindow(384, 224, (c, w, h) => {
+    c.strokeStyle = OUT; c.lineWidth = 4;
+    c.fillStyle = '#CFE0D6'; c.fillRect(30, 30, 100, 96); c.strokeRect(30, 30, 100, 96);
+    c.fillStyle = '#A86259'; c.fillRect(20, 134, 120, 10); c.strokeRect(20, 134, 120, 10);
+    ['#5E8C7C', '#F4D86A', '#C9645A'].forEach((col, i) => { c.fillStyle = col; c.fillRect(36 + i * 28, 110, 14, 24); c.strokeRect(36 + i * 28, 110, 14, 24); });
+    c.fillStyle = '#C9645A'; c.fillRect(214, 60, 74, 84); c.strokeRect(214, 60, 74, 84); c.fillRect(196, 140, 112, 26); c.strokeRect(196, 140, 112, 26);
+    c.fillStyle = '#C9C4B4'; c.fillRect(242, 166, 20, 36); c.strokeRect(242, 166, 20, 36); c.fillRect(210, 200, 84, 12); c.strokeRect(210, 200, 84, 12);
+});
+const RED = '#A33E38', INK = '#5E2C2C', PINE = '#2F6B58', LILITA = '{s}px "Lilita One"', RUBIK = '800 {s}px Rubik';
+const MESHY_SHOPS = {
+    brownstone: { wall: 0.69 }, walkup: { wall: 0.83 },
+    grocery: { wall: 0.8, signs: [['FETCH & CARRY GROCERY', 0.47, 0.42, 0.76, 0.068, { col: PINE }]] },
+    laundromat: { wall: 0.93, signs: [['WASH & WAG', 0.5, 0.422, 0.64, 0.09, { col: PINE }], [washers, 0.366, 0.195, 0.44, 0.22, { glow: 0.9 }]] },
+    barbershop: { wall: 0.72, signs: [['THE CLIP JOINT', 0.71, 0.356, 0.33, 0.045, { col: '#F6E3AA', font: RUBIK }], ['CLIP JOINT', 0.88, 0.345, 0.15, 0.07, { side: true, col: RED }], [barberChair, 0.685, 0.196, 0.345, 0.185, { glow: 0.9 }]] },
+    pizzeria: { wall: 0.77, signs: [["PAW-PERONI'S PIZZA", 0.5, 0.42, 0.62, 0.066, { col: RED }]] },
+    theater: { wall: 0.78, signs: [['BIJOU', 0.88, 0.715, 0.075, 0.44, { side: true, vertical: true, col: RED }], ['CITIZEN CANINE', 0.265, 0.294, 0.38, 0.07, { col: INK, font: RUBIK }], ['ALL SEATS FETCH', 0.735, 0.294, 0.38, 0.07, { col: INK, font: RUBIK }]] },
+    firestation: { wall: 0.92, core: [0.06, 0.94, 0.02, 0.69, 0.05, 0.905, 0xC9645A], signs: [['K-9 FIRE COMPANY', 0.5, 0.372, 0.4, 0.05, { col: RED, font: RUBIK }]] },
+    bank: { wall: 0.8, signs: [['FIRST NATIONAL BONE', 0.5, 0.695, 0.6, 0.048, { col: INK, font: RUBIK }]] },
+    hardware: { wall: 0.82, signs: [['NUTS & BOLTS', 0.5, 0.75, 0.52, 0.09, { col: RED }]] },
+    artdeco: { wall: 0.9 },
+    hotel: { wall: 0.76, core: [0.06, 0.94, 0.17, 0.8, 0.05, 0.74, 0xEAD9B6], signs: [['HOTEL BARKINGTON', 0.5, 0.932, 0.45, 0.1, { col: RED, glow: 1 }]] },
+    loft: { wall: 0.68, core: [0.045, 0.955, 0.2, 0.8, 0.05, 0.65, 0xB0625A] },
+    garden: { wall: 0.85 }, factory: { wall: 0.95 }, flatiron: { wall: 0.9 },
+};
+function lettering(str, w, h, o) {
+    const cw = o.vertical ? 160 : 768, ch = Math.round(o.vertical ? Math.min(cw * h / w, 1280) : cw * h / w);
+    return canvasTex(cw, ch, (c) => {
+        if (!o.vertical) return text(c, str, cw / 2, ch * 0.53, cw * 0.97, Math.floor(ch * 0.86), o.font || LILITA, o.col);
+        [...str].forEach((k, i) => text(c, k, cw / 2, ch * (i + 0.55) / str.length, cw * 0.95, Math.min(cw, ch / str.length * 0.92), o.font || LILITA, o.col));
+    });
+}
+export function dressMeshy(id, shop) {
+    const model = meshy(id);
+    if (!model) return null;
+    const g = new THREE.Group();
+    g.add(model);
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3(), walls = [];
+    model.traverse(o => { if (o.isMesh && !o.userData.isHull) { walls.push(o); box.expandByObject(o); } });
+    const size = box.getSize(new THREE.Vector3());
+    const at = (x, y, z) => new THREE.Vector3(box.min.x + x * size.x, box.min.y + y * size.y, box.min.z + z * size.z);
+    const ray = new THREE.Raycaster();
+    const hit = (from, dir) => { ray.set(from, dir); return (ray.intersectObjects(walls, false)[0] || {}).point; };
+    for (const m of walls) if (m.material.emissiveMap && !glowMats.some(k => k.mat === m.material)) glowMats.push({ mat: m.material, intensity: 0.9 });
+    const extra = new THREE.Group();
+    if (shop.core) {
+        const [x0, x1, y0, y1, z0, z1, col] = shop.core, a = at(x0, y0, z0), b = at(x1, y1, z1);
+        const m = B(extra, noOutline(toon(col, { unique: true })), b.x - a.x, b.y - a.y, b.z - a.z, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+        m.userData.noHull = true;
+    }
+    for (const [what, x, y, w, h, o] of shop.signs || []) {
+        const pw = w * (o.side ? size.z : size.x), ph = h * size.y;
+        const tex = typeof what === 'string' ? lettering(what, pw, ph, o) : what();
+        const mat = noOutline(ttoon(tex, { transparent: typeof what === 'string', alphaTest: typeof what === 'string' ? 0.35 : 0, emissive: 0x000000, emissiveMap: tex }));
+        glowMats.push({ mat, intensity: o.glow || 0.6 });
+        for (const s of o.side ? [-1, 1] : [0]) {
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), mat);
+            m.userData.noHull = true;
+            if (s) {
+                const p = hit(at(0.5 + s * 0.12, y, x), new THREE.Vector3(-s, 0, 0));
+                if (!p) continue;
+                m.position.set(p.x + s * 1.5, p.y, p.z); m.rotation.y = s * Math.PI / 2;
+            } else {
+                // the board's angle from its two ends, then far enough out to clear any bumps in it
+                const pts = [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45].flatMap(k => [-0.3, 0.3].map(j => hit(at(x + w * k, y + h * j, 3), new THREE.Vector3(0, 0, -1)))).filter(Boolean);
+                if (pts.length < 10) continue;
+                const l = pts[0], r = pts[pts.length - 2], slope = (r.z - l.z) / (r.x - l.x), mid = (l.x + r.x) / 2;
+                const out = Math.max(...pts.map(q => q.z - slope * (q.x - mid)));
+                m.position.set(mid, at(0, y, 0).y, out + 1.5); m.rotation.y = -Math.atan(slope);
+            }
+            extra.add(m);
+        }
+    }
+    g.add(extra);
+    for (const c of g.children) c.position.z -= at(0, 0, shop.wall === undefined ? 1 : shop.wall).z;
+    g.userData.width = size.x + 12;
+    return g;
+}
+const shopDefs = (ids) => ids.map(id => ({ id, build: () => dressMeshy(id, MESHY_SHOPS[id]) }));   // build() gives null until the model has loaded
+export const MESHY_FRONT = shopDefs(['brownstone', 'walkup', 'grocery', 'laundromat', 'barbershop', 'pizzeria', 'theater', 'firestation', 'bank', 'hardware']);
+export const MESHY_MID = shopDefs(['artdeco', 'hotel', 'loft', 'garden', 'factory', 'flatiron']);
+// the map's two: the hero's house (with its gables closed in) and the mail depot
+export function buildCorgiHouse() {
+    const g = dressMeshy('corgihouse', { wall: 0.5 });
+    if (!g) return null;
+    const b = new THREE.Box3().setFromObject(g), s = b.getSize(new THREE.Vector3());
+    const m = gable(g, 0xF0E6BE, s.x * 0.84, s.y * 0.42, s.z * 0.7, (b.min.x + b.max.x) / 2, b.min.y + s.y * 0.52, b.min.z + s.z * 0.765);
+    m.userData.noHull = true;
+    return g;
+}
+export const buildMailDepot = () => dressMeshy('depot', { wall: 0.5, signs: [['MAIL DEPOT', 0.514, 0.576, 0.27, 0.11, { col: PINE }]] });
+
 export const LANDMARKS = [
     { id: 'gym', build: buildGym },
     { id: 'uthoff', build: buildUthoff },
@@ -1543,6 +1770,7 @@ export const LANDMARKS = [
     { id: 'charlottes', build: buildCharlottesSports },
     { id: 'sugarsash', build: buildSugarAndSash },
     { id: 'antiques', build: buildAntiqueShop },
+    { id: 'latte', build: buildThanksALatte },
 ];
 export const FONTS = ['100px "Lilita One"', '800 100px Rubik', '100px Bungee', 'bold 100px "Patrick Hand"', '100px VT323'];
 
