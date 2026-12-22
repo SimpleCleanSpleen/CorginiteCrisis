@@ -31,7 +31,7 @@ import { toon, noOutline, basic, G, S, B, Cy, Co, Rod, Tor, addOutlines, dispose
 import { buildCorgi, buildBella, buildHercules, buildAllie, buildTree, buildMailTruck, bubbleTexture } from './models.js';
 import { facadeTex, FACADE_COUNT } from './textures.js';
 import { buildFerret } from './bridge3d.js';
-import { desertReady, MESHY_DESERT } from './meshy.js';
+import { desertReady, hasMeshy, MESHY_DESERT } from './meshy.js';
 import { glowMats, animated, nightOnly, LANDMARKS, BACKDROP_MID, MESHY_FRONT, MESHY_MID, buildWeeklyGalaxy, buildCorgiHouse, buildMailDepot } from './buildings3d.js';
 import { buildLiner, buildFreighter, buildTugboat, buildBannerPlane, pickBannerLine, buildNewsChopper } from './vehicles3d.js';
 import { buildGiza, buildSphinx, buildObelisk, buildPalm, buildDune, buildMonument } from './desert3d.js';
@@ -971,15 +971,21 @@ export class Overworld {
         this.ferret.position.set(-bs.x * 0.08, bb.max.y * 0.74, 0);
         this.ferret.rotation.y = -0.3;
         this.dogs.bella.w.add(this.ferret);
-        this.chopper = buildNewsChopper();
-        this.chopper.scale.setScalar(0.55);
-        this.chopper.visible = false;
-        this.scene.add(this.chopper);
+        this.addChopper();
         this.plane = buildBannerPlane(pickBannerLine());
         this.plane.scale.setScalar(0.7);
         this.plane.visible = false;
         this.scene.add(this.plane);
         this.planeWait = 6;
+    }
+
+    addChopper() {
+        if (this.chopper) this.scene.remove(this.chopper);
+        const seen = this.chopper && this.chopper.visible;
+        this.chopper = buildNewsChopper();
+        this.chopper.scale.setScalar(0.55);
+        this.chopper.visible = !!seen;
+        this.scene.add(this.chopper);
     }
 
     // ------------------------------------------------------------ entering and leaving
@@ -1324,6 +1330,7 @@ export class Overworld {
         for (const a of this.anim) a.userData.update(dt);
         // the news chopper circles its tower
         if (this.chopper.visible) {
+            if (!this.chopper.userData.made && hasMeshy('chopper')) this.addChopper();      // its model arrives after the map is built
             const a = t * 0.35, R = 520;
             const g = this.galaxy.position;
             this.chopper.position.set(g.x + Math.cos(a) * R, 820 + Math.sin(t * 0.9) * 20, g.z + Math.sin(a) * R * 0.8);

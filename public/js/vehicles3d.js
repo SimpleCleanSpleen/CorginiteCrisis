@@ -12,6 +12,7 @@
 // y=0 after placement. Units are world units like the street.
 import * as THREE from 'three';
 import { toon, noOutline, G, S, B, Cy, Co, Tor, Rod, Cap, addOutlines, shade } from './toon.js';
+import { meshy } from './meshy.js';
 
 const OUT = '#8D4645';
 function canvasTex(w, h, draw) {
@@ -326,25 +327,61 @@ export function buildNewsChopper() {
     const root = new THREE.Group();
     const p = G(root);
     const CREAM = 0xF4E6C8, TEAL = 0x5E8C7C, SAL = 0xD9735E, GOLD = 0xE0B25E, DARK = 0x3E3236, GLASS = 0xBFE0E0, STEEL = 0x6B5B5E, BLADE = 0x5E4A44;
-    // cabin: a fat teardrop, teal underneath, with a salmon stripe round it
-    S(p, CREAM, 125, 78, 72, 0, 0, 0);
-    S(p, TEAL, 118, 42, 70, -2, -36, 0);
-    S(p, SAL, 127, 5, 73.5, 0, -4, 0);
-    // the bubble nose, with a pilot in a headset
-    S(p, GLASS, 64, 60, 60, 92, 14, 0);
-    const pilot = G(p, 88, 12, 0);
-    S(pilot, 0xDB8E5E, 15, 14, 14, 0, 0, 0);
-    S(pilot, 0xF6E0AE, 10, 6, 8, 12, -4, 0);
-    for (const z of [-1, 1]) Co(pilot, 0xDB8E5E, 6, 14, -3, 15, z * 7, 10);
-    Tor(pilot, DARK, 15, 2, 0, 4, 0).rotation.y = Math.PI / 2;
-    for (const z of [-1, 1]) S(pilot, DARK, 5, 6, 3, 0, 0, z * 15);
-    // engine cowl and exhaust on top
-    const cowl = Cap(p, CREAM, 26, 90, -24, 76, 0); cowl.rotation.z = Math.PI / 2;
-    S(p, DARK, 8, 12, 18, 36, 78, 0);
-    const ex = Cy(p, STEEL, 9, 11, 24, -88, 74, 0, 12); ex.rotation.z = Math.PI / 2;
-    // main rotor: mast, hub and four blades with salmon tips (spins)
-    Cy(p, DARK, 7, 9, 28, -12, 104, 0, 10);
-    const rotor = G(p, -12, 120, 0);
+    // the body: a Meshy model with a real cabin to stand in, or one built from shapes
+    const made = meshy('chopper');
+    const at = made ? { rotor: [1, 200, 0], tail: [-353, 92, 12], beacon: [-379, 166, 0] } : { rotor: [-12, 120, 0], tail: [-356, 60, 12], beacon: [-366, 110, 0] };
+    if (made) {
+        made.position.set(-93, -134, 0); p.add(made);
+        // a running board along the door, for the passengers to stand on
+        B(p, TEAL, 190, 8, 40, -14, -36, 88);
+    } else {
+        // cabin: a fat teardrop, teal underneath, with a salmon stripe round it
+        S(p, CREAM, 125, 78, 72, 0, 0, 0);
+        S(p, TEAL, 118, 42, 70, -2, -36, 0);
+        S(p, SAL, 127, 5, 73.5, 0, -4, 0);
+        // the bubble nose, with a pilot in a headset
+        S(p, GLASS, 64, 60, 60, 92, 14, 0);
+        const pilot = G(p, 88, 12, 0);
+        S(pilot, 0xDB8E5E, 15, 14, 14, 0, 0, 0);
+        S(pilot, 0xF6E0AE, 10, 6, 8, 12, -4, 0);
+        for (const z of [-1, 1]) Co(pilot, 0xDB8E5E, 6, 14, -3, 15, z * 7, 10);
+        Tor(pilot, DARK, 15, 2, 0, 4, 0).rotation.y = Math.PI / 2;
+        for (const z of [-1, 1]) S(pilot, DARK, 5, 6, 3, 0, 0, z * 15);
+        // engine cowl and exhaust on top
+        const cowl = Cap(p, CREAM, 26, 90, -24, 76, 0); cowl.rotation.z = Math.PI / 2;
+        S(p, DARK, 8, 12, 18, 36, 78, 0);
+        const ex = Cy(p, STEEL, 9, 11, 24, -88, 74, 0, 12); ex.rotation.z = Math.PI / 2;
+        // main rotor: mast, hub and four blades with salmon tips (spins)
+        Cy(p, DARK, 7, 9, 28, -12, 104, 0, 10);
+        // tail boom, salmon band, fins and stabilizer
+        const boom = Cy(p, CREAM, 12, 30, 250, -228, 22, 0, 16); boom.rotation.z = Math.PI / 2;
+        const band = Cy(p, SAL, 13.6, 16.5, 30, -305, 22, 0, 16); band.rotation.z = Math.PI / 2;
+        const fin = B(p, SAL, 54, 96, 7, -348, 62, 0); fin.rotation.z = -0.45;
+        const vfin = B(p, SAL, 30, 42, 7, -346, 0, 0); vfin.rotation.z = 0.4;
+        B(p, TEAL, 40, 6, 116, -326, 24, 0);
+        for (const z of [-1, 1]) B(p, SAL, 28, 30, 4, -326, 30, z * 58);
+        // skids, curled up at the front
+        for (const z of [-1, 1]) {
+            const sk = Cy(p, STEEL, 4, 4, 230, 0, -112, z * 54, 10); sk.rotation.z = Math.PI / 2;
+            Rod(p, STEEL, 4, [115, -112, z * 54], [138, -96, z * 54]);
+            Rod(p, STEEL, 3.5, [55, -66, z * 40], [58, -112, z * 54]);
+            Rod(p, STEEL, 3.5, [-55, -66, z * 40], [-58, -112, z * 54]);
+        }
+        // searchlight and the news camera ball under the nose
+        const light = Cy(p, DARK, 12, 15, 22, 74, -72, 24, 14); light.rotation.z = Math.PI / 2;
+        S(p, 0xFFF3C4, 3, 11, 11, 86, -72, 24);
+        S(p, DARK, 17, 17, 17, 96, -58, -26);
+        S(p, GLASS, 6, 8, 8, 112, -58, -26);
+        // the open door: a dark doorway in the side with a gold frame, the door
+        // slid back behind it, and a sill for the passengers to stand on
+        S(p, DARK, 84, 52, 30, -14, 8, 50);
+        const frame = Tor(p, GOLD, 62, 3.4, -14, 8, 74); frame.scale.set(1.3, 0.82, 1);
+        const door = B(p, CREAM, 92, 104, 6, -128, 4, 62); door.rotation.y = -0.35;
+        S(door, GLASS, 0.25, 0.2, 0.6, 0.05, 0.18, 0.5);
+        B(p, TEAL, 170, 8, 36, -14, -36, 84);
+    }
+    // main rotor: hub and four blades with salmon tips (spins)
+    const rotor = G(p, ...at.rotor);
     S(rotor, STEEL, 15, 8, 15, 0, 0, 0);
     for (let i = 0; i < 4; i++) {
         const arm = G(rotor, 0, 0, 0); arm.rotation.y = i * Math.PI / 2;
@@ -352,46 +389,25 @@ export function buildNewsChopper() {
         B(arm, SAL, 26, 3.6, 18.6, 272, 0, 0).rotation.x = 0.12;
     }
     const blur = new THREE.Mesh(new THREE.CircleGeometry(290, 48), noOutline(new THREE.MeshBasicMaterial({ color: 0xF6EAD2, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })));
-    blur.rotation.x = -Math.PI / 2; blur.position.set(-12, 121, 0); p.add(blur);
-    // tail boom, salmon band, fins and stabilizer
-    const boom = Cy(p, CREAM, 12, 30, 250, -228, 22, 0, 16); boom.rotation.z = Math.PI / 2;
-    const band = Cy(p, SAL, 13.6, 16.5, 30, -305, 22, 0, 16); band.rotation.z = Math.PI / 2;
-    const fin = B(p, SAL, 54, 96, 7, -348, 62, 0); fin.rotation.z = -0.45;
-    const vfin = B(p, SAL, 30, 42, 7, -346, 0, 0); vfin.rotation.z = 0.4;
-    B(p, TEAL, 40, 6, 116, -326, 24, 0);
-    for (const z of [-1, 1]) B(p, SAL, 28, 30, 4, -326, 30, z * 58);
-    const beacon = S(p, 0xE04A4A, 6, 6, 6, -366, 110, 0);
+    blur.rotation.x = -Math.PI / 2; blur.position.set(at.rotor[0], at.rotor[1] + 1, 0); p.add(blur);
+    const beacon = S(p, 0xE04A4A, 6, 6, 6, ...at.beacon);
     // tail rotor (spins) with its blur
-    const tailRotor = G(p, -356, 60, 12);
+    const tailRotor = G(p, ...at.tail);
     S(tailRotor, STEEL, 6, 6, 4, 0, 0, 0);
     for (let i = 0; i < 3; i++) { const a = G(tailRotor, 0, 0, 0); a.rotation.z = i * Math.PI * 2 / 3; B(a, BLADE, 6, 50, 2, 0, 27, 0); }
     const tblur = new THREE.Mesh(new THREE.CircleGeometry(54, 28), noOutline(new THREE.MeshBasicMaterial({ color: 0xF6EAD2, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })));
-    tblur.position.set(-356, 60, 14); p.add(tblur);
-    // skids, curled up at the front
-    for (const z of [-1, 1]) {
-        const sk = Cy(p, STEEL, 4, 4, 230, 0, -112, z * 54, 10); sk.rotation.z = Math.PI / 2;
-        Rod(p, STEEL, 4, [115, -112, z * 54], [138, -96, z * 54]);
-        Rod(p, STEEL, 3.5, [55, -66, z * 40], [58, -112, z * 54]);
-        Rod(p, STEEL, 3.5, [-55, -66, z * 40], [-58, -112, z * 54]);
-    }
-    // searchlight and the news camera ball under the nose
-    const light = Cy(p, DARK, 12, 15, 22, 74, -72, 24, 14); light.rotation.z = Math.PI / 2;
-    S(p, 0xFFF3C4, 3, 11, 11, 86, -72, 24);
-    S(p, DARK, 17, 17, 17, 96, -58, -26);
-    S(p, GLASS, 6, 8, 8, 112, -58, -26);
-    // the open door: a dark doorway in the side with a gold frame, the door
-    // slid back behind it, and a sill for the passengers to stand on
-    S(p, DARK, 84, 52, 30, -14, 8, 50);
-    const frame = Tor(p, GOLD, 62, 3.4, -14, 8, 74); frame.scale.set(1.3, 0.82, 1);
-    const door = B(p, CREAM, 92, 104, 6, -128, 4, 62); door.rotation.y = -0.35;
-    S(door, GLASS, 0.25, 0.2, 0.6, 0.05, 0.18, 0.5);
-    B(p, TEAL, 170, 8, 36, -14, -36, 84);
+    tblur.position.set(at.tail[0], at.tail[1], at.tail[2] + 2); p.add(tblur);
     // logo: WEEKLY GALAXY NEWS down the boom, and a ringed planet on the cowl
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(190, 32), noOutline(toon(0xffffff, { map: signTex('WEEKLY GALAXY NEWS'), unique: true })));
     sign.material.transparent = true;
-    sign.position.set(-210, 22, 27); sign.rotation.y = 0; p.add(sign);
-    S(p, TEAL, 12, 12, 4, -10, 82, 27);
-    const ring = Tor(p, GOLD, 19, 2.4, -10, 82, 28); ring.rotation.x = 0.55; ring.rotation.z = 0.25;
+    if (made) {         // on a cream plate along the tail boom, following its taper
+        const plate = G(p, -205, 52, 52); plate.rotation.y = -0.13; plate.rotation.z = -0.03;
+        B(plate, GOLD, 212, 46, 4, 0, 0, 0); B(plate, CREAM, 204, 38, 5, 0, 0, 1);
+        sign.position.set(0, 0, 5); plate.add(sign);
+    } else { sign.position.set(-210, 22, 27); p.add(sign); }
+    const lx = made ? 1 : -10, ly = made ? 148 : 82, lz = made ? 50 : 27;
+    S(p, TEAL, 12, 12, 4, lx, ly, lz);
+    const ring = Tor(p, GOLD, 19, 2.4, lx, ly, lz + 1); ring.rotation.x = 0.55; ring.rotation.z = 0.25;
     // passengers stand here (their feet on the sill)
     const doorG = G(p, -14, -32, 66);
     // rope ladder below the door
@@ -405,7 +421,7 @@ export function buildNewsChopper() {
 
     let t = 0, flashT = 0;
     root.userData = {
-        door: doorG, ladder, sign, flashMesh: flash,
+        made: !!made, door: doorG, ladder, sign, flashMesh: flash,
         flash() { flashT = 0.12; },
         setLadder(len) {
             ladder.visible = len > 4;

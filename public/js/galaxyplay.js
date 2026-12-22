@@ -1138,8 +1138,8 @@ export class GalaxyRun {
         const add = (opts, x) => { const c = buildCorgi(opts); c.scale.setScalar(0.78); c.rotation.y = -Math.PI / 2; c.position.set(x, 0, 0); door.add(c); return c; };
         // Chief Furry White: greying, with an editor's green eyeshade, round
         // glasses, bushy brows, shirt and tie, and a microphone
-        const chief = add({ plain: true, fur: 0xB8693E, cream: 0xE6DFD6 }, -52);
-        {
+        const chief = add({ who: 'chief', fur: 0xB8693E, cream: 0xE6DFD6 }, -52);
+        if (!chief.userData.made) {
             const h = chief.userData.head, b = chief.userData.body;
             const band = Tor(h, 0x3F7A4E, 20.5, 2.2, -1, 13, 0); band.rotation.x = Math.PI / 2;
             const visor = B(h, 0x7CC98A, 17, 1.8, 32, 19, 15, 0); visor.rotation.z = -0.4;
@@ -1158,9 +1158,15 @@ export class GalaxyRun {
         }
         // Timmy Olsnout: bright ginger, freckles, newsboy cap, red bow tie, and
         // his camera on a strap (up to his eye for a picture)
-        const cub = add({ plain: true, fur: 0xE8904A, cream: 0xFAE8C4 }, 46);
+        const cub = add({ who: 'timmy', fur: 0xE8904A, cream: 0xFAE8C4 }, 46);
         let camChest, camFace;
-        {
+        const camera = (g) => { B(g, DARK, 8, 12, 18, 0, 0, 0); const l = Cy(g, 0x55505A, 4.5, 5.2, 9, 7, 0, 0, 10); l.rotation.z = -Math.PI / 2; B(g, 0xD8D8D8, 5, 4, 7, 0, 8, -4); };
+        if (cub.userData.made) {
+            camChest = Grp(); camera(camChest);
+            cub.userData.pin(camChest, 'chest', 0.58, -0.36, 0.42); camChest.rotation.y = -0.42;
+            camFace = Grp(); camera(camFace); camFace.visible = false;
+            cub.userData.pin(camFace, 'head', 0.98, 0.32, 0.2);
+        } else {
             const h = cub.userData.head, b = cub.userData.body;
             S(h, 0x7C8DA6, 22.5, 9, 22.5, -3, 17, 0);
             S(h, 0x66768E, 12, 2.4, 19, 17, 13.5, 0);
@@ -1169,12 +1175,17 @@ export class GalaxyRun {
             for (const sd of [-1, 1]) { const wg = Co(b, 0xD0283E, 4.6, 10, 64, 14, sd * 5.5); wg.rotation.x = sd * Math.PI / 2; }
             S(b, 0xB01E30, 2.8, 2.8, 2.8, 64.5, 14, 0);
             const strap = Tor(b, 0x5E4A44, 17, 1.2, 46, 6, 0); strap.rotation.y = Math.PI / 2; strap.rotation.x = 0.6;
-            const camera = (g) => { B(g, DARK, 8, 12, 18, 0, 0, 0); const l = Cy(g, 0x55505A, 4.5, 5.2, 9, 7, 0, 0, 10); l.rotation.z = -Math.PI / 2; B(g, 0xD8D8D8, 5, 4, 7, 0, 8, -4); };
             camChest = Grp(b, 70, -6, 0); camera(camChest);
             camFace = Grp(h, 41, 4, 0); camera(camFace); camFace.visible = false;
         }
         const lanePass = add({ lane: true }, -3);
         lanePass.visible = false;
+        // (their models stand at an angle: turned so that the rest of them is indoors, looking at us)
+        for (const [c, turn] of [[chief, -0.42], [cub, 0.42], [lanePass, 0.5]]) if (c.userData.made) {
+            c.userData.still = true; c.scale.setScalar(0.72);
+            c.rotation.y += turn; c.userData.head.rotation.y = -turn;
+        }
+        if (lanePass.userData.made) lanePass.position.set(2, 0, 16);
         addOutlines(door);
         return { chief, cub, lanePass, camChest, camFace };
     }
@@ -1187,7 +1198,7 @@ export class GalaxyRun {
     }
     chopperStation(side) {
         const SW = G.SCREEN_WIDTH;
-        return this.pxToWorld(side < 0 ? 360 : SW - 360, this.camY + 330 + Math.sin(this.t * 0.8) * 14, NEWS_Z);
+        return this.pxToWorld(side < 0 ? 360 : SW - 360, this.camY + (side < 0 ? 330 : 395) + Math.sin(this.t * 0.8) * 14, NEWS_Z);
     }
     toPx(obj) {
         const v = obj.getWorldPosition(new THREE.Vector3());
@@ -1227,12 +1238,13 @@ export class GalaxyRun {
         return { x: p.x, y: p.y - 30 };
     }
     // the bubble sits over whoever's talking, kept on screen and clear of the HUD boxes up top
+    // (Lane's hearts hang lower on the right, so everything does there)
     placeBubble(dt) {
         const b = this.chopper.bubble;
         b.t += dt;
         const W = 330, H = 155, p = this.speakerPx(b.who);
         const px = Math.max(W / 2 + 12, Math.min(G.SCREEN_WIDTH - W / 2 - 12, p.x));
-        const py = Math.max(this.camY + 96 + H / 2, Math.min(this.camY + SCREEN_HEIGHT - 120 - H / 2, p.y - H / 2));
+        const py = Math.max(this.camY + (px > G.SCREEN_WIDTH - 310 - W / 2 ? 178 : 96) + H / 2, Math.min(this.camY + SCREEN_HEIGHT - 120 - H / 2, p.y - H / 2));
         const z = 90, k = this.camK(z), cy = G.camera.position.y;
         const pop = Math.min(1, b.t * 7);
         b.sp.position.set((px - G.SCREEN_WIDTH / 2) / k, cy + ((450 - py) - cy) / k, z);

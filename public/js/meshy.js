@@ -56,7 +56,8 @@ export const MESHY_DESERT = {
 
 // Bigger things that only one later level needs (the Postmaster General's saucer: boss.js
 // adds the lights, the logo, the beam, the dome and the pilot).
-export const MESHY_LATER = { saucer: { w: 480 } };
+// The news chopper's body (vehicles3d.js adds the rotors, the lettering, the lights and the ladder).
+export const MESHY_LATER = { saucer: { w: 480 }, chopper: { w: 590 } };
 
 const protos = new Map();
 
@@ -145,6 +146,7 @@ async function loadAll(defs, building) {
     });
 }
 
+export const hasMeshy = (id) => protos.has(id);
 // a fresh copy of a loaded model, or null when there isn't one
 export function meshy(id) {
     const p = protos.get(id);

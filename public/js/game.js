@@ -22,7 +22,7 @@ import { getItem, setItem } from './storage.js';
 import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildBarklee, CAT_KINDS, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, MESHY_FRONT, MESHY_MID, buildWeeklyGalaxy } from './buildings3d.js';
-import { buildCruiseShip, buildContainerShip, buildBannerPlane } from './vehicles3d.js';
+import { buildCruiseShip, buildContainerShip, buildBannerPlane, buildNewsChopper } from './vehicles3d.js';
 import { ActionScene } from './cutscene.js';
 import { buildBridgePreview, buildFerret, ferretPortrait } from './bridge3d.js';
 import { DesertRun, buildDesertPreview, buildSphinx, buildTempleRuin, buildPyramid, buildGiza } from './desert3d.js';
@@ -624,20 +624,21 @@ function renderCodecFrame() {
     const img = $('codec-img');
     img.className = 'codec-portrait';
     img.src = frame.image === 'FERRET' ? ferretFace() : frame.image.startsWith('PORTRAIT:') ? heroPortrait(frame.image.slice(9)) : frame.image;
-    $('codec-name').style.color = frame.speaker === 'HERCULES' ? '#D9A35C' : frame.speaker === 'BARKY BELLA' ? '#E86A9A' : frame.speaker === 'LADY ALLIE' ? '#A99AF0' : frame.speaker === 'SQUIGGLY' ? '#C98A4E' : frame.speaker === 'CORGI LANE' ? '#E0587A' : '#679481';
+    $('codec-name').style.color = frame.speaker === 'HERCULES' ? '#D9A35C' : frame.speaker === 'BARKY BELLA' ? '#E86A9A' : frame.speaker === 'LADY ALLIE' ? '#A99AF0' : frame.speaker === 'SQUIGGLY' ? '#C98A4E' : frame.speaker === 'CORGI LANE' ? '#E0587A' : frame.speaker === 'BARK KENT' ? '#6FA3E0' : '#679481';
     if (frame.speaker === 'SQUIGGLY') sfx.squiggly(frame.mood || 'chat');
 }
 
 // Render a hero's codec portrait from their 3D model (once each). The camera
 // is framed for Bella and scaled to the other dogs' height.
 const portraitURLs = {};
-let ferretURL = null, laneModel = null, portraitModel = null;
+let ferretURL = null, portraitModel = null;
 function ferretFace() { return ferretURL || (ferretURL = ferretPortrait(renderer, 360)); }
 function heroPortrait(hero) {
     if (portraitURLs[hero]) return portraitURLs[hero];
-    if (hero === 'lane' && !laneModel) laneModel = buildCorgi({ lane: true });
+    if (hero === 'lane') portraitModel = buildCorgi({ lane: true });
+    if (hero === 'kent') portraitModel = buildCorgi({ who: 'kent' });
     if (hero === 'barklee') { const b = buildBarklee(); if (!b) return 'assets/agentBarklee.png'; portraitModel = b; }
-    const model = hero === 'barklee' ? portraitModel : hero === 'lane' ? laneModel : heroModels[hero] || bellaModel;
+    const model = ['barklee', 'lane', 'kent'].includes(hero) ? portraitModel : heroModels[hero] || bellaModel;
     const size = 360;
     const rt = new THREE.WebGLRenderTarget(size, size);
     rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -647,25 +648,29 @@ function heroPortrait(hero) {
     const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(1, 1, 2); ps.add(dl);
     const heightOf = (mdl) => { const c = cloneModel(mdl); c.scale.setScalar(1); c.rotation.set(0, 0, 0); c.position.set(0, 0, 0); c.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(c); return b.max.y - b.min.y; };
     const k = hero === 'bella' ? 1 : heightOf(model) / heightOf(bellaModel);
-    if (model.userData.update) model.userData.update(0.016, 'stand');
+    if (model.userData.update) model.userData.update(0.5, 'pose');      // (no state by that name: standing still, eyes front, not partway through looking round)
     const m = cloneModel(model);
     m.visible = true; m.scale.setScalar(1); m.position.set(0, 0, 0); m.rotation.set(0, -0.9, 0);
     if (m.userData.update) m.userData.update(0, 'stand');
     ps.add(m);
     const pc = new THREE.PerspectiveCamera(30, 1, 1, 2000);
-    const ly = hero === 'hercules' ? 0.74 : 1; // his head sits lower on his body than Bella's
-    const zk = hero === 'hercules' ? 0.8 : 1;
-    pc.position.set(48 * k, 116 * k * ly * 1.04, (50 + 155 * zk) * k); pc.lookAt(26 * k, 98 * k * ly * 1.06, 50 * k);
-    if (hero === 'barklee') { pc.position.y -= 24 * k; pc.lookAt(26 * k, 72 * k, 50 * k); }
-    if (hero === 'lane' || hero === 'corgi') {
-        // corgis are long and low: frame the head at the front end instead
-        m.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(m), ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
-        const dir = new THREE.Vector3(Math.cos(0.9), 0, Math.sin(0.9));
-        const head = ctr.clone().addScaledVector(dir, sz.x * 0.3);
-        head.y = box.max.y - sz.y * 0.32;
-        pc.position.set(head.x - 10, head.y + 12, head.z + sz.y * 2.1);
-        pc.lookAt(head);
+    pc.position.set(48 * k, 116 * k * 1.04, 205 * k); pc.lookAt(26 * k, 98 * k * 1.06, 50 * k);
+    // a Meshy model has a head bone: put the face in the middle. F: how far in front of the bone
+    // and above it to look, and from how far away (shares of the model's height)
+    m.updateMatrixWorld(true);
+    const F = { corgi: [0.0, 0.14, 1.55], bella: [0.09, 0.05, 1.25], hercules: [0.14, 0.1, 1.5], allie: [0.13, 0.05, 1.35], barklee: [0.04, 0.03, 1.6], lane: [0.05, 0.16, 1.5], kent: [0.1, 0.14, 1.5] }[hero];
+    const bone = m.getObjectByName('head'), box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3());
+    const dir = new THREE.Vector3(Math.cos(0.9), 0, Math.sin(0.9));
+    if (F && bone && bone.isBone) {
+        const aim = bone.getWorldPosition(new THREE.Vector3()).addScaledVector(dir, sz.y * F[0]);
+        aim.y += sz.y * F[1];
+        pc.position.set(aim.x - 10, aim.y + 12, aim.z + sz.y * F[2]);
+        pc.lookAt(aim);
+    } else if (hero !== 'bella' && hero !== 'allie') {      // the built ones: the head is at the front end, near the top
+        const aim = box.getCenter(new THREE.Vector3()).addScaledVector(dir, sz.x * 0.3);
+        aim.y = box.max.y - sz.y * 0.32;
+        pc.position.set(aim.x - 10, aim.y + 12, aim.z + sz.y * 2.1);
+        pc.lookAt(aim);
     }
     renderer.setRenderTarget(rt);
     renderer.render(ps, pc);
@@ -678,8 +683,9 @@ function heroPortrait(hero) {
     const img = ctx.createImageData(size, size);
     for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
     ctx.putImageData(img, 0, 0);
-    portraitURLs[hero] = c.toDataURL();
-    return portraitURLs[hero];
+    const url = c.toDataURL();
+    if (model.userData.made !== false) portraitURLs[hero] = url;      // (made: false = the real model may still be on its way)
+    return url;
 }
 
 function advanceCodec() {
@@ -916,6 +922,8 @@ function openViewer() {
             truck: [() => buildMailTruck(false)],
             ferret: [() => buildFerret(), () => buildFerret(), () => buildFerret()],
             lane: [() => buildCorgi({ lane: true }), () => buildCorgi()],
+            newsroom: [() => buildCorgi({ who: 'chief' }), () => buildCorgi({ lane: true }), () => buildCorgi({ who: 'kent' }), () => buildCorgi({ who: 'timmy' })],
+            chopper: [() => buildNewsChopper()],
             egypt: WALKERS.map((_, i) => () => buildWalker(i, i, 'egypt')),
             sphinx: [() => buildSphinx()],
             cats: [...CAT_KINDS.map(k => () => buildCat(k)), () => buildSphynx()],
@@ -944,7 +952,7 @@ function openViewer() {
             holder.add(m);
             const isDrone = solo === 'drones' || solo === 'newdrones';
             holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm || solo === 'sphinx' || solo === 'temple' || solo === 'pyramid' || solo === 'giza' || solo === 'galaxy' || solo === 'cruise' || solo === 'container' || solo === 'crystalboss' || solo === 'anunnaki' || solo === 'anunnakiclassic') ? -330 : -150, 0);
-            if (solo === 'corgi' || solo === 'lane') m.scale.setScalar(2.2);
+            if (solo === 'corgi' || solo === 'lane' || solo === 'newsroom') m.scale.setScalar(2.2);
             if (solo === 'pickups') m.scale.setScalar(3);
             viewer.group.add(holder);
             if (solo === 'bella') m.scale.setScalar(2);

@@ -28,10 +28,11 @@ function fitBottom(root, rig, maxW, maxH) {
 // no cape or mask, a big black wig, red lipstick and pearls.
 // opts: lane (Corgi Lane: wig, lashes, no cape), or plain (an ordinary corgi:
 // no mask or cape, for others to dress up through userData.head / body), with
-// fur / cream colours. userData.update(dt, state) also takes 'talk' (standing, chattering).
+// fur / cream colours. who: 'chief', 'timmy' or 'kent', the rest of the newsroom, who have
+// Meshy models of their own (userData.made says it's there; if not, it's the plain corgi). userData.update(dt, state) also takes 'talk' (standing, chattering).
 export function buildCorgi(opts) {
     opts = opts || {};
-    const plain = !!opts.plain;
+    const plain = !!opts.plain || !!opts.who;
     const lane = !!opts.lane || plain;          // plain corgis share Lane's build: no mask, no cape
     const root = new THREE.Group();
     const rig = G(root);
@@ -215,6 +216,12 @@ export function buildCorgi(opts) {
     };
     root.userData.head = head; root.userData.body = body;
     if (!lane && dressDog('corgi', root, rig, 150, 106, { body, head, legs, ears, keep: [cape] })) neck = [30, 24, 27];
+    const own = opts.who || (opts.lane ? 'lane' : null);
+    if (own) root.userData.made = dressDog(own, root, rig, 150, 122, { body, head, legs, ears, rate: 1 });
+    if (opts.who === 'kent' && !root.userData.made) {       // glasses and a tie will have to do
+        for (const s of [-1, 1]) { const g = Tor(head, PAL.dark, 6, 1.4, 16.6, 6, s * 19.4); g.rotation.y = s > 0 ? 0.64 : Math.PI - 0.64; }
+        B(body, 0xD0283E, 3.5, 22, 8, 65.5, -6, 0).rotation.z = 0.15;
+    }
     root.userData.update(0.016, 'stand');
     addOutlines(root);
     return root;
@@ -932,6 +939,10 @@ const DOGS = {
     bella: Object.assign(DOG_LEGS('frontLwr', 'rearUpr', 'frontHorselink', 'rearLwr'), { ear: { L: 'neck_05', R: 'neck_07' } }),
     allie: Object.assign(DOG_LEGS('frontUpr', 'rearUpr', 'frontLwr', 'rearLwr'), { ear: { L: 'earL_01', R: 'earR_01' } }),
     hercules: Object.assign(DOG_LEGS('frontUpr', 'rearUpr'), { ear: { L: 'earL_01', R: 'earR_01' } }),
+    // the newsroom: they stand, walk and talk. (Lane's and Timmy's ears have no bones that go by that name.)
+    lane: DOG_LEGS('frontLwr', 'rearUpr'), timmy: DOG_LEGS('frontUpr', 'rearUpr'),
+    chief: Object.assign(DOG_LEGS('frontHorselink', 'rearUpr'), { ear: { L: 'earL_01', R: 'earR_01' } }),
+    kent: Object.assign(DOG_LEGS('frontUpr', 'rearLwr'), { ear: { L: 'earL_01', R: 'earR_01' } }),
 };
 function dressDog(id, root, rig, W, H, { body, head, legs, ears, tail, keep, rate }) {
     const r = meshyRig(id);
@@ -948,22 +959,25 @@ function dressDog(id, root, rig, W, H, { body, head, legs, ears, tail, keep, rat
         drive.push({ i: r.I(bone), chain, ease, q: new THREE.Quaternion() });
     };
     turn('head', [head]);
-    for (const e of ears) turn(def.ear[e.position.z > 0 ? 'R' : 'L'], [head, e]);
+    if (def.ear) for (const e of ears) turn(def.ear[e.position.z > 0 ? 'R' : 'L'], [head, e]);
     for (const p of legs) {
         const side = p.userData.side > 0 ? 'R' : 'L', f = p.userData.front;
         turn((f ? def.front : def.back) + side, [p], f ? 0.72 : 0.9);       // (a leg with a real shoulder folds sooner)
         if (p.userData.knee) turn((f ? def.fk : def.bk) + side, [p, p.userData.knee]);
     }
     if (tail) turn(r.find('tail1', 'tail2'), [tail]);
-    const pose = root.userData.update, turns = [], shift = [], headX = head.position.x, HEAD = r.I('head');
+    const pose = root.userData.update, turns = [], shift = [], headX = head.position.x, HEAD = r.I('head'), talker = new Set([HEAD]);
     shift[HEAD] = new THREE.Vector3();
     root.userData.update = function (dt, state) {
         pose(dt, state);
         for (const d of drive) { turned(d.q, d.chain); if (d.ease) d.q.slerp(still, 1 - d.ease); turns[d.i] = d.q; }
         shift[HEAD].x = (head.position.x - headX) / k;
-        const clip = state === 'walk' ? 'run' : !state || state === 'stand' || state === 'idle' ? 'idle' : null;
-        r.pose(dt, turns, clip, clip === 'run' ? rate || 0.85 : 1, null, shift);
+        const clip = state === 'walk' ? 'run' : root.userData.still ? null : !state || state === 'stand' || state === 'idle' || state === 'talk' ? 'idle' : null;
+        r.pose(dt, turns, clip, clip === 'run' ? rate || 0.85 : 1, state === 'talk' ? talker : null, shift);
     };
+    // (userData.still: only the head moves, for tight spots like the chopper's door)
+    // something to hang on one of its bones, in the game's units: at x, y, z in the model's own
+    root.userData.pin = (o, bone, x, y, z) => { o.position.set(x, y, z); o.scale.setScalar(1 / (k * s)); return r.pin(o, bone); };
     return true;
 }
 

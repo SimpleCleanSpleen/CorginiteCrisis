@@ -7,6 +7,7 @@ export const ALLIE = { type: 'dialogue', speaker: 'LADY ALLIE', image: 'PORTRAIT
 // Squiggly the ferret never says words: just squiggles (and squeaks, see sfx.squiggly)
 export const SQUIGGLY = { type: 'dialogue', speaker: 'SQUIGGLY', image: 'FERRET' };
 export const LANE = { type: 'dialogue', speaker: 'CORGI LANE', image: 'PORTRAIT:lane' };
+export const KENT = { type: 'dialogue', speaker: 'BARK KENT', image: 'PORTRAIT:kent' };
 const squig = (text, mood) => Object.assign({}, SQUIGGLY, { text, mood });
 export const say = (who, text) => Object.assign({}, who, { text });
 // Before level 2: Barklee's briefing, cut off by the ambush (level 2 IS the ambush)
@@ -121,6 +122,9 @@ export const postLevel11Cutscene = [
 // After level 12: Lane is safe, and Super Corg catches up with the team at the edge of the desert
 export const postLevel12Cutscene = [
     say(LANE, "My hero! King Komodzilla, knocked clean off my building by one very good boy. That's tomorrow's front page."),
+    say(KENT, "Golly, Miss Lane! Did I miss Super Corg AGAIN? I was only gone a minute. I was, uh... fetching the coffee."),
+    say(LANE, "Every single time, Bark. Honestly, you'd think you two were never in the same room. ...Why is your tie on backwards?"),
+    say(KENT, "No reason! Gosh, is that the time? I have to go and cross a river. I mean, a street."),
     say(BARK, "Nice work, Corg. Now get across that river. The team's waiting where the road runs into the desert."),
     { type: 'action3d', part: 'K' },
     say(BELLA, "Look who finally showed up! Did you at least get her number?"),

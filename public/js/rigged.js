@@ -21,6 +21,8 @@ export const RIGGED = {
     lizard: { v: 2, later: true },
     // lizards who don't bother with a disguise
     clerk: { v: 2, later: true }, bruiser: { v: 2, later: true }, chameleon: { v: 2, later: true }, bosslady: { v: 2, later: true },
+    // the newsroom of The Weekly Galaxy
+    lane: { later: true }, chief: { later: true }, timmy: { later: true }, kent: { later: true },
     // the bosses of levels 6 and 12
     postmaster: { later: true }, komodzilla: { later: true },
     // the desert's: Egyptian lizards, what they ride, the cats and their queen
