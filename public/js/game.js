@@ -1069,6 +1069,8 @@ function mapInfo(id) {
         return { open, cleared: open && done > MAP_DRILL_AFTER[id], num: d.num, name: d.name, sub: d.hero, tag: 'DRILLS', best: 'Practice' };
     }
     const L = LEVELS[id];
+    // a stop kept for a level that isn't made yet
+    if (!L) return { soon: true, open: done >= TOTAL_LEVELS, cleared: false, num: String(id), name: 'Level ' + id, sub: 'Coming soon', tag: '', best: '' };
     const open = dev || (id === 1 ? (account.trainingDone || done >= 1 || params.has('unlock')) : id <= done + 1);
     const best = params.has('unlock') ? null : bestFor(id);
     const bestTxt = best ? (L.survive ? best.hits + (best.hits === 1 ? ' hit' : ' hits') : fmtTime(best.time)) : id <= done ? '✓ Cleared' : 'Not cleared';

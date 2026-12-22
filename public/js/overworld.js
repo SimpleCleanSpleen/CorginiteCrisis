@@ -24,15 +24,15 @@
 //   unlocks()  -> { progress (levels beaten), bella, herc, allie, ferret, chopper, bridgeFixed }
 //   play(id)   start that node's level or drills
 //   back()     back to the main menu
-// Node ids: 'train', 1-14, the drills 'bella' 'herc' 'allie' 'throw', and the
+// Node ids: 'train', 1-18, the drills 'bella' 'herc' 'allie' 'throw', and the
 // coming-soon biome 'cave'.
 import * as THREE from 'three';
 import { toon, noOutline, basic, G, S, B, Cy, Co, Rod, Tor, addOutlines, disposeModel } from './toon.js';
 import { buildCorgi, buildBella, buildHercules, buildAllie, buildTree, buildMailTruck, bubbleTexture } from './models.js';
 import { facadeTex, FACADE_COUNT } from './textures.js';
 import { buildFerret } from './bridge3d.js';
-import { desertReady } from './meshy.js';
-import { glowMats, animated, nightOnly, LANDMARKS, BACKDROP_MID, buildWeeklyGalaxy, buildCorgiHouse, buildMailDepot } from './buildings3d.js';
+import { desertReady, MESHY_DESERT } from './meshy.js';
+import { glowMats, animated, nightOnly, LANDMARKS, BACKDROP_MID, MESHY_FRONT, MESHY_MID, buildWeeklyGalaxy, buildCorgiHouse, buildMailDepot } from './buildings3d.js';
 import { buildLiner, buildFreighter, buildTugboat, buildBannerPlane, pickBannerLine, buildNewsChopper } from './vehicles3d.js';
 import { buildGiza, buildSphinx, buildObelisk, buildPalm, buildDune, buildMonument } from './desert3d.js';
 import { buildCrystalCluster } from './underworld3d.js';
@@ -54,7 +54,7 @@ function rng(seed) {
 const COASTS = {
     main: [[-5600, -3900], [900, -3900], [1000, -2600], [720, -1800], [900, -1000], [1000, -300], [800, 300], [520, 900], [320, 1600], [220, 2300],
         [-300, 2750], [-900, 2650], [-1220, 2000], [-1320, 1200], [-1600, 720], [-2100, 700], [-2500, 1100], [-2700, 1800], [-3300, 2250], [-5600, 2500]],
-    desert: [[2000, -150], [2700, -620], [3600, -420], [4300, 200], [4650, 1300], [4350, 2450], [3300, 2980], [2100, 2880], [1500, 2300], [1400, 1300], [1700, 500]],
+    desert: [[2000, -150], [2700, -620], [3700, -560], [4800, -430], [5800, -150], [6500, 600], [6750, 1700], [6450, 2800], [5600, 3500], [4400, 3850], [3200, 3800], [2200, 3400], [1550, 2600], [1400, 1500], [1700, 500]],
     isle: [[2250, -2400], [2650, -3150], [3600, -3350], [4450, -2850], [4550, -1900], [3950, -1320], [2950, -1300], [2350, -1700]],
 };
 function coast(points, seed, n) {
@@ -101,9 +101,14 @@ const NODES = [
     { id: 11, p: [1348, -253], area: 'THE RIVER BRIDGE' },
     { id: 'throw', p: [330, -780], area: 'THE WEEKLY GALAXY' },
     { id: 12, p: [480, -1330], area: 'THE WEEKLY GALAXY' },
-    { id: 13, p: [2700, 420], area: 'THE DESERT' },
-    { id: 14, p: [2850, 1850], area: 'THE DESERT' },
-    { id: 'cave', p: [3950, 2050], area: 'THE CAVE' },
+    { id: 13, p: [2700, 400], area: 'THE DESERT' },
+    { id: 14, p: [2800, 1650], area: 'THE DESERT' },
+    // room for the rest of the desert's levels: grey 'coming soon' stops until game.js has a level for them
+    { id: 15, p: [3000, 2880], area: 'THE DESERT' },
+    { id: 16, p: [4250, 3080], area: 'THE DESERT' },
+    { id: 17, p: [4950, 2020], area: 'THE DESERT' },
+    { id: 18, p: [4900, 700], area: 'THE DESERT' },
+    { id: 'cave', p: [5950, 1700], area: 'THE CAVE' },
 ];
 // Corners where the paths meet, with no stop of their own: the city end of the
 // bridge, and its far end on the edge of the desert (where the team waits for
@@ -116,7 +121,7 @@ const EDGES = [
     ['6', 'herc'], ['herc', '7'], ['7', '8'], ['8', 'allie', [[-2850, 650]]], ['allie', '9', [[-1050, 850]]], ['9', '10'],
     ['10', 'J', [[620, -60]]], ['J', '11'], ['11', 'E'],
     ['J', 'throw', [[640, -440]]], ['throw', '12'],
-    ['E', '13', [[2250, 60]]], ['13', '14'], ['14', 'cave', [[3550, 2350]]],
+    ['E', '13', [[2250, 60]]], ['13', '14'], ['14', '15', [[2780, 2300]]], ['15', '16', [[3600, 3130]]], ['16', '17', [[4850, 2750]]], ['17', '18'], ['18', 'cave', [[5350, 720], [5800, 1100]]],
 ];
 // side branches (up or down takes them at a fork; right keeps to the main path)
 const BRANCHES = ['J-throw'];
@@ -126,7 +131,7 @@ const CORG_NODES = ['throw', '12'];     // Super Corg's own stops while he's awa
 const BELLA_LINES = ['Help! What\'s going on?!', 'I need a snack. Like, NOW.', 'This cage is SO not my aesthetic.', 'Somebody call my groomer!',
     'These bars are giving prison.', 'Corg? Bestie? Anyone??', 'I did NOT sign up for this. Periodt.', 'Is that a treat? Gimme!', 'Let me OUT, I have a brunch!'];
 const DRILL_IDS = ['train', 'bella', 'herc', 'allie', 'throw'];
-const SOON_IDS = ['cave'];
+const CAVE = [6200, 1380];             // the cave mouth
 // parks: [x, z, radius] (trees, no buildings)
 const PARKS = [[-4750, -500, 420], [-2350, 300, 300], [-500, 1250, 300], [-3700, 2000, 360], [-4800, -3250, 380]];
 
@@ -161,6 +166,7 @@ function fit(obj, w, h) {
 // instanced meshes) and anything marked userData.keep (with its children) are
 // moved across as they are. Returns a group holding the lot.
 function dropArray() { this.array = null; }
+function noRay() {}      // (out here: made inside bake, it would keep all of bake's working data in memory)
 function bake(root) {
     root.updateMatrixWorld(true);
     const out = new THREE.Group(), buckets = new Map(), keep = [];
@@ -199,7 +205,7 @@ function bake(root) {
         // the graphics card has its own copy: let go of this one (if the card loses it, game.js builds a new map)
         for (const a of Object.values(geo.attributes)) a.onUpload(dropArray);
         const mesh = new THREE.Mesh(geo, m);
-        if (b.hull) { mesh.userData.isHull = true; mesh.raycast = () => {}; }
+        if (b.hull) { mesh.userData.isHull = true; mesh.raycast = noRay; }
         out.add(mesh);
     }
     for (const o of keep) { const mw = o.matrixWorld.clone(); out.add(o); mw.decompose(o.position, o.quaternion, o.scale); }
@@ -211,7 +217,7 @@ export class Overworld {
         this.hooks = hooks;
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(WATER);
-        this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 20, 30000);
+        this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 150, 30000);
         this.camTarget = new THREE.Vector3();
         this.camLook = new THREE.Vector3();
         this.anim = [];             // things with userData.update(dt)
@@ -229,6 +235,7 @@ export class Overworld {
         this.buildPads();
         this.buildCity();
         this.buildCage();
+        this.buildShops();
         this.buildCityFill();
         this.buildDesert();
         this.buildCave();
@@ -300,8 +307,8 @@ export class Overworld {
         this.waveMat = noOutline(basic(0xEAF4F2, { transparent: true, opacity: 0.8 }));
         // each mark is two little arcs, all drawn as one instanced mesh
         const geo = new THREE.TorusGeometry(26, 3, 4, 12, Math.PI).rotateX(-Math.PI / 2);
-        for (let i = 0; i < 140; i++) {
-            const x = -5600 + r() * 11400, z = -3800 + r() * 7600;
+        for (let i = 0; i < 200; i++) {
+            const x = -5600 + r() * 13600, z = -3800 + r() * 8800;
             if (this.onLand(x, z, 120)) continue;
             this.waves.push({ x, z, ph: r() * 6 });
         }
@@ -455,10 +462,10 @@ export class Overworld {
         const roadMat = noOutline(toon(0xF4E4BE, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
         this.scene.add(new THREE.Mesh(rg, roadMat));
         const dashGeo = new THREE.BoxGeometry(26, 3, 9);
-        const dm = new THREE.InstancedMesh(dashGeo, noOutline(toon(0x6B4B44)), dashes.length);
+        const dm = new THREE.InstancedMesh(dashGeo, noOutline(toon(0x6B4B44, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 })), dashes.length);
         const o = new THREE.Object3D();
         dashes.forEach(([a, b], i) => {
-            o.position.copy(a).add(b).multiplyScalar(0.5); o.position.y += 1;
+            o.position.copy(a).add(b).multiplyScalar(0.5); o.position.y += 4;
             o.rotation.set(0, -Math.atan2(b.z - a.z, b.x - a.x), 0);
             o.updateMatrix(); dm.setMatrixAt(i, o.matrix);
         });
@@ -503,13 +510,13 @@ export class Overworld {
 
     buildPads() {
         this.pads = NODES.map((n, i) => {
-            const drill = DRILL_IDS.includes(n.id), soon = SOON_IDS.includes(n.id);
+            const drill = DRILL_IDS.includes(n.id), soon = !!this.hooks.info(n.id).soon;
             const g = G(this.scene, n.v.x, n.v.y, n.v.z);
             const r = drill ? 54 : 78;
             const mat = toon(0xA49A92, { unique: true });
             const base = Cy(g, toon(0x6B4B44), r + 8, r + 12, 14, 0, 7, 0, 28);
             const top = Cy(g, mat, r, r + 4, 16, 0, 20, 0, 28);
-            const label = soon ? '?' : n.id === 'train' ? '★' : drill ? { bella: '3.5', herc: '6.5', allie: '8.5', throw: '11.5' }[n.id] : String(n.id);
+            const label = n.id === 'cave' ? '?' : n.id === 'train' ? '★' : drill ? { bella: '3.5', herc: '6.5', allie: '8.5', throw: '11.5' }[n.id] : String(n.id);
             const tex = textTex(label, 256, '#FFF8EA', '#5E2C2C');
             const dec = new THREE.Mesh(new THREE.PlaneGeometry(r * 1.6, r * 1.6), noOutline(basic(0xffffff, { map: tex, transparent: true, depthWrite: false })));
             dec.rotation.x = -Math.PI / 2;
@@ -544,7 +551,7 @@ export class Overworld {
         const hw = Math.max(sz.x, sz.z) / 2;
         // too tall to stand between the camera and a stop or the path? find a spot nearby where it isn't
         if (opts.y == null && this.maxHeightAt(x, z, hw) < sz.y) [x, z] = this.findSpot(x, z, hw, sz.y);
-        w.position.set(x, opts.y != null ? opts.y : this.groundY(x, z), z);
+        w.position.set(x, opts.y != null ? opts.y : this.groundY(x, z) - (opts.sink || 0), z);
         // still things get merged with the rest of the scenery; moving ones stay as they are
         (obj.userData.update || opts.live ? this.scene : this.statics).add(w);
         this.foot.push({ x, z, r: hw });
@@ -562,9 +569,9 @@ export class Overworld {
         }
         return h;
     }
-    findSpot(x, z, hw, h) {
+    findSpot(x, z, hw, h, from = 120) {
         const home = this.onLand(x, z);
-        for (let rad = 120; rad < 2400; rad += 120) for (let k = 0; k < 16; k++) {
+        for (let rad = from; rad < 2400; rad += 120) for (let k = 0; k < 16; k++) {
             const a = k / 16 * Math.PI * 2, cx = x + Math.cos(a) * rad, cz = z + Math.sin(a) * rad;
             if (this.onLand(cx, cz) !== home || [[hw, 0], [-hw, 0], [0, hw], [0, -hw]].some(([dx, dz]) => this.onLand(cx + dx, cz + dz) !== home)) continue;
             if (this.nearPath(cx, cz, hw + 70) || NODES.some(n => Math.hypot(n.p[0] - cx, n.p[1] - cz) < hw + 150)) continue;
@@ -634,26 +641,49 @@ export class Overworld {
         return addOutlines(g);
     }
     buildDesert() {
-        this.place(buildGiza(0.5), 3450, 1150, { w: 1100 });
-        this.place(buildSphinx(), 2550, 1200, { w: 380, ry: -0.3 });
-        this.place(buildObelisk(260), 2400, 500, { h: 260 });
-        this.place(buildObelisk(260), 3000, 300, { h: 260 });
-        // the town and the temples (Meshy models: they may still be loading, and then the map is built again later)
+        this.place(buildGiza(0.5), 3800, 1150, { w: 1150 });
+        this.place(buildSphinx(), 2260, 1420, { w: 400, ry: 0.3 });
+        for (const [x, z] of [[2420, 640], [3010, 160], [5290, 300], [5560, 2020]]) this.place(buildObelisk(260), x, z, { h: 260 });
+        // the towns and the temples (Meshy models: they may still be loading, and then the map is built again later)
         this.fullDesert = desertReady();
-        if (this.fullDesert) for (const [id, x, z, h] of [['cattemple', 3180, 1620, 300], ['colossus', 2790, 1960, 230], ['steppyramid', 2050, 900, 330], ['cliff', 4050, 640, 380],
-            ['mudhouse', 2150, 1750, 190], ['mudhouse', 2380, 1960, 170], ['domes', 1980, 2050, 180], ['market', 2520, 1640, 130], ['tents', 3350, 2050, 150], ['ruins', 2950, 800, 190], ['pylon', 3700, 1900, 240]])
-            this.place(buildMonument(id), x, z, { h, clear: 170 });
+        if (this.fullDesert) for (const [id, x, z, h] of [
+            // the old capital, round levels 13 and 14
+            ['steppyramid', 2010, 900, 340], ['cliff', 4300, 170, 400], ['ruins', 3270, 520, 200], ['cattemple', 3290, 1900, 320], ['colossus', 2480, 1900, 240],
+            // the market town in the south-west
+            ['mudhouse', 1900, 1800, 190], ['mudhouse', 2140, 2180, 170], ['domes', 1960, 2560, 190], ['market', 2560, 2380, 130], ['mudhouse', 2420, 2800, 180],
+            // the temple road, along the south
+            ['temple', 3960, 2500, 180], ['column', 3720, 2740, 170], ['column', 4200, 2740, 170], ['colossus', 4520, 2480, 240], ['mudhouse', 4260, 1840, 180], ['market', 4560, 1800, 120], ['tents', 3640, 3400, 150], ['domes', 5150, 3150, 190],
+            // the far side, up to the cave
+            ['pylon', 5480, 960, 260], ['ruins', 4560, 1330, 190], ['steppyramid', 5820, 2560, 280], ['market', 5960, 2060, 120], ['mudhouse', 5400, 2720, 180], ['tents', 6260, 2130, 140]])
+            this.place(buildMonument(id), x, z, { h, clear: 170, sink: (MESHY_DESERT[id].sink || 0) * h });
         const r = rng(44);
-        for (let i = 0; i < 16; i++) {
-            const x = 1700 + r() * 2700, z = -300 + r() * 3000;
-            if (this.onLand(x, z) !== 'desert' || this.nearPath(x, z, 150) || Math.hypot(x - 3450, z - 1150) < 650) continue;
-            if (i % 2) this.place(buildPalm(200 + r() * 80, (r() - 0.5) * 0.3), x, z, { h: 220 });
-            else this.place(buildDune(300, 60), x, z, { w: 300, y: LAND_Y - 20 });
+        for (let i = 0, n = 0; i < 400 && n < 34; i++) {
+            const x = 1450 + r() * 5200, z = -500 + r() * 4200, d = n % 3 === 0, R = d ? 160 : 70;
+            if ([[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]].some(([dx, dz]) => this.onLand(x + dx, z + dz) !== 'desert') || this.nearPath(x, z, R + 80)) continue;
+            if (NODES.some(k => Math.hypot(k.p[0] - x, k.p[1] - z) < R + 130) || this.foot.some(f => Math.hypot(f.x - x, f.z - z) < f.r + R)) continue;
+            if (Math.hypot(x - CAVE[0], z - CAVE[1]) < 420) continue;
+            if (d) this.place(buildDune(300, 60), x, z, { w: 300, y: LAND_Y - 20 });
+            else this.place(buildPalm(200 + r() * 80, (r() - 0.5) * 0.3), x, z, { h: 200 + r() * 50 });
+            n++;
+        }
+    }
+    // the rest of the street's shops and towers, each district getting a few
+    buildShops() {
+        for (const [id, x, z, h] of [
+            ['brownstone', -4550, -2250, 290], ['walkup', -3300, -2300, 300], ['grocery', -3650, -3150, 230], ['pizzeria', -1950, -2150, 250], ['theater', -1050, -2850, 290],
+            ['laundromat', -3300, -1600, 220], ['hardware', -2300, -1750, 240], ['factory', -3250, -550, 300], ['loft', -1400, -950, 380],
+            ['firestation', -4300, -550, 270], ['bank', -4200, 850, 270], ['barbershop', -4850, 900, 240], ['garden', -2700, 250, 330],
+            ['hotel', -400, -900, 440], ['artdeco', -300, -2550, 560], ['flatiron', -350, 50, 420]]) {
+            const def = MESHY_FRONT.find(d => d.id === id) || MESHY_MID.find(d => d.id === id), m = def && def.build();
+            if (!m) continue;               // not loaded yet: the map is built again once everything is in
+            const sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()), k = h / sz.y, hw = Math.max(sz.x, sz.z) * k / 2;
+            const [px, pz] = this.findSpot(x, z, hw, h, 0);
+            this.place(m, px, pz, { h });
         }
     }
     buildCave() {
         // the cave mouth at the far end of the desert, crystals glowing inside (the way down to hell, some day)
-        this.place(this.caveMouth(), 4250, 1750, { w: 600 });
+        this.place(this.caveMouth(), CAVE[0], CAVE[1], { w: 600 });
     }
     // ---- the bonus island: a cave in the hill, a grey stop where you come out, and a lighthouse
     buildIsle() {
@@ -886,8 +916,8 @@ export class Overworld {
         this.boats = [];
         const route = (pts) => new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
         // the cruise liner goes round the bonus island; the container ships ply the channels
-        const north = route([[1600, -1000], [1500, -2500], [2200, -3750], [4000, -3850], [5000, -2600], [5000, -1150], [3600, -930], [2400, -950]]);
-        const south = route([[1250, 2200], [1300, 950], [1130, 520], [880, 900], [800, 1800], [650, 2950], [1000, 3600], [1600, 3350]]);
+        const north = route([[1600, -1000], [1500, -2500], [2200, -3750], [4000, -3850], [5200, -2600], [5200, -1150], [3600, -930], [2400, -950]]);
+        const south = route([[1250, 2200], [1300, 950], [1130, 520], [880, 900], [800, 1800], [650, 2950], [900, 3700], [1350, 3300]]);
         const add = (m, curve, speed, u, scale, bob) => {
             const w = new THREE.Group();
             m.scale.setScalar(scale);
@@ -903,7 +933,7 @@ export class Overworld {
         const loop = (x, z, rx, rz) => route([0, 1, 2, 3, 4, 5].map(i => [x + Math.cos(i / 6 * Math.PI * 2) * rx, z + Math.sin(i / 6 * Math.PI * 2) * rz]));
         add(buildTugboat(), loop(-1900, 1650, 220, 160), 90, 0, 1, 3);
         add(this.buildSailboat(), loop(-700, 3200, 380, 200), 70, 0.3, 1, 5);
-        add(buildTugboat(), loop(5000, 600, 220, 380), 80, 0.6, 1, 3);
+        add(buildTugboat(), loop(7250, 900, 220, 380), 80, 0.6, 1, 3);
         add(this.buildSailboat(), loop(1700, -2000, 220, 330), 60, 0.1, 1, 5);
     }
     buildSailboat() {
@@ -1318,7 +1348,7 @@ export class Overworld {
         }
         // the camera follows the pack from up high, behind and to the south
         if (this.bump > 0) this.bump -= dt;
-        const look = new THREE.Vector3(Math.max(-3700, Math.min(3800, lead.x)), 0, Math.max(-2900, Math.min(2500, lead.z - 60)));
+        const look = new THREE.Vector3(Math.max(-3700, Math.min(5900, lead.x)), 0, Math.max(-2900, Math.min(3000, lead.z - 60)));
         this.camLook.lerp(look, this.snapCamera ? 1 : 1 - Math.exp(-dt * 3));
         this.snapCamera = false;
         const shake = this.bump > 0 ? Math.sin(t * 60) * 6 : 0, z = (this.hooks.zoom || 1) * this.userZoom;
