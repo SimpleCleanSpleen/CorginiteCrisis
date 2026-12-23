@@ -1,26 +1,26 @@
 // Level 11: the broken river bridge, in play.
 //
 // The street is swapped for bridge spans over the river. Now and then a hole
-// is blown in it, too wide for any dog's double jump (dogs jump the same over
-// a hole as anywhere else: the holes are just that big). Usually a
-// drone hovers in the hole to hop on (the level spawns those through onGap);
-// otherwise Squiggly the ferret can stretch across it (E, / or LB/L1, or tap
-// his portrait), once every 15 seconds.
+// is blown in it, about as wide as a perfect double jump. Drones hover in it like
+// the steps of a staircase, to hop across on (the level puts them there through onGap).
+// If that goes wrong, Squiggly the ferret can stretch across it (E, / or LB/L1, or tap
+// his portrait), but only once every 45 seconds. The road curls up at both edges
+// (LIP in bridge3d.js), and bikes use the far one as a ramp (bikeRamps in game.js).
 //
 // Everything here works in play-field px (x from the left edge of the screen),
 // the same units as the hero and the obstacles: world x = px - SCREEN_WIDTH / 2.
 import * as THREE from 'three';
-import { BRIDGE, buildBridgeSpan, buildRiver, buildFerret, makeAssistHUD, ferretPortrait } from './bridge3d.js';
+import { BRIDGE, LIP, lipRise, buildBridgeSpan, buildRiver, buildFerret, makeAssistHUD, ferretPortrait } from './bridge3d.js';
 import { GROUND_Y } from './world.js';
 import { sfx } from './sfx.js';
 import { G } from './state.js';
 
 // Every dog jumps like Lady Allie (hero.js), and the deck keeps scrolling toward
 // them in the air, so a perfect double jump crosses ~1540 px of deck; Hercules,
-// chaining Chupacabra lunges (which hold him up) after it, ~2160 px. A hole is
-// just wider than that, so wider than the screen: it runs across several spans.
-export const GAP_W = [2260, 2340];
-export const FERRET_COOLDOWN = 15;      // seconds
+// chaining Chupacabra lunges (which hold him up) after it, ~2160 px. A hole runs
+// across two or three spans, and just fits on a wide screen.
+export const GAP_W = [1500, 1560];
+export const FERRET_COOLDOWN = 45;      // seconds
 const GAP_SPACING = 1300;               // at least this much solid deck between holes
 
 export class BridgeRun {
@@ -73,7 +73,7 @@ export class BridgeRun {
         const deckAt = this.cursor + this.dist;      // deck position of this span's left end
         let fresh = null;
         if (deckAt > this.safeTo && Math.random() < 0.6) {
-            const d0 = deckAt + 40 + Math.random() * (L - 80);
+            const d0 = deckAt + LIP.w + 10 + Math.random() * (L - LIP.w - 50);     // (room for its lip on this span: the one before is already built)
             if (d0 - this.lastEnd > GAP_SPACING) {
                 const w = GAP_W[0] + Math.random() * (GAP_W[1] - GAP_W[0]);
                 fresh = { d0, d1: d0 + w, bridged: false };
@@ -87,7 +87,9 @@ export class BridgeRun {
             if (g.d1 <= deckAt || g.d0 >= deckAt + L) continue;
             gap = [g.d0 <= deckAt ? -half - 60 : g.d0 - deckAt - half, g.d1 >= deckAt + L ? half + 60 : g.d1 - deckAt - half];
         }
-        const s = buildBridgeSpan({ gap, seed: this.seed++ });
+        const mid = deckAt + half, lips = [];
+        for (const g of this.gaps) for (const [d, side] of [[g.d0, 1], [g.d1, -1]]) if (Math.abs(d - mid) < half + LIP.w) lips.push({ x: d - mid, s: side, w: LIP.w });
+        const s = buildBridgeSpan({ gap, lips, seed: this.seed++ });
         s.position.x = this.cursor + half;
         this.group.add(s);
         this.spans.push(s);
@@ -104,6 +106,16 @@ export class BridgeRun {
         margin = margin || 0;
         for (const g of this.gaps) if (!g.bridged && x > this.p0(g) + margin && x < this.p1(g) - margin) return g;
         return null;
+    }
+    // how far the road (or Squiggly) is above its usual height at x
+    lift(x) {
+        let y = 0;
+        for (const g of this.gaps) {
+            const a = x - this.p0(g), b = this.p1(g) - x;
+            if (a > 0 && b > 0) return g.bridged ? LIP.h : LIP.h * Math.max(0, 1 - Math.min(a, b) / 45);
+            y = Math.max(y, lipRise(a > 0 ? -b : -a));
+        }
+        return y;
     }
     // any hole (bridged or not) under x: for air steering
     overHole(x) {
@@ -187,7 +199,7 @@ export class BridgeRun {
             fs.x += 950 * dtSec;
             const near = this.p0(fs.gap) - 10;
             fs.x = Math.min(fs.x, near);
-            f.position.set(fs.x - this.halfW, GROUND_Y, 6);
+            f.position.set(fs.x - this.halfW, GROUND_Y + this.lift(fs.x), 6);
             f.rotation.set(0, 0, 0);
             f.userData.update(dtSec, 'run');
             if (fs.x >= near) { fs.mode = 'bridge'; fs.gap.bridged = true; sfx.squiggly('stretch'); }
@@ -196,7 +208,7 @@ export class BridgeRun {
             const g = fs.gap;
             f.scale.setScalar(1);
             const a = this.p0(g), b = this.p1(g);
-            f.position.set(a - 10 - this.halfW, GROUND_Y, 6);
+            f.position.set(a - 10 - this.halfW, GROUND_Y + LIP.h, 6);
             f.userData.span = b - a + 26;
             f.userData.update(dtSec, 'stretch');
             // let go once the dog is well past (or the hole has gone off screen)
@@ -207,7 +219,7 @@ export class BridgeRun {
             f.userData.update(dtSec, 'run');
             const tx = hero ? hero.model.position.x : 0;
             f.scale.setScalar(0.75);
-            f.position.y = GROUND_Y;
+            f.position.y = GROUND_Y + this.lift(this.px(f.position.x));
             const d = tx - f.position.x;
             f.position.x += Math.sign(d) * Math.min(Math.abs(d), 900 * dtSec);
             f.rotation.y = d < 0 ? Math.PI : 0;

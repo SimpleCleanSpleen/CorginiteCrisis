@@ -48,6 +48,20 @@ level 12, then the ending, then the credits.
    blankets, saddlebags full of mail). `buildChariot(i, skin)` and
    `buildCamelRider(i, skin)` in `models.js`. Preview: `solo=chariot`,
    `solo=camel`.
+   **Egypt levels** (design notes, 2026-12-23): six levels in all, one or two of them boss
+   fights. Every one keeps the same desert setting and background; the scenery next changes
+   at the cave, then hell. What tells them apart is the time of day (night levels for sure),
+   the mix of enemies and the hazards.
+   - Fliers instead of drones: falcons, an ibis, scarabs (built).
+   - **Mummy lizard**: shoots out his bandages, grabs another enemy and flings it at you.
+     He spins around first, as the warning.
+   - **Snake holes**: holes in the road that snakes jump out of, and that you can fall into.
+     Squiggly can stretch across them to save you. Not in the first Egypt level: a later one
+     introduces them.
+   - Maybe a **giant snake boss** (an idea to keep, not to build yet).
+   - Turned down: jackal-headed couriers (the villains stay reptiles, plus the cats, because
+     cats versus dogs), a scarab boss.
+   - Pictures for these: `gemini-egypt-refs-2.md`.
 4. **Cave**: the end of the desert leads into a cave with a dark blue and purple
    upside-down city. Boss: a crystal boss. Assets in `underworld3d.js`:
    - city buildings hanging roof-down from the cave roof, with neon windows,

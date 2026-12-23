@@ -13,7 +13,7 @@ import { buildCorgi, buildBella, buildHercules, buildAllie } from './models.js';
 import { noOutline } from './toon.js';
 import { clone as cloneModel } from '../vendor/addons/utils/SkeletonUtils.js';   // (copies a model with bones properly)
 import { sfx } from './sfx.js';
-import { makeShadow, placeShadow, spawnParticles } from './fx.js';
+import { makeShadow, placeShadow, roadLift, spawnParticles } from './fx.js';
 import { truckSurface, spawnBubble, spawnGrumble } from './entities.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3; // turning sweeps past the camera, not away from it
@@ -287,14 +287,16 @@ export class Hero {
         const m = this.model;
         m.visible = this.held || this.scripted || this.ghosting || !(G.invulnTimer > 0 && Math.floor(performance.now() / 90) % 2 === 0);
         if (this.ghosting) ghostFlicker(performance.now() / 1000);
-        m.position.set(wx(this.x + this.w / 2), wy(this.y + this.h), 30);
+        const cx = this.x + this.w / 2, off = SCREEN_HEIGHT - 30 - this.h - this.y, up = roadLift(cx, off);       // on the lip of a hole in the bridge
+        m.position.set(wx(cx), wy(this.y + this.h) + up, 30);
         if (this.flipT > 0) this.flipT = Math.max(0, this.flipT - dtSec);
         if (this.shoutT > 0) this.shoutT = Math.max(0, this.shoutT - dtSec);
         const target = this.facing > 0 ? FACE_RIGHT : FACE_LEFT;
         this.yaw += (target - this.yaw) * Math.min(1, dtSec * 16);
         const flip = this.flipT > 0 ? (1 - this.flipT / 0.5) * -Math.PI * 2 : 0;
         this.pitch += ((this.hovering ? this.aimPitch : 0) - this.pitch) * Math.min(1, dtSec * 14);
-        m.rotation.set(0, this.yaw, (flip + this.pitch) * (this.facing > 0 ? 1 : -1));
+        const lean = G.groundLift && Math.abs(off) < 4 && !G.overHole(cx) ? Math.atan((roadLift(cx + 20, off) - roadLift(cx - 20, off)) / 40) : 0;
+        m.rotation.set(0, this.yaw, (flip + this.pitch) * (this.facing > 0 ? 1 : -1) + lean);
         if (flip) m.position.y += this.h * 0.4 * Math.sin(-flip / 2);
         m.userData.update(dtSec, this.pose);
         for (const ai of this.afterImages) {

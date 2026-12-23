@@ -7,7 +7,7 @@ import { buildDrone, buildWalker, buildBiker, buildChariot, buildCamelRider, bui
 import { disposeModel, noOutline, toon, B as TB, addOutlines } from './toon.js';
 import { meshy } from './meshy.js';
 import { sfx } from './sfx.js';
-import { spawnParticles, makeShadow, placeShadow, groundBlast } from './fx.js';
+import { spawnParticles, makeShadow, placeShadow, roadLift, groundBlast } from './fx.js';
 
 // ------------------------------------------------------------------ OBSTACLES
 export const DRONE_KEYS = ['a', 'b', 'c', 'd', 'e', 3, 4, 'f', 'g', 'h', 'i', 'j', ...FLIERS];
@@ -285,7 +285,7 @@ export class Obstacle {
                             } else if (other.type === 'drone' && !other.isFalling && other.galaxy) {
                                 // level 12: its fall speed comes from RaidDrone (the formula below assumes the street is at the bottom of the screen)
                                 other.knock(Math.sign(other.x - this.x) || 1);
-                            } else if (other.type === 'drone' && !other.isFalling) {
+                            } else if (other.type === 'drone' && !other.isFalling && !other.step) {
                                 other.isFalling = true;
                                 other.fallVy = (SCREEN_HEIGHT - other.y) / ((G.SCREEN_WIDTH / 4) / G.currentObsSpeed);
                                 this.rotationSpeed = this.rotationSpeed || 0.05;
@@ -303,7 +303,7 @@ export class Obstacle {
         const drawY = this.y + this.currentWobble;
         const near = 1 - this.track / CAM_D;       // nearer the camera, but on the same spot of the screen
         this.pivot.position.set(wx(this.x + this.w / 2) * near, wy(drawY + this.h / 2) * (this.track > 0 ? near : 1), this.track);
-        this.pivot.rotation.z = -this.rotation;
+        this.pivot.rotation.z = -this.rotation - (this.fly || this.baseY != null ? this.pitch || 0 : 0);
         this.inner.scale.x = Math.abs(this.inner.scale.x) * (this.movingRight && this.type === 'drone' ? -1 : 1);
         if (this.type === 'drone') {
             this.inner.rotation.z = this.isFalling ? 0 : (this.isGuidedDescending ? -0.15 : 0.06) * (this.movingRight ? -1 : 1);
@@ -710,7 +710,7 @@ export class Lizard {
         if (this.entered) this.x = Math.max(-this.w * 0.3, Math.min(G.SCREEN_WIDTH - this.w * 0.7, this.x));
     }
     draw(dtSec) {
-        this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2), 0);
+        this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2) + roadLift(this.x + this.w / 2, this.groundY - this.y), 0);
         this.pivot.rotation.z = this.tumbling ? this.pivot.rotation.z - this.spin * dtSec : 0;
         const target = this.face > 0 ? -0.3 : -Math.PI + 0.3;
         // turning sweeps through facing the camera - an unsettling stare

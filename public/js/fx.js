@@ -56,11 +56,15 @@ export function makeShadow() {
     G.actors.add(m);
     return m;
 }
+// how far the road is raised under something at cx, fading out as it leaves the ground (off: how far up it is)
+export const roadLift = (cx, off) => G.groundLift ? G.groundLift(cx) * Math.max(0, 1 - Math.abs(off) / 130) : 0;
 export function placeShadow(sh, cx, bottomPy, width) {
     const height = Math.max(0, (SCREEN_HEIGHT - 30) - bottomPy);
     const f = Math.max(0.25, 1 - height / 900);
     sh.position.x = wx(cx);
     sh.position.z = 10;
+    if (sh.userData.y0 == null) sh.userData.y0 = sh.position.y;
+    sh.position.y = sh.userData.y0 + (G.groundLift ? G.groundLift(cx) : 0);
     sh.scale.set(width * f, width * 0.35 * f, 1);
     sh.visible = true;
 }

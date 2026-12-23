@@ -122,6 +122,61 @@ function sawhorse(p, x, z) {
     return board;
 }
 
+// ------------------------------------------------------------------ THE LIPS OF A HOLE
+// The road buckles up toward a break on either side, into a ramp the bikes launch off.
+export const LIP = { w: 270, h: 74 };
+export const lipRise = (d, w) => { const k = 1 - d / (w || LIP.w); return k <= 0 ? 0 : k >= 1 ? LIP.h : LIP.h * k * k; };     // d: how far from the edge
+// Bends what's been built so far: every triangle in a lip is cut into strips, and the strips follow the curve.
+// lips: [{ x, s, w }], s: which side the hole is on (1 right, -1 left)
+function bendUp(root, lips) {
+    const rise = (x) => { let y = 0; for (const l of lips) { const d = (l.x - x) * l.s; if (d > -170) y = Math.max(y, lipRise(d, l.w)); } return y; };
+    const cuts = [];
+    for (const l of lips) for (let i = 0; i <= 9; i++) cuts.push(l.x - l.s * l.w * i / 9);
+    cuts.sort((p, q) => p - q);
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3(), meshes = [];
+    root.traverse(o => { if (o.isMesh) meshes.push(o); });
+    for (const o of meshes) {
+        box.setFromObject(o);
+        if (box.max.z < BRIDGE.trussZ + 30 || box.min.y < GROUND_Y - 300 || box.min.y > GROUND_Y + 280) continue;       // the truss, its bracing and the piers stay put
+        if (!lips.some(l => l.s > 0 ? box.max.x > l.x - l.w && box.min.x < l.x + 170 : box.min.x < l.x + l.w && box.max.x > l.x - 170)) continue;
+        const src = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
+        const P = src.attributes.position, N = src.attributes.normal, U = src.attributes.uv, out = [], groups = [];
+        const lerp = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
+        const put = (v) => { const y = rise(v[0]), slope = (rise(v[0] + 4) - rise(v[0] - 4)) / 8, n = new THREE.Vector3(v[3] - v[4] * slope, v[4], v[5]).normalize(); out.push([v[0], v[1] + y, v[2], n.x, n.y, n.z, v[6], v[7]]); };
+        const fan = (poly) => { for (let i = 2; i < poly.length; i++) { put(poly[0]); put(poly[i - 1]); put(poly[i]); } };
+        const list = Array.isArray(o.material) && src.groups.length ? src.groups : [{ start: 0, count: P.count, materialIndex: 0 }];
+        for (const g of list) {
+            const from = out.length;
+            for (let i = g.start; i < g.start + g.count; i += 3) {
+                let poly = [0, 1, 2].map(j => [P.getX(i + j), P.getY(i + j), P.getZ(i + j), N.getX(i + j), N.getY(i + j), N.getZ(i + j), U ? U.getX(i + j) : 0, U ? U.getY(i + j) : 0]);
+                for (const c of cuts) {         // slice off what's left of each cut in turn
+                    if (!poly.some(v => v[0] < c - 0.01) || !poly.some(v => v[0] > c + 0.01)) continue;
+                    const L = [], R = [];
+                    poly.forEach((v, k) => {
+                        const q = poly[(k + 1) % poly.length];
+                        if (v[0] <= c) L.push(v);
+                        if (v[0] >= c) R.push(v);
+                        if ((v[0] < c && q[0] > c) || (v[0] > c && q[0] < c)) { const m = lerp(v, q, (c - v[0]) / (q[0] - v[0])); L.push(m); R.push(m); }
+                    });
+                    fan(L); poly = R;
+                }
+                fan(poly);
+            }
+            groups.push([from, out.length - from, g.materialIndex || 0]);
+        }
+        src.dispose();
+        const geo = new THREE.BufferGeometry(), col = (a, n) => new THREE.Float32BufferAttribute(out.flatMap(v => v.slice(a, a + n)), n);
+        geo.setAttribute('position', col(0, 3)); geo.setAttribute('normal', col(3, 3)); geo.setAttribute('uv', col(6, 2));
+        if (Array.isArray(o.material)) for (const g of groups) geo.addGroup(...g);
+        const m = new THREE.Mesh(geo, o.material);
+        Object.assign(m.userData, o.userData);
+        o.removeFromParent();
+        if (!o.geometry.userData.shared) o.geometry.dispose();
+        root.add(m);
+    }
+}
+
 // ------------------------------------------------------------------ BRIDGE SPAN
 export function buildBridgeSpan(opts) {
     opts = opts || {};
@@ -295,6 +350,9 @@ export function buildBridgeSpan(opts) {
         if (edgeB) cone(root, gap[1] + 50, -205);
         root.userData.gap = gap.slice();
     }
+    // lips: the edges near this span, also those just past its ends (the level says; otherwise, this span's own)
+    const lips = opts.lips || [...(edgeA ? [{ x: gap[0], s: 1, w: Math.min(LIP.w, gap[0] + half) }] : []), ...(edgeB ? [{ x: gap[1], s: -1, w: Math.min(LIP.w, half - gap[1]) }] : [])];
+    if (lips.length) bendUp(root, lips);
     addOutlines(root);
     mergeStill(root);
     root.userData.width = L;

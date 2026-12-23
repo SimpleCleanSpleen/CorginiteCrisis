@@ -17,16 +17,15 @@ picker), `?cut=I` (the level 10 → 11 cutscene).
   rescuing Corgi Lane!"). The choice is remembered. Levels with `pick: true` in
   `LEVELS` go through it.
 - **Holes:**
-  - 640–700 units wide.
-  - Over a hole, air steering drops to 15% (`AIR_GRIP`: the wind through the
-    break), and Herc's bite neither holds him up nor carries him forward. With
-    that, no dog's double jump gets across: the best case falls about 30–50
-    units short.
+  - 1500–1560 units wide (`GAP_W`): just about a perfect double jump, and the far side is only
+    in sight on a wide screen once the near one is about to go.
+  - The road curls up at both edges (`LIP` in `bridge3d.js`). Bikes take the far lip as a ramp
+    and jump at the dog, but only once that lip is on the screen (`bikeRamps()` in `game.js`).
   - Holes are random, at most 2 per 15 s of deck and at least 1300 units apart.
     There are none during the walk-in.
 - **Stepping-stone drones:**
-  - 85% of holes get a low drone in the middle (about 200 above the deck: one
-    jump up). 30% also get a higher second one.
+  - Every hole has a staircase of three or four (`STAIRS` in `game.js`): up, down, over
+    the top, up and down, or longer jumps. They're the way across; Squiggly is the fallback.
   - They keep pace with the deck, never hurt, and can't be bitten.
 - **Falling in:** the dog drops for a second, loses a heart, then drops back onto
   the deck past the hole and blinks for 2 s.
@@ -34,7 +33,7 @@ picker), `?cut=I` (the level 10 → 11 cutscene).
   - Called with E or /, LB / L1, or a tap on his portrait (under the hearts).
   - He stretches across the hole the dog is over or the next one on screen. If
     there's none, he chitters and the cooldown isn't spent.
-  - The 15 s cooldown starts when he's called. He lets go once the dog is well
+  - The 45 s cooldown starts when he's called. He lets go once the dog is well
     past.
   - He can span any width the level makes.
 - **Banner plane:** flies over every level (city and bridge) every 20–30 s, with

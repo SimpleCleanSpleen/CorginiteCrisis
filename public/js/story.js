@@ -119,7 +119,7 @@ export const postLevel10Cutscene = [
     say(BELLA, "He's a FERRET, and he's my bestie. We did time in the same shelter. He can stretch across basically anything."),
     squig("~∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿~", 'stretch'),
     say(HERC, "...I hate that."),
-    say(BELLA, "He rides along. Hit a hole you can't jump and call him, and he'll BE the bridge. He needs a breather after each one, though. And drones hover in some holes, so hop on those."),
+    say(BELLA, "Drones hover in the holes like steps, so hop across on those. If that goes wrong, call him and he'll BE the bridge. He needs a good long nap after each one, though."),
     squig("∿~ ∿~ ∿!", 'happy'),
     say(BARK, "Decide who's crossing. Barklee out."),
 ];

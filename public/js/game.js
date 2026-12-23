@@ -17,6 +17,7 @@ import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard, tutTabs } from './tutorials.js';
 import { BARK, BELLA, HERC, say, preLevel1Cutscene, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene, postLevel13Cutscene, postLevel14Cutscene } from './story.js';
 import { BridgeRun } from './bridgeplay.js';
+import { LIP } from './bridge3d.js';
 import { GalaxyRun } from './galaxyplay.js';
 import { getItem, setItem } from './storage.js';
 import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildBarklee, CAT_KINDS, FLIERS, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
@@ -354,7 +355,7 @@ function endBridge() {
     if (bridge) { bridge.dispose(); bridge = null; }
     if (galaxy) { galaxy.dispose(); galaxy = null; }
     if (desert) { desert.dispose(); desert = null; }
-    G.overHole = null;
+    G.overHole = null; G.groundLift = null;
     world.showCity(true);
 }
 const galaxyHooks = {
@@ -395,25 +396,31 @@ function setupBridge() {
     world.showCity(false);
     bridge = new BridgeRun(scene, renderer, { onGap: spawnStepDrones });
     G.overHole = (x) => bridge && bridge.overHole(x);
+    G.groundLift = (x) => bridge ? bridge.lift(x) : 0;
 }
-// usually a drone hovers in a hole to hop on (sometimes two, sometimes none:
-// that's what Squiggly is for)
+// Drones hover in every hole like steps, to hop across on. Each way across: how far over (0-1), and how high.
+const STAIRS = [
+    [[0.17, 690], [0.39, 560], [0.61, 430], [0.83, 320]],       // up
+    [[0.17, 510], [0.39, 580], [0.61, 650], [0.83, 700]],       // a big hop up, then down
+    [[0.17, 680], [0.39, 520], [0.61, 520], [0.83, 680]],       // over the top
+    [[0.17, 680], [0.39, 510], [0.61, 680], [0.83, 510]],       // up and down
+    [[0.21, 680], [0.5, 500], [0.79, 640]],                     // longer jumps
+];
+let lastStairs = -1;
 function spawnStepDrones(a, b) {
-    const r = Math.random();
-    const mid = (a + b) / 2;
-    const add = (cx, y) => {
+    let n; do n = Math.floor(Math.random() * STAIRS.length); while (n === lastStairs);
+    lastStairs = n;
+    for (const [k, y] of STAIRS[n]) {
         const o = new Obstacle('drone', 2, false, false, 'drone1a');
-        o.x = cx - o.w / 2; o.y = y;
+        o.x = a + (b - a) * k - o.w / 2; o.y = y;
         o.fixedSpeed = BACKGROUND_SCROLL_SPEED * 1.15;
         o.step = true; o.wobbleAmp = 5;
         obstacles.push(o);
-    };
-    if (r < 0.85) add(mid, 650);
-    if (r < 0.3) add(mid + (Math.random() < 0.5 ? -1 : 1) * 230, 440);
+    }
 }
 // Lizards and bikes meet the holes. A lizard on its own usually hops across
 // (sometimes it misjudges and drops in); a tower's bottom lizards fall, but the
-// one on top leaps for the far side. Bikes bunny-hop every hole.
+// one on top leaps for the far side. Bikes ride up the lip and jump it (bikeRamps).
 const SCROLL_PX = BACKGROUND_SCROLL_SPEED * 1.15;
 function pitLizard(o) {
     if (o.below) { o.below.above = null; o.below = null; }
@@ -459,16 +466,54 @@ function bridgeHazards() {
                 }
             }
         } else if (o.type === 'bike' && !o.isFalling) {
-            if (o.baseY == null) o.baseY = o.y;
-            const cx = o.x + o.w / 2;
-            let lift = 0;
-            for (const h of bridge.gaps) {
-                const a = bridge.p0(h) - 50, b = bridge.p1(h) + 50;
-                if (cx > a && cx < b) lift = Math.sin((b - cx) / (b - a) * Math.PI) * 200;
-            }
-            o.y = o.baseY - lift;
+            bikeRamps(o);
         }
     }
+}
+// A bike takes the far lip of a hole as a ramp and flies at the hero, like off the back of a mail truck.
+// It waits, out of sight, until that lip is on the screen, so you can see it coming.
+const RUNUP = 440;
+function bikeRamps(o) {
+    if (o.baseY == null) { o.baseY = o.y; o.roadSpeed = o.speedMult; }
+    let cx = o.x + o.w / 2;
+    if (o.fly) {
+        const f = o.fly;
+        f.vy += GRAVITY * G.dt; o.x += f.vx * G.dt; o.y += f.vy * G.dt; cx = o.x + o.w / 2;
+        o.pitch = Math.max(-0.55, Math.min(0.6, -f.vy * 0.045));
+        if (o.y > SCREEN_HEIGHT + 300) o.markedForDeletion = true;
+        const road = o.baseY - bridge.lift(cx);
+        if (f.vy > 0 && o.y >= road && o.y < road + 60 && !bridge.gapAt(cx)) {
+            o.fly = null; o.speedMult = o.roadSpeed;
+            spawnParticles(cx, SCREEN_HEIGHT - 20, ['#CF9579', '#E4A082'], 14);
+        } else return;
+    }
+    const h = bridge.gaps.find(h => cx > bridge.p0(h) && cx < bridge.p1(h) + RUNUP);
+    o.waiting = false;
+    if (h) {
+        const edge = bridge.p1(h);
+        if (edge > SCREEN_WIDTH - 130) { o.x = edge + RUNUP - o.w / 2; cx = o.x + o.w / 2; o.waiting = true; }
+        else if (cx <= edge + 6) { launchBike(o, h, cx); return; }
+    }
+    o.y = o.baseY - bridge.lift(cx);
+    o.pitch = Math.atan((bridge.lift(cx - 12) - bridge.lift(cx + 12)) / 24);
+}
+// the arc that goes through where the hero is now and still comes down on the other side
+function launchBike(o, h, cx) {
+    const y0 = o.y = o.baseY - LIP.h, c = corg.getRect(), tx = c.x + c.w / 2, ty = c.y + c.h / 2 - o.h / 2, far = bridge.p0(h) - 60;
+    const need = (vx) => { const T = (cx - far) / (vx - SCROLL_PX); return -0.5 * GRAVITY * T; };      // the least it takes to get across
+    let best = null;
+    for (let vx = 15; vx <= 27; vx += 1) {
+        const T = (cx - tx) / vx;
+        if (T < 14) continue;
+        const vy = (ty - y0 - 0.5 * GRAVITY * T * T) / T;
+        if (vy > need(vx) || vy < -20.5) continue;
+        const cost = Math.abs(vx - 20);
+        if (!best || cost < best.cost) best = { vx: -vx, vy, cost };
+    }
+    if (!best) best = { vx: -20, vy: need(20) - 0.5 };
+    o.fly = { vx: best.vx, vy: best.vy };
+    o.speedMult = 0; o.pitch = 0.5;
+    sfx.dash();
 }
 function callFerret() { if (bridge && gameState === 'PLAY') bridge.call(); }
 // fell through a hole: down into the river, then back on the deck past it, a heart lighter
@@ -1782,7 +1827,7 @@ function spawnWave(t) {
     const canSpawnBigDrone = score >= 3 || currentLevel > 1;
     const cfg = playMode === 'NORMAL' ? levelCfg() : {};
     if (cfg.bridge && avail.includes(3)) {   // no trucks or walkers on the broken bridge, but bikes jump the holes
-        if (canSpawnBike && Math.random() < 0.3) obstacles.push(new Obstacle('bike'));
+        if (canSpawnBike && Math.random() < 0.3 && !obstacles.some(o => o.waiting && !o.markedForDeletion)) obstacles.push(new Obstacle('bike'));
         avail = avail.filter(l => l !== 3);
     }
     // a calm level (config.js) only takes in as many as there's room for
