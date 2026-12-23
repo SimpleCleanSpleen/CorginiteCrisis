@@ -16,6 +16,7 @@ export const REGULAR_DRONES = [0, 1, 2, 3, 4, 7, 8, 9, 10, 11];
 const inDesert = () => G.playMode === 'NORMAL' && !!G.levelCfg().desert;       // Egyptian lizards, chariots and camels
 const skin = () => Math.floor(Math.random() * LIZARD_SKINS.length);
 
+let walkerTurn = false;      // which of the two tracks the next walker takes
 export class Obstacle {
     constructor(type, lane, isBigDrone, spawnLeft, specificType, stationary) {
         lane = lane || 0; isBigDrone = !!isBigDrone; spawnLeft = !!spawnLeft; stationary = !!stationary;
@@ -138,12 +139,17 @@ export class Obstacle {
             inner.position.y = -this.h / 2 + 20;      // feet on the road
             inner.rotation.y = -Math.PI + 0.3;
         }
-        // The desert's riders overtake each other all the time: each kind keeps to its own track
-        // across the road, slimmed front to back (it can't be seen from the side) so they all fit.
+        // Everyone on the road would walk and ride straight through each other: so each kind keeps
+        // to its own track across it, walkers taking turns between two, and all are slimmed front
+        // to back (it can't be seen from the side) so that they fit. Only what's drawn moves, not
+        // what gets bumped into. (Whoever pushes a cart isn't slimmed: his hands would miss it.)
         this.track = 0;
-        if (this.type !== 'drone' && inDesert()) {
-            this.track = this.rides === 'chariot' ? -22 : this.rides ? 28 : 60;
-            this.pivot.scale.z = 0.4;
+        if (this.type !== 'drone') {
+            const cart = this.type === 'mailman' && !this.rides && inner.userData.cart;
+            if (this.rides === 'camel') this.track = 28;
+            else if (this.type === 'mailman') this.track = cart ? 60 : (walkerTurn = !walkerTurn) ? 60 : inDesert() ? 90 : 26;
+            else this.track = -22;
+            if (!cart) this.pivot.scale.z = 0.4;
         }
         this.inner = inner;
         this.pivot.add(inner);
@@ -253,7 +259,8 @@ export class Obstacle {
 
     draw(dtSec) {
         const drawY = this.y + this.currentWobble;
-        this.pivot.position.set(wx(this.x + this.w / 2) * (1 - this.track / CAM_D), wy(drawY + this.h / 2), this.track);
+        const near = 1 - this.track / CAM_D;       // nearer the camera, but on the same spot of the screen
+        this.pivot.position.set(wx(this.x + this.w / 2) * near, wy(drawY + this.h / 2) * (this.track > 0 ? near : 1), this.track);
         this.pivot.rotation.z = -this.rotation;
         this.inner.scale.x = Math.abs(this.inner.scale.x) * (this.movingRight && this.type === 'drone' ? -1 : 1);
         if (this.type === 'drone') {

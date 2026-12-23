@@ -151,7 +151,7 @@ export const postLevel12Cutscene = [
 export const postLevel13Cutscene = [
     say(BARK, "That's the last of the scrolls. Let me see here... invoices. It's all invoices. Five thousand years of late fees."),
     say(HERC, "A pyramid scheme. An actual pyramid scheme."),
-    say(BELLA, "Okay but can we talk about the CATS? They jump off of NOTHING. It's not fair."),
+    say(BELLA, "Okay but can we talk about the CATS? They sit up on the drones and just STARE at you. Then BAM. So rude."),
     say(BARK, "The scales don't hire cats. Nobody hires cats. Those cats answer to somebody else, and she's been on that throne since before there were mailboxes."),
     say(ALLIE, "Oh, dear. Not Cleocatra. We met on a cruise. She bit the captain."),
     squig("∿...?", 'chat'),

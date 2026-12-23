@@ -213,14 +213,15 @@ canvas {
 #letterbox .bar.top { top: 0; }
 #letterbox .bar.bottom { bottom: 0; }
 #letterbox.on .bar { height: 11%; }
+#letterbox.on .bar.bottom { height: 15%; }
 
+/* captions sit in the bottom bar, clear of the picture and of the SKIP button */
 #cine-caption {
-    position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%);
-    width: 84%; max-width: 1100px; z-index: 31; display: none; pointer-events: none;
-    font-family: 'VT323', monospace; font-size: 36px; line-height: 1.25; color: #F7E3A9; text-align: center;
-    background: rgba(20, 8, 8, 0.7); border: 3px solid #DA6A5C; border-radius: 8px; padding: 12px 20px;
-    text-shadow: 2px 2px 0 #8D4645;
+    position: absolute; left: 230px; right: 230px; bottom: 0; height: 15%; z-index: 31; display: none; pointer-events: none;
+    align-items: center; justify-content: center; text-align: center; text-wrap: balance;
+    font-family: 'VT323', monospace; font-size: 40px; line-height: 1.1; color: #F7E3A9;
 }
+#ui-root[data-size="phone"] #cine-caption { left: 24px; right: 310px; font-size: 34px; line-height: 1.05; }
 #skip-hint {
     position: absolute; right: 30px; top: calc(11% + 14px); z-index: 31; display: none; pointer-events: none;
     font-family: 'VT323', monospace; font-size: 28px; color: #F7E3A9; animation: pulse-op 1s infinite;
@@ -374,7 +375,7 @@ canvas {
 .codec-right {
     flex: 1 1 auto; align-self: stretch; position: relative; min-width: 0;
     background: rgba(10, 20, 10, 0.95); border: 6px solid #679481; border-radius: 10px;
-    padding: 36px 40px 72px; display: flex; align-items: center; box-sizing: border-box;
+    padding: 36px 40px 92px; display: flex; align-items: center; box-sizing: border-box;
 }
 .codec-text { color: #fff; font-family: 'VT323', monospace; font-size: 46px; line-height: 1.32; width: 100%; }
 .codec-advance { color: #679481; font-family: 'VT323', monospace; font-size: 32px; position: absolute; bottom: 18px; right: 28px; animation: pulse-op 1s infinite; cursor: pointer; }

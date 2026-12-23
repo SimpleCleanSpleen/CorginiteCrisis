@@ -198,3 +198,82 @@ export function addOutlines(root) {
     }
     return root;
 }
+
+// ---------------------------------------------------------------- MERGING
+// Models are built from lots of little shapes, and each one is a separate call to the
+// graphics card (two, with its outline). mergeStill joins every shape in a group that never
+// moves on its own into one mesh per material. Call it last, after addOutlines.
+//   movers: objects that move, or get shown and hidden, by themselves: left alone, with
+//           whatever is inside them (give each its own mergeStill if it's worth it)
+// Also left alone: see-through things (they're drawn in order of distance), hidden ones,
+// vertex colours, sprites, skinned and instanced meshes, anything marked userData.keep, and
+// big meshes, which are a single call already and slow to copy.
+const BIG = 9000;
+const V = new THREE.Vector3(), NM = new THREE.Matrix3(), M4 = new THREE.Matrix4();
+export function mergeStill(group, movers) {
+    const skip = new Set(movers || []), buckets = new Map(), gone = [];
+    const alone = (o) => {
+        const g = o.geometry, mats = [].concat(o.material);
+        return o.isSkinnedMesh || o.isInstancedMesh || o.renderOrder || g.attributes.color || g.morphAttributes.position
+            || (g.index || g.attributes.position).count > BIG || mats.some(m => m.transparent || m.vertexColors);
+    };
+    const walk = (o, mw) => {
+        if (o !== group && (skip.has(o) || o.userData.keep || !o.visible)) return;
+        if (o !== group && o.isMesh && !alone(o)) {
+            for (const gr of Array.isArray(o.material) && o.geometry.groups.length ? o.geometry.groups : [{ start: 0, count: Infinity }]) {
+                const m = Array.isArray(o.material) ? o.material[gr.materialIndex || 0] : o.material;
+                if (!buckets.has(m)) buckets.set(m, []);
+                buckets.get(m).push({ o, mw, gr });
+            }
+            gone.push(o);
+        }
+        for (const c of o.children) { c.updateMatrix(); walk(c, new THREE.Matrix4().multiplyMatrices(mw, c.matrix)); }
+    };
+    walk(group, M4.identity().clone());
+    if (gone.length <= buckets.size) return group;          // nothing to gain
+    const made = [];
+    for (const [mat, parts] of buckets) {
+        const hull = parts[0].o.userData.isHull;
+        let n = 0;
+        for (const p of parts) {
+            const g = p.o.geometry, total = (g.index || g.attributes.position).count;
+            p.n = Math.min(total, p.gr.start + p.gr.count) - p.gr.start; n += p.n;
+        }
+        const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), uv = hull ? null : new Float32Array(n * 2);
+        let i = 0;
+        for (const { o, mw, gr, n: count } of parts) {
+            const g = o.geometry, ix = g.index, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+            const flip = mw.determinant() < 0;              // mirrored: its triangles would face the wrong way
+            NM.getNormalMatrix(mw);
+            for (let k = 0; k < count; k++, i++) {
+                const t = flip ? k - k % 3 + [0, 2, 1][k % 3] : k, v = ix ? ix.getX(gr.start + t) : gr.start + t;
+                V.fromBufferAttribute(P, v).applyMatrix4(mw).toArray(pos, i * 3);
+                if (N) V.fromBufferAttribute(N, v).applyNormalMatrix(NM); else V.set(0, 1, 0);
+                V.toArray(nrm, i * 3);
+                if (uv && U) { uv[i * 2] = U.getX(v); uv[i * 2 + 1] = U.getY(v); }
+            }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+        if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        const mesh = new THREE.Mesh(geo, mat);
+        if (hull) { mesh.userData.isHull = true; mesh.raycast = () => {}; } else mesh.userData.hasHull = true;
+        made.push(mesh);
+    }
+    // take the originals out; if one still has something of its own inside it, a plain group stands in for it
+    for (const o of gone.reverse()) {
+        const p = o.parent, left = o.children.slice();
+        if (left.length) {
+            const g = new THREE.Group();
+            g.position.copy(o.position); g.quaternion.copy(o.quaternion); g.scale.copy(o.scale);
+            g.add(...left); p.add(g);
+        }
+        p.remove(o);
+        if (!o.geometry.userData.shared) o.geometry.dispose();
+    }
+    const prune = (o) => { for (const c of o.children.slice()) { if (skip.has(c) || c.userData.keep) continue; prune(c); if (c.type === 'Group' && !c.children.length) o.remove(c); } };
+    prune(group);
+    group.add(...made);
+    return group;
+}

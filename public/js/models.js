@@ -1,7 +1,7 @@
 // Procedural 3D versions of the Corginite Crisis cast, each with its own
 // code-driven animation. Units are the game's pixel units (the 1600x900 play field).
 import * as THREE from 'three';
-import { PAL, toon, noOutline, G, S, B, Cy, Co, Cap, Tor, Rod, Decal, shade, addOutlines, skinnedOutlineMaterial } from './toon.js';
+import { PAL, toon, noOutline, G, S, B, Cy, Co, Cap, Tor, Rod, Decal, shade, addOutlines, mergeStill, skinnedOutlineMaterial } from './toon.js';
 import { droneDecalTex, lizardLogoTex, logoBadgeTex, strapsTex, envelopeTex, tennisTex } from './textures.js';
 import { meshy } from './meshy.js';
 import { rig as meshyRig, hasRig, strip, turned, patch, sash, patchMaterial } from './rigged.js';
@@ -282,12 +282,23 @@ function droneLogo(g, shell, tex, w, h, x, y, turn, lift = 1.2) {
     return m;
 }
 // a rotor like the drawing's: a hoop with three blades
+let rotorMade = null;       // built once, then copied (every drone has four)
 function rotor(parent, x, y, z) {
+    if (!rotorMade) {
+        rotorMade = mergeStill(addOutlines(makeRotor(null, 0, 0, 0)));
+        rotorMade.traverse(o => { if (o.geometry) o.geometry.userData.shared = true; });
+    }
+    const p = rotorMade.clone();
+    p.position.set(x, y, z);
+    p.rotation.y = Math.random() * 6;
+    parent.add(p);
+    return p;
+}
+function makeRotor(parent, x, y, z) {
     const p = G(parent, x, y, z);
     const hoop = Tor(p, PAL.prop, 23, 1.6, 0, 0, 0); hoop.rotation.x = Math.PI / 2;
     for (let i = 0; i < 3; i++) { const b = G(p); b.rotation.y = i * Math.PI * 2 / 3; const f = Cy(b, PAL.prop, 6.5, 6.5, 22, 11, 0, 0, 3); f.rotation.z = Math.PI / 2; f.scale.set(0.12, 1, 0.8); }
     S(p, PAL.droneTeal, 3.4, 4.5, 3.4, 0, 1, 0);
-    p.rotation.y = Math.random() * 6;
     return p;
 }
 function buildDroneCore(parent, variant, bodyTop) {
@@ -437,6 +448,9 @@ export function buildDrone(variant, opts) {
         }
     };
     addOutlines(root);
+    const moves = [...props, ...(extras.claw || []), ...(extras.eye ? [extras.eye] : []), ...(swinger ? [swinger] : [])];
+    if (swinger) mergeStill(swinger, hanger ? [hanger] : []);
+    mergeStill(rig, moves);
     return root;
 }
 
@@ -1050,6 +1064,8 @@ function giveCart(root) {
         B(w, 0xF3E2AE, 13, 2, 6, 0, 0, 0); B(w, 0xF3E2AE, 2, 13, 6, 0, 0, 0);
         wheels.push(w);
     }
+    addOutlines(c);
+    wheels.forEach(w => mergeStill(w)); mergeStill(c, wheels);
     for (const s of [-1, 1]) Decal(c, lizardLogoTex(), 48, 34, 0, 46, s * (CART.d / 2 + 0.6)).rotation.y = s < 0 ? Math.PI : 0;
     root.userData.cart = { x0: CART.x + back, x1: CART.x - back, top: CART.rim };
     return (dt) => { for (const w of wheels) w.rotation.z -= dt * 11; };
@@ -1361,52 +1377,68 @@ function dressHooded(human, role, robe, torsoR) {
 }
 
 // ---------------------------------------------------------------- BIKE (moped)
+// The bike by itself, built once for each colour scheme and copied after that. Its first three
+// children are the two wheels and the pedals, which turn.
+const bikesMade = new Map();
+function makeBike(o) {
+    if (!bikesMade.has(o)) {
+        const bike = new THREE.Group();
+        const BODY = o.bike.body, FRAME = o.bike.frame, TIRE = 0x8C4A45;
+        const wheels = [];
+        for (const wx of [-50, 50]) {
+            const w = G(bike, wx, 24, 0);
+            Tor(w, TIRE, 20, 5, 0, 0, 0);
+            Tor(w, shade(TIRE, 1.25), 14, 1.6, 0, 0, 0);
+            const spokes = G(w);
+            for (let i = 0; i < 4; i++) { const sp = B(spokes, 0xE8D8C0, 1.6, 28, 1.6, 0, 0, 0); sp.rotation.z = i * Math.PI / 4; }
+            Cy(w, FRAME, 4.5, 4.5, 12, 0, 0, 0).rotation.x = Math.PI / 2;
+            wheels.push(w);
+        }
+        // rear body shell + fenders
+        S(bike, BODY, 32, 17, 15, -44, 46, 0);
+        S(bike, BODY, 24, 7, 9, 50, 45, 0);
+        B(bike, PAL.droneRed, 50, 3, 30.5, -46, 40, 0);
+        const lr = Decal(bike, lizardLogoTex(), 26, 18, -44, 48, -15.3); lr.rotation.y = Math.PI;
+        // frame
+        Rod(bike, FRAME, 4.5, [-30, 40, 0], [34, 52, 0]);
+        Rod(bike, FRAME, 4, [-6, 30, 0], [34, 52, 0]);
+        Rod(bike, FRAME, 4, [-34, 46, 0], [-26, 64, 0]);
+        // leg shield with logo
+        const shield = S(bike, BODY, 6, 26, 15, 28, 52, 0); shield.rotation.z = -0.35;
+        const ls = Decal(bike, lizardLogoTex(), 18, 13, 26, 54, -15.5); ls.rotation.y = Math.PI;
+        // fork, column, handlebar
+        Rod(bike, FRAME, 3.5, [50, 24, 5], [38, 92, 5]);
+        Rod(bike, FRAME, 3.5, [50, 24, -5], [38, 92, -5]);
+        Rod(bike, FRAME, 3, [36, 94, -16], [36, 94, 16]);
+        Rod(bike, FRAME, 3, [38, 92, 0], [30, 96, 0]);
+        S(bike, PAL.dark, 3.4, 3.4, 5, 36, 94, 17); S(bike, PAL.dark, 3.4, 3.4, 5, 36, 94, -17);
+        S(bike, 0xFFF1B0, 5, 5, 5, 52, 76, 0);
+        // basket
+        const bk = G(bike, 62, 74, 0);
+        for (const [bx, bz] of [[-10, -12], [10, -12], [-10, 12], [10, 12]]) Rod(bk, 0xE8D8C0, 1, [bx, -9, bz], [bx, 9, bz]);
+        for (const by of [-9, 0, 9]) { Rod(bk, 0xE8D8C0, 1, [-10, by, -12], [10, by, -12]); Rod(bk, 0xE8D8C0, 1, [-10, by, 12], [10, by, 12]); Rod(bk, 0xE8D8C0, 1, [10, by, -12], [10, by, 12]); Rod(bk, 0xE8D8C0, 1, [-10, by, -12], [-10, by, 12]); }
+        B(bk, 0xE8D8C0, 20, 1, 24, 0, -9, 0);
+        // seat
+        B(bike, 0x6E3E3A, 30, 7, 14, -24, 66, 0);
+        // pedals
+        const crank = G(bike, -4, 28, 0);
+        B(crank, PAL.dark, 3, 22, 3, 0, 0, 7); B(crank, PAL.dark, 3, 22, 3, 0, 0, -7).rotation.z = Math.PI;
+        addOutlines(bike);
+        const turning = [...wheels, crank];
+        turning.forEach(w => mergeStill(w)); mergeStill(bike, turning);
+        bike.children.sort((a, b) => (turning.includes(b) ? 1 : 0) - (turning.includes(a) ? 1 : 0));
+        bike.traverse(m => { if (m.geometry) m.geometry.userData.shared = true; if (m.material) m.material.userData.cached = true; });
+        bikesMade.set(o, bike);
+    }
+    return bikesMade.get(o).clone();
+}
 export function buildBiker(idx, lizardIdx) {
     const o = BIKERS[idx % BIKERS.length];
     const lz = lizardIdx != null ? LIZARD_SKINS[lizardIdx % LIZARD_SKINS.length] : null;
     const root = new THREE.Group();
     const rig = G(root);
-    const bike = G(rig);
-    const BODY = o.bike.body, FRAME = o.bike.frame, TIRE = 0x8C4A45;
-    const wheels = [];
-    for (const wx of [-50, 50]) {
-        const w = G(bike, wx, 24, 0);
-        Tor(w, TIRE, 20, 5, 0, 0, 0);
-        Tor(w, shade(TIRE, 1.25), 14, 1.6, 0, 0, 0);
-        const spokes = G(w);
-        for (let i = 0; i < 4; i++) { const sp = B(spokes, 0xE8D8C0, 1.6, 28, 1.6, 0, 0, 0); sp.rotation.z = i * Math.PI / 4; }
-        Cy(w, FRAME, 4.5, 4.5, 12, 0, 0, 0).rotation.x = Math.PI / 2;
-        wheels.push(w);
-    }
-    // rear body shell + fenders
-    S(bike, BODY, 32, 17, 15, -44, 46, 0);
-    S(bike, BODY, 24, 7, 9, 50, 45, 0);
-    B(bike, PAL.droneRed, 50, 3, 30.5, -46, 40, 0);
-    const lr = Decal(bike, lizardLogoTex(), 26, 18, -44, 48, -15.3); lr.rotation.y = Math.PI;
-    // frame
-    Rod(bike, FRAME, 4.5, [-30, 40, 0], [34, 52, 0]);
-    Rod(bike, FRAME, 4, [-6, 30, 0], [34, 52, 0]);
-    Rod(bike, FRAME, 4, [-34, 46, 0], [-26, 64, 0]);
-    // leg shield with logo
-    const shield = S(bike, BODY, 6, 26, 15, 28, 52, 0); shield.rotation.z = -0.35;
-    const ls = Decal(bike, lizardLogoTex(), 18, 13, 26, 54, -15.5); ls.rotation.y = Math.PI;
-    // fork, column, handlebar
-    Rod(bike, FRAME, 3.5, [50, 24, 5], [38, 92, 5]);
-    Rod(bike, FRAME, 3.5, [50, 24, -5], [38, 92, -5]);
-    Rod(bike, FRAME, 3, [36, 94, -16], [36, 94, 16]);
-    Rod(bike, FRAME, 3, [38, 92, 0], [30, 96, 0]);
-    S(bike, PAL.dark, 3.4, 3.4, 5, 36, 94, 17); S(bike, PAL.dark, 3.4, 3.4, 5, 36, 94, -17);
-    S(bike, 0xFFF1B0, 5, 5, 5, 52, 76, 0);
-    // basket
-    const bk = G(bike, 62, 74, 0);
-    for (const [bx, bz] of [[-10, -12], [10, -12], [-10, 12], [10, 12]]) Rod(bk, 0xE8D8C0, 1, [bx, -9, bz], [bx, 9, bz]);
-    for (const by of [-9, 0, 9]) { Rod(bk, 0xE8D8C0, 1, [-10, by, -12], [10, by, -12]); Rod(bk, 0xE8D8C0, 1, [-10, by, 12], [10, by, 12]); Rod(bk, 0xE8D8C0, 1, [10, by, -12], [10, by, 12]); Rod(bk, 0xE8D8C0, 1, [-10, by, -12], [-10, by, 12]); }
-    B(bk, 0xE8D8C0, 20, 1, 24, 0, -9, 0);
-    // seat
-    B(bike, 0x6E3E3A, 30, 7, 14, -24, 66, 0);
-    // pedals
-    const crank = G(bike, -4, 28, 0);
-    B(crank, PAL.dark, 3, 22, 3, 0, 0, 7); B(crank, PAL.dark, 3, 22, 3, 0, 0, -7).rotation.z = Math.PI;
+    const bike = makeBike(o); rig.add(bike);
+    const [back, front, crank] = bike.children, wheels = [back, front];
     // rider
     const rider = buildHuman(o, { pose: 'sit', lizard: lz, keepHat: !!lz });
     rider.position.set(-30, 66 - 84 + 2, 0);
@@ -2279,6 +2311,8 @@ export function buildMailTruck(lizard, opts) {
         S(w, 0x8D4645, 4, 4, 9.5, 0, 0, 0);
         wheels.push(w);
     }
+    addOutlines(root);
+    wheels.forEach(w => mergeStill(w)); mergeStill(root, wheels);
     const body = root.children.filter(c => !wheels.includes(c));
     root.userData.update = (dt, speed) => {
         const t = (root.userData.t = (root.userData.t || 0) + dt);
@@ -2288,7 +2322,6 @@ export function buildMailTruck(lizard, opts) {
         const bounce = speed === 0 ? 0 : Math.sin(t * 9) * 1.2 + Math.sin(t * 23) * 0.4;
         for (const c of body) c.position.y = (c.userData.baseY != null ? c.userData.baseY : (c.userData.baseY = c.position.y)) + bounce;
     };
-    addOutlines(root);
     return root;
 }
 

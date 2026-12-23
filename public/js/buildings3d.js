@@ -73,6 +73,7 @@ function makeFlag(parent, kind, x, y, z) {
     const mat = noOutline(ttoon(tex, { side: THREE.DoubleSide }));
     const flag = new THREE.Mesh(geo, mat);
     flag.position.set(32, 72, 0);
+    flag.userData.keep = true;      // it waves (see mergeStill)
     pole.add(flag);
     const base = geo.attributes.position.array.slice();
     animated.push((t) => {
@@ -544,6 +545,7 @@ function buildDinerBlock() {
     const steam = G(g, -8, DH + 340, -60);
     for (let i = 0; i < 3; i++) {
         const st = G(steam, -22 + i * 22, 0, 0);
+        st.userData.keep = true;        // it drifts
         const w1 = Tor(st, 0xE8E2DA, 8, 2.2, 0, 0, 0, Math.PI); w1.rotation.z = Math.PI / 2;
         const w2 = Tor(st, 0xE8E2DA, 8, 2.2, 0, 16, 0, Math.PI); w2.rotation.z = -Math.PI / 2;
         animated.push((t) => { st.position.y = Math.sin(t * 2 + i) * 4; });
@@ -1877,7 +1879,7 @@ export function buildDogSignal() {
         noOutline(new THREE.MeshBasicMaterial({ color: 0xFFE9A0, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
     beam.position.y = 720; head.add(beam);
     beam.visible = false;
-    nightOnly.push(beam);
+    nightOnly.push(beam); beam.userData.keep = true;
     g.userData.width = W;
     return addOutlines(g);
 }

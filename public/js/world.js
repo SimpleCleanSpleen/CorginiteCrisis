@@ -2,7 +2,7 @@
 // buildings (randomly shuffled), and several rows of generic 3D buildings behind
 // them so the perspective camera gives real parallax.
 import * as THREE from 'three';
-import { toon, noOutline, G, S, B, Cy, Co, shade, addOutlines, disposeModel } from './toon.js';
+import { toon, noOutline, G, S, B, Cy, Co, shade, addOutlines, mergeStill, disposeModel } from './toon.js';
 import { skyTex, roadTex, sidewalkTex, facadeTex, releaseFacade, FACADE_COUNT, glowTex } from './textures.js';
 import { buildClimbingKid, buildStreetLamp, buildMailbox, buildHydrant, buildTree, buildBench } from './models.js';
 import { buildBannerPlane, pickBannerLine } from './vehicles3d.js';
@@ -43,12 +43,12 @@ export class World {
             if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.userData.cached = true; });
         });
         for (const L of [...BACKDROP_FRONT, ...BACKDROP_MID, ...BACKDROP_FAR]) {
-            const proto = L.build();
+            const proto = mergeStill(L.build());
             share(proto);
             this.backdrops[L.id] = proto;
         }
         for (const L of LANDMARKS) {
-            const proto = L.build();
+            const proto = mergeStill(L.build());
             // clones share this prototype's GPU resources, so never dispose them
             proto.traverse(o => {
                 if (o.geometry) o.geometry.userData.shared = true;
@@ -69,6 +69,7 @@ export class World {
             if (into[L.id]) return null;
             const proto = L.build();
             if (!proto) return null;
+            mergeStill(proto);
             proto.traverse(o => {
                 if (o.geometry) o.geometry.userData.shared = true;
                 if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
@@ -114,7 +115,7 @@ export class World {
             const n = 3 + Math.floor(Math.random() * 3);
             for (let j = 0; j < n; j++) S(c, cm, rand(90, 160), rand(60, 90), 60, j * 120 - n * 60, rand(-10, 30), 0);
             c.userData.speed = rand(0.15, 0.4);
-            addOutlines(c);
+            mergeStill(addOutlines(c));
         }
         // night sky
         this.nightSky = G(this.root);
@@ -323,7 +324,7 @@ export class World {
         const roof = toon(new THREE.Color(f.trim).getHex(), { unique: true });
         const mats = [side, side, roof, roof, front, side];
         const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
-        box.userData.facadeKey = f.key;
+        g.userData.facadeKey = f.key;
         box.position.y = SIDEWALK_Y + h / 2;
         g.add(box);
         const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 14, 16, d + 14), roof);
@@ -346,7 +347,7 @@ export class World {
         this.applyGenericTheme(tm);
         g.userData.width = w;
         g.userData.zOff = -d / 2;
-        return addOutlines(g);
+        return mergeStill(addOutlines(g));
     }
 
     applyGenericTheme(tm) {
@@ -367,6 +368,7 @@ export class World {
         else if (r < 0.72) obj = buildHydrant();
         else if (r < 0.88) { obj = buildTree(); w = 90; }
         else { obj = buildBench(); w = 100; }
+        mergeStill(obj, obj.userData.bulb ? [obj.userData.bulb] : []);
         obj.position.y = SIDEWALK_Y;
         const g = new THREE.Group();
         g.add(obj);

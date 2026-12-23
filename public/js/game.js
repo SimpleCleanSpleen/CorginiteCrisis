@@ -583,7 +583,7 @@ const actionApi = {
     setCameraTarget: (p, l) => setCameraTarget(p, l, 2.2),
     resetCamera,
     shake: (a) => G.shake(a),
-    caption: (txt) => { captionEl.textContent = txt; captionEl.style.display = txt ? 'block' : 'none'; },
+    caption: (txt) => { captionEl.textContent = txt; captionEl.style.display = txt ? 'flex' : 'none'; },
     letterbox: (on) => { letterboxEl.classList.toggle('on', on); skipEl.style.display = 'none'; }, // the SKIP button replaces the old hint
     staticBurst: (ms) => { staticEl.style.backgroundImage = `url(${noiseTex()})`; staticEl.classList.add('on'); setTimeout(() => staticEl.classList.remove('on'), ms); },
     flashScreen: () => { if (settings.reduceMotion) return; flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on'); },
@@ -2364,6 +2364,7 @@ function frame(t, render) {
                 corg.draw(dtSec);
             }
         } else if (gameState === 'GAMEOVER') {
+            bannerEl.classList.remove('show');
             obstacles.forEach(o => { o.update(obstacles, frameTime); o.draw(dtSec); });
             icons.forEach(m => { m.update(); m.draw(dtSec); });
             bones.forEach(b => { b.update(); b.draw(dtSec); });

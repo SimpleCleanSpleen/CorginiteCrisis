@@ -11,7 +11,7 @@
 // All face +x (bow / nose), with the waterline (ships) or the plane's center at
 // y=0 after placement. Units are world units like the street.
 import * as THREE from 'three';
-import { toon, noOutline, G, S, B, Cy, Co, Tor, Rod, Cap, addOutlines, shade } from './toon.js';
+import { toon, noOutline, G, S, B, Cy, Co, Tor, Rod, Cap, addOutlines, mergeStill, shade } from './toon.js';
 import { meshy } from './meshy.js';
 
 const OUT = '#8D4645';
@@ -302,6 +302,8 @@ export function buildBannerPlane(line) {
         for (const m of [front, back]) { const old = m.material.map; m.material.map = bannerTex(str); if (m === back) { m.material.map.wrapS = THREE.RepeatWrapping; m.material.map.repeat.x = -1; } m.material.needsUpdate = true; old.dispose(); }
     };
     addOutlines(root);
+    front.userData.keep = back.userData.keep = true;      // their words change
+    mergeStill(prop); mergeStill(p, [prop]);
     root.userData.width = 960;
     root.userData.update = (dt) => { prop.rotation.x += dt * 40; };
     return root;
