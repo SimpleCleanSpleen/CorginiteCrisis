@@ -29,6 +29,7 @@ import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, FLAP_STRENGTH, colliderect } from './config.js';
 import { buildWeeklyGalaxy } from './buildings3d.js';
 import { buildCorgi, buildWalker, buildTennisBall, buildStreetLamp, buildHydrant, buildMailbox, buildTree, WALKERS, LIZARD_SKINS } from './models.js';
+import { buildCloud } from './clouds.js';
 import { buildNewsChopper } from './vehicles3d.js';
 import { lastDevice } from './controls.js';
 import { Obstacle, Pickup, spawnWord } from './entities.js';
@@ -1073,15 +1074,9 @@ export class GalaxyRun {
         }
         // a few clouds drifting past at roof height, in front of the skyline
         this.clouds = [];
-        const cm = noOutline(toon(0xFFFFFF));
+        const cm = toon(0xFFFFFF);
         for (let i = 0; i < 6; i++) {
-            const c = new THREE.Group();
-            for (let k = 0; k < 4; k++) {
-                const s = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), cm);
-                s.scale.set(90 + r() * 70, 45 + r() * 25, 40);
-                s.position.set(k * 80 - 120, r() * 30, 0);
-                c.add(s);
-            }
+            const c = buildCloud(cm, 75 + r() * 45, i);
             c.position.set(-2400 + i * 900, -150 + r() * 650, -1400 - r() * 900);
             c.userData.v = 18 + r() * 24;
             g.add(c);
@@ -2033,7 +2028,7 @@ export class GalaxyRun {
     // dtSec: seconds this frame. playing: the game is in PLAY (spawns and waves run)
     update(dtSec, playing) {
         this.t += dtSec;
-        for (const c of this.clouds) { c.position.x += c.userData.v * dtSec; if (c.position.x > 2600) c.position.x -= 5000; }
+        for (const c of this.clouds) { c.position.x -= c.userData.v * dtSec; if (c.position.x < -2600) c.position.x += 5400; }
         this.enemies = this.enemies.filter(e => !e.markedForDeletion);
         // anything knocked off or falling is gone once it's out of sight
         const SW = G.SCREEN_WIDTH;
