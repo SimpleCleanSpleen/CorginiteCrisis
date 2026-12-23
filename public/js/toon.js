@@ -152,9 +152,12 @@ function makeHullMaterial(skinned) {
             uniform float thickness;
             #include <common>
             #include <fog_pars_vertex>
+            #include <morphtarget_pars_vertex>
             ${skinned ? '#include <skinning_pars_vertex>' : ''}
             void main() {
                 vec3 objectNormal = normal, transformed = position;
+                #include <morphinstance_vertex>
+                #include <morphtarget_vertex>
                 ${skinned ? `
                 #include <skinbase_vertex>
                 #include <skinnormal_vertex>

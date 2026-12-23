@@ -216,7 +216,7 @@ export class SphynxBoss {
     canHurt() { const c = G.corg; return G.invulnTimer <= 0 && !c.isDashing && !c.ghosting; }
     launchDrone() {
         if (G.obstacles.filter(o => o.type === 'drone' && !o.markedForDeletion).length >= 2) return;
-        const d = new Obstacle('drone', 1, false, false, 'drone1' + 'abcde'[Math.floor(Math.random() * 5)]);
+        const d = new Obstacle('drone', 1)         // a falcon, an ibis or a scarab;
         d.speedMult = 0.6;
         G.obstacles.push(d);
     }

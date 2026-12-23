@@ -3,18 +3,51 @@
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GAME_H, GRAVITY, FLAP_STRENGTH, BACKGROUND_SCROLL_SPEED, colliderect } from './config.js';
-import { buildDrone, buildWalker, buildBiker, buildChariot, buildCamelRider, buildMail, buildBone, buildMailTruck, buildTennisBall, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
+import { buildDrone, buildWalker, buildBiker, buildChariot, buildCamelRider, buildMail, buildBone, buildMailTruck, buildTennisBall, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS, EGYPT_OUTFITS, CHARIOT_RIDERS, CAMEL_RIDERS, FLIERS, isScarab } from './models.js';
 import { disposeModel, noOutline, toon, B as TB, addOutlines } from './toon.js';
 import { meshy } from './meshy.js';
 import { sfx } from './sfx.js';
 import { spawnParticles, makeShadow, placeShadow, groundBlast } from './fx.js';
 
 // ------------------------------------------------------------------ OBSTACLES
-export const DRONE_KEYS = ['a', 'b', 'c', 'd', 'e', 3, 4, 'f', 'g', 'h', 'i', 'j'];
+export const DRONE_KEYS = ['a', 'b', 'c', 'd', 'e', 3, 4, 'f', 'g', 'h', 'i', 'j', ...FLIERS];
 export const REGULAR_DRONES = [0, 1, 2, 3, 4, 7, 8, 9, 10, 11];
 
 const inDesert = () => G.playMode === 'NORMAL' && !!G.levelCfg().desert;       // Egyptian lizards, chariots and camels
+
+// ------------------------------------------------------------------ CASTING
+// Who turns up next: whoever isn't out there already, and preferably hasn't been lately, so that
+// the same face (or drone) rarely shows up twice at once. Each choice is { v, look }: look is the
+// model it's seen as (the same person walks and rides), and tint tells apart the lizards that
+// share a model but not a colour.
+let lately = [];
+function cast(choices) {
+    const out = G.obstacles.filter(o => o.look && !o.markedForDeletion).map(o => o.look);
+    const score = (c) => {
+        let s = Math.random() * 15;
+        for (const l of out) if (l.look === c.look) s += l.tint === c.tint ? 100 : 45;
+        lately.forEach((l, i) => { if (l.look === c.look && l.tint === c.tint) s += 40 / (i + 1); });
+        return s;
+    };
+    let best = null, low = Infinity;
+    for (const c of choices) { const s = score(c); if (s < low) { low = s; best = c; } }
+    lately = [best, ...lately].slice(0, 6);
+    return best;
+}
+const looks = (list, look) => list.map((x, v) => ({ v, look: look(x, v) }));
+const CAST = {
+    walkers: looks(WALKERS, w => w.model),
+    bikers: looks(BIKERS, b => b.model),
+    lizards: LIZARD_SKINS.map((s, v) => ({ v, look: s.model || 'lizard', tint: s.model ? undefined : v })),
+    egypt: looks(EGYPT_OUTFITS, o => o),
+    chariots: looks(CHARIOT_RIDERS, o => o),
+    camels: looks(CAMEL_RIDERS, o => o),
+    drones: REGULAR_DRONES.map(v => ({ v, look: 'drone' + v })),
+    fliers: FLIERS.map(id => ({ v: DRONE_KEYS.indexOf(id), look: id })),
+};
 const skin = () => Math.floor(Math.random() * LIZARD_SKINS.length);
+const anyOf = (list) => Math.floor(Math.random() * list.length);
+const about = (what) => G.obstacles.some(o => o.rides === what && !o.markedForDeletion);
 
 let walkerTurn = false;      // which of the two tracks the next walker takes
 export class Obstacle {
@@ -84,8 +117,11 @@ export class Obstacle {
                 }
             } else {
                 if (this.droneIndex === undefined) {
-                    if (Math.random() < 0.25) this.droneIndex = 5;
-                    else this.droneIndex = REGULAR_DRONES[Math.floor(Math.random() * REGULAR_DRONES.length)];
+                    if (inDesert()) {       // no drones out here: birds and beetles
+                        this.look = cast(CAST.fliers); this.droneIndex = this.look.v;
+                        if (isScarab(this.look.look)) { this.w *= 0.72; if (!stationary) this.speedMult = 1.1; }
+                    } else if (Math.random() < 0.25) this.droneIndex = 5;
+                    else { this.look = cast(CAST.drones); this.droneIndex = this.look.v; }
                 }
                 this.x = stationary ? G.SCREEN_WIDTH / 2 - this.w / 2 : G.SCREEN_WIDTH + jitter;
                 this.movingRight = false;
@@ -106,6 +142,7 @@ export class Obstacle {
         let inner;
         if (this.type === 'drone') {
             const v = DRONE_KEYS[this.droneIndex];
+            if (!this.look) this.look = { v: this.droneIndex, look: 'drone' + this.droneIndex };
             const hangerIdx = Math.floor(Math.random() * WALKERS.length);
             const opts = { w: this.w };
             if (v === 4) {
@@ -114,27 +151,32 @@ export class Obstacle {
             }
             inner = buildDrone(v, opts);
             inner.position.y = this.h / 2;
-            inner.rotation.y = 0.35;
-            this.yaw = 0.35;
+            this.flier = !!inner.userData.update && FLIERS.includes(v);
+            this.yaw = this.flier ? 0 : 0.35;
+            inner.rotation.y = this.yaw;
         } else if (this.type === 'mailman') {
-            const v = this.variant != null ? this.variant : Math.floor(Math.random() * WALKERS.length);
+            const camel = inDesert() && Math.random() < 0.3 && !about('camel');
+            const who = camel ? CAST.camels : inDesert() ? CAST.egypt : this.lizard ? CAST.lizards : CAST.walkers;
+            this.look = this.variant != null && who !== CAST.lizards ? who[this.variant % who.length] : cast(who);
+            const v = this.variant != null ? this.variant : who === CAST.lizards ? anyOf(WALKERS) : this.look.v;
             this.variant = v;
-            const camel = inDesert() && Math.random() < 0.3;
             if (camel) {
                 inner = buildCamelRider(v); this.rides = 'camel';
                 if (this.speedMult) { this.speedMult = 0.6; this.x += 90; }
             } else if (inDesert()) inner = buildWalker(v, skin(), 'egypt');
-            else inner = buildWalker(v, this.lizard ? Math.floor(Math.random() * LIZARD_SKINS.length) : null);
+            else inner = buildWalker(v, this.lizard ? this.look.v : null);
             inner.scale.setScalar(this.h / 187);
             inner.position.y = -this.h / 2 + 20;      // feet on the road
             inner.rotation.y = -Math.PI + 0.3;
         } else {
-            const v = this.variant != null ? this.variant : Math.floor(Math.random() * BIKERS.length);
+            const who = inDesert() ? CAST.chariots : this.lizard ? CAST.lizards : CAST.bikers;
+            this.look = this.variant != null && who !== CAST.lizards ? who[this.variant % who.length] : cast(who);
+            const v = this.variant != null ? this.variant : who === CAST.lizards ? anyOf(BIKERS) : this.look.v;
             this.variant = v;
             if (inDesert()) {
                 inner = buildChariot(v, skin()); this.rides = 'chariot';
                 if (this.speedMult) { this.speedMult = 2; this.x += 190; }
-            } else inner = buildBiker(v, this.lizard ? Math.floor(Math.random() * LIZARD_SKINS.length) : null);
+            } else inner = buildBiker(v, this.lizard ? this.look.v : null);
             inner.scale.setScalar(this.h / 187);
             inner.position.y = -this.h / 2 + 20;      // feet on the road
             inner.rotation.y = -Math.PI + 0.3;
@@ -356,7 +398,8 @@ export class Lizard {
         this.markedForDeletion = false;
         this.currentWobble = 0;
         this.pivot = new THREE.Group();
-        this.inner = buildWalker(Math.floor(Math.random() * WALKERS.length), skin(), inDesert() ? 'egypt' : undefined);
+        this.look = cast(inDesert() ? CAST.egypt : CAST.lizards);
+        this.inner = inDesert() ? buildWalker(this.look.v, skin(), 'egypt') : buildWalker(anyOf(WALKERS), this.look.v);
         this.inner.scale.setScalar(this.h / 187);
         this.inner.position.y = -this.h / 2 + 20;      // feet on the road
         this.pivot.add(this.inner);

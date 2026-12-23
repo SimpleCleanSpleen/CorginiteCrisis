@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { PAL, toon, noOutline, G, S, B, Cy, Co, Cap, Tor, Rod, Decal, shade, addOutlines, mergeStill, skinnedOutlineMaterial } from './toon.js';
 import { droneDecalTex, lizardLogoTex, logoBadgeTex, strapsTex, envelopeTex, tennisTex } from './textures.js';
-import { meshy } from './meshy.js';
+import { meshy, meshySize } from './meshy.js';
 import { rig as meshyRig, hasRig, strip, turned, patch, sash, patchMaterial } from './rigged.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -400,8 +400,52 @@ function buildDroneCore(parent, variant, bodyTop) {
 
 export const DRONE_ASPECT = { a: 0.548, b: 0.548, c: 0.548, d: 0.548, e: 0.548, 3: 1.091, 4: 1.9, f: 0.548, g: 0.548, h: 0.548, i: 0.548, j: 0.548 };
 
+// ------------------------------------------------------------------ THE DESERT'S FLIERS
+// Horus falcons, a sacred ibis and scarabs, where the city has drones; w is the size of a drone, for scale.
+export const FLIERS = ['falcon', 'falconnight', 'ibis', 'scarab', 'scarabgreen', 'scarabred'];
+export const isScarab = (id) => String(id).startsWith('scarab');
+for (const id of FLIERS) DRONE_ASPECT[id] = isScarab(id) ? 0.72 : 0.548;
+let gauze = null;
+function buildFlier(id, w) {
+    const model = meshy(id);
+    if (!model) return null;
+    const root = new THREE.Group(), rig = G(root), bug = isScarab(id), k = w / (bug ? 153 : 213), h = w * DRONE_ASPECT[id];
+    rig.scale.setScalar(k); rig.position.y = -h / 2;
+    const body = G(rig); body.rotation.order = 'YXZ';
+    body.rotation.set(0.3, -0.85, 0);       // three-quarters on, tipped a little so that the wings show
+    const [, sy, sz] = meshySize(id);
+    model.position.y = -sy / 2; body.add(model);
+    const flaps = [], wings = [];
+    model.traverse(o => { if (o.isMesh && o.morphTargetInfluences) flaps.push(o); });
+    if (bug) {          // the thin wings under the shell, a blur
+        gauze = gauze || noOutline(new THREE.MeshBasicMaterial({ color: 0xFFF3CF, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+        gauze.userData.cached = true;
+        for (const s of [-1, 1]) {
+            const hinge = G(body, s * 12, sy * 0.12, -sz * 0.08);
+            const f = S(hinge, gauze, 44, 1.2, 17, s * 42, 0, -12); f.rotation.y = s * 0.35; f.userData.noHull = true;
+            wings.push({ hinge, s });
+        }
+    }
+    let t = Math.random() * 9;
+    const rate = bug ? 1 : id === 'ibis' ? 7.5 : 8.5;
+    root.userData.props = [];
+    root.userData.update = (dt, state) => {
+        const falling = state === 'falling';
+        t += dt * (falling ? 2.4 : 1);
+        // a few beats, then a glide
+        const glide = falling || bug ? 0 : Math.max(0, Math.min(1, Math.sin(t * 1.3) * 3 - 1.6)), a = Math.sin(t * rate) * (1 - glide) + 0.12 * glide;
+        for (const o of flaps) { o.morphTargetInfluences[0] = Math.max(0, a); o.morphTargetInfluences[1] = Math.max(0, -a); }
+        for (const { hinge, s } of wings) hinge.rotation.z = s * (0.35 + Math.sin(t * 46) * 0.6);
+        model.position.y = -sy / 2 - (bug ? Math.sin(t * 5) * 2 : a * 5);
+        body.rotation.z = bug ? Math.sin(t * 3.1) * 0.08 : 0;
+    };
+    return root;
+}
+
 export function buildDrone(variant, opts) {
     opts = opts || {};
+    const flier = FLIERS.includes(variant) && buildFlier(variant, opts.w || (isScarab(variant) ? 153 : 213));
+    if (flier) return flier;
     const root = new THREE.Group();
     const w = opts.w || 213;
     const h = w * (DRONE_ASPECT[variant] || 0.548);
@@ -1113,6 +1157,7 @@ export function buildWalker(idx, lizardIdx, costume) {
 //   scribe  - black bob wig with a gold circlet, a papyrus scroll (the mail!)
 //   porter  - plain headcloth and a clay pot balanced on the head
 export const EGYPT_OUTFITS = ['pharaoh', 'priest', 'guard', 'scribe', 'porter'];
+export const CHARIOT_RIDERS = ['pharaoh', 'guard'], CAMEL_RIDERS = ['scribe', 'priest', 'porter'];
 const EG = { gold: 0xE8B84A, lapis: 0x2F5DA8, turq: 0x3FB8A8, carn: 0xC9524A, linen: 0xF3EBD6, wig: 0x2A1E2A, clay: 0xC0703F, hide: 0xE9D9BC };
 const egMats = {};
 function patternMat(key, draw) {
@@ -1485,7 +1530,7 @@ function meshyChariot(idx, lizardIdx) {
     const body = meshy('chariot'); body.position.y = WH - 9.8; car.add(body);
     for (const s of [-1, 1]) { const w = G(car, -89.5, WH, s * 70), m = meshy('chariotwheel'); m.position.y = -WH; w.add(m); wheels.push(w); }
     const hg = G(all, 98, 0, 0), horse = beast('horse', hg, 248);
-    const rider = egyptRider(idx, lizardIdx, idx % 2 ? 'guard' : 'pharaoh', 'stand'), floor = 74;
+    const rider = egyptRider(idx, lizardIdx, CHARIOT_RIDERS[idx % CHARIOT_RIDERS.length], 'stand'), floor = 74;
     rider.position.set(-88, 0, 0); car.add(rider);
     const { arms, torso } = rider.userData.parts;
     rider.userData.tweak = () => {
@@ -1512,7 +1557,7 @@ function meshyChariot(idx, lizardIdx) {
 }
 function meshyCamel(idx, lizardIdx) {
     const root = new THREE.Group(), all = G(root), camel = beast('camel', all, 236);
-    const rider = egyptRider(idx + 3, lizardIdx, ['scribe', 'priest', 'porter'][idx % 3], 'stand');
+    const rider = egyptRider(idx + 3, lizardIdx, CAMEL_RIDERS[idx % CAMEL_RIDERS.length], 'stand');
     const { arms, legs, torso } = rider.userData.parts, st = { t: 0 };
     rider.userData.tweak = () => {
         torso.rotation.z = -0.06 + Math.sin(st.t * 3) * 0.05;

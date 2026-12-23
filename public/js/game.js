@@ -19,7 +19,7 @@ import { BARK, BELLA, HERC, say, preLevel1Cutscene, preLevel2Cutscene, postLevel
 import { BridgeRun } from './bridgeplay.js';
 import { GalaxyRun } from './galaxyplay.js';
 import { getItem, setItem } from './storage.js';
-import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildBarklee, CAT_KINDS, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
+import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildBarklee, CAT_KINDS, FLIERS, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, MESHY_FRONT, MESHY_MID, buildWeeklyGalaxy } from './buildings3d.js';
 import { buildCruiseShip, buildContainerShip, buildBannerPlane, buildNewsChopper } from './vehicles3d.js';
@@ -329,7 +329,7 @@ function quickRestart() {
     corg.x = 100;
     score = 0;
     surviveLeft = (levelCfg().survive || 0) * 1000;
-    if (playMode === 'NORMAL' && levelCfg().lizards) spawnOpeningLizards();
+    if (playMode === 'NORMAL' && levelCfg().lizards) { if (levelCfg().survive) spawnOpeningLizards(); else lizardTimer = 4000; }
     if (playMode === 'NORMAL' && levelCfg().boss) spawnBoss();
     setupBridge();
     if (galaxy) galaxy.placeHero(corg);
@@ -920,6 +920,7 @@ function openViewer() {
             allie: [() => buildAllie(), () => buildAllie(), () => buildAllie()],
             antiques: [() => LANDMARKS.find(L => L.id === 'antiques').build()],
             newdrones: ['f', 'g', 'h', 'i', 'j'].map(v => () => buildDrone(v)),
+            fliers: FLIERS.map(v => () => buildDrone(v)),
             truck: [() => buildMailTruck(false)],
             ferret: [() => buildFerret(), () => buildFerret(), () => buildFerret()],
             lane: [() => buildCorgi({ lane: true }), () => buildCorgi()],
@@ -946,12 +947,12 @@ function openViewer() {
         };
         const lm = [...LANDMARKS, ...MESHY_FRONT, ...MESHY_MID].find(L => L.id === solo);
         const list = sets[solo] || (lm ? [() => lm.build()] : sets.corgi);
-        const sp = solo === 'lane' ? 420 : solo === 'crystalboss' || solo === 'anunnaki' || solo === 'anunnakiclassic' ? 760 : solo === 'chariot' ? 420 : solo === 'camel' ? 340 : solo === 'drones' || solo === 'newdrones' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
+        const sp = solo === 'lane' ? 420 : solo === 'crystalboss' || solo === 'anunnaki' || solo === 'anunnakiclassic' ? 760 : solo === 'chariot' ? 420 : solo === 'camel' ? 340 : solo === 'drones' || solo === 'newdrones' || solo === 'fliers' ? 230 : solo === 'corgi' || solo === 'bella' || solo === 'herc' || solo === 'allie' ? 420 : 300;
         list.forEach((make, i) => {
             const m = make();
             const holder = new THREE.Group();
             holder.add(m);
-            const isDrone = solo === 'drones' || solo === 'newdrones';
+            const isDrone = solo === 'drones' || solo === 'newdrones' || solo === 'fliers';
             holder.position.set((i - (list.length - 1) / 2) * sp, isDrone ? 150 : (solo === 'bld' || solo === 'bg' || lm || solo === 'sphinx' || solo === 'temple' || solo === 'pyramid' || solo === 'giza' || solo === 'galaxy' || solo === 'cruise' || solo === 'container' || solo === 'crystalboss' || solo === 'anunnaki' || solo === 'anunnakiclassic') ? -330 : -150, 0);
             if (solo === 'corgi' || solo === 'lane' || solo === 'newsroom') m.scale.setScalar(2.2);
             if (solo === 'pickups') m.scale.setScalar(3);
@@ -1759,6 +1760,7 @@ function runBot() {
     keys.left = !!m && m.x < corg.x - 40;
 }
 const dbgEl = params.has('debug') ? Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;top:4px;left:4px;z-index:999;background:#000a;color:#0f0;font:14px monospace;padding:4px' }) : null;
+let heights = [];
 function spawnWave(t) {
     lastSpawn = t;
     const minLane = window.isPortraitDevice ? 1 : 0;
@@ -1770,6 +1772,12 @@ function spawnWave(t) {
     lastOpenLanes = Array.from(openLanes).filter(l => l <= 2);
     const allLanes = window.isPortraitDevice ? [1, 2, 3] : [0, 1, 2, 3];
     let avail = allLanes.filter(l => !openLanes.has(l));
+    if (levelCfg().calm && playMode === 'NORMAL') {     // one flier most times, taking the heights in turn, so they come at every one
+        if (!heights.length) heights = allLanes.filter(l => l < 3).sort(() => Math.random() - 0.5);
+        const at = Math.random() < 0.8 ? heights.pop() : -1;
+        lastOpenLanes = allLanes.filter(l => l < 3 && l !== at);
+        avail = [3, at].filter(l => l >= 0);
+    }
     const canSpawnBike = score >= 8 || currentLevel > 1;
     const canSpawnBigDrone = score >= 3 || currentLevel > 1;
     const cfg = playMode === 'NORMAL' ? levelCfg() : {};
@@ -1777,17 +1785,20 @@ function spawnWave(t) {
         if (canSpawnBike && Math.random() < 0.3) obstacles.push(new Obstacle('bike'));
         avail = avail.filter(l => l !== 3);
     }
+    // a calm level (config.js) only takes in as many as there's room for
+    const calm = cfg.calm, here = calm ? obstacles.filter(o => !o.markedForDeletion && o.type !== 'javelin' && o.type !== 'parcel').length : 0;
+    if (calm) avail = avail.sort(() => Math.random() - 0.5).slice(0, Math.max(0, calm.most - here));
     if (avail.includes(3)) {
         const truckOnScreen = obstacles.some(o => o.type === 'truck' && !o.markedForDeletion);
         if (cfg.trucks && !truckOnScreen && Math.random() < 0.4) obstacles.push(new Truck());
         else if (cfg.ramps && !truckOnScreen && score > 0 && Math.random() < 0.2) obstacles.push(new StoneRamp());
-        else if (canSpawnBike && Math.random() < 0.20) obstacles.push(new Obstacle('bike'));
-        else if ((!cfg.lizards || cfg.walkers) && obstacles.filter(o => o.type === 'mailman' && !o.isLizard && !o.markedForDeletion).length < 4) {
+        else if (canSpawnBike && Math.random() < 0.20 && !(cfg.desert && obstacles.some(o => (o.type === 'bike' || o.type === 'truck') && !o.markedForDeletion))) obstacles.push(new Obstacle('bike'));   // one chariot at a time
+        else if ((!cfg.lizards || cfg.walkers) && obstacles.filter(o => o.type === 'mailman' && !o.isLizard && !o.markedForDeletion).length < (calm ? calm.walkers : 4)) {
             obstacles.push(new Obstacle('mailman')); // max 4 walkers - they share the one bottom lane
         }
         avail = avail.filter(l => l !== 3);
     }
-    if (canSpawnBigDrone && Math.random() < 0.25) {
+    if (canSpawnBigDrone && !cfg.desert && Math.random() < 0.25) {
         for (let i = minLane; i <= 1; i++) {
             if (avail.includes(i) && avail.includes(i + 1)) {
                 obstacles.push(new Obstacle('drone', i, true, canSpawnBike && Math.random() < 0.5));
@@ -1797,7 +1808,7 @@ function spawnWave(t) {
         }
     }
     avail.forEach(lane => obstacles.push(new Obstacle('drone', lane)));
-    if (Math.random() < 0.35) {
+    if (Math.random() < 0.35 * (calm ? calm.wait : 1)) {      // (fewer waves, but as much mail)
         let targetLane = lastOpenLanes[Math.floor(Math.random() * lastOpenLanes.length)];
         if (corg && (corg.hero === 'bella' || corg.hero === 'allie')) targetLane = Math.random() < 0.5 ? 2 : 1; // within double-jump reach
         if (cfg.noMail) { if (Math.random() < 0.3) bones.push(new Pickup('bone', targetLane)); }
@@ -2214,7 +2225,7 @@ function frame(t, render) {
                     if (score >= goal && !levelCompleteTriggered) onLevelComplete();
                 }
                 if (boss) boss.update(frameTime);
-                if (gameState === 'PLAY' && !cfg.boss && !cfg.galaxy && t - lastSpawn > currentObsFreq && !levelCompleteTriggered) spawnWave(t);
+                if (gameState === 'PLAY' && !cfg.boss && !cfg.galaxy && t - lastSpawn > currentObsFreq * (cfg.calm ? cfg.calm.wait : 1) && !levelCompleteTriggered) spawnWave(t);
                 if (gameState === 'PLAY' && cfg.lizards && !levelCompleteTriggered) spawnLizards(frameTime);
                 if (gameState === 'PLAY' && cfg.cats && !levelCompleteTriggered) spawnCats(frameTime);
                 if (gameState === 'PLAY' && cfg.hazards && !levelCompleteTriggered) spawnHazards(frameTime);
@@ -2461,7 +2472,7 @@ async function boot() {
     laterCast = Promise.all([loadMeshyLater(), loadRigged(true)]).then(() => { laterCast = null; });
     const moreCity = laterCast.then(loadMeshyBuildings).then(() => world.addMeshyBuildings(t => renderer.initTexture(t)));
     const moreDesert = moreCity.then(loadMeshyDesert);
-    if (['play', 'cut', 'tut', 'train', 'pick', 'credits'].some(k => params.has(k))) await laterCast;
+    if (['play', 'cut', 'tut', 'train', 'pick', 'credits', 'viewer'].some(k => params.has(k))) await laterCast;
     if (params.has('viewer') || params.has('city')) await moreDesert;   // ?city (testing): wait for them
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     setLoad(100);

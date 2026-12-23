@@ -60,6 +60,10 @@ export const MESHY_DESERT = {
 export const MESHY_LATER = { saucer: { w: 480 }, chopper: { w: 590 },
     // the desert's ramp: its high end to the left, where the chariots fly off (entities.js, StoneRamp)
     stoneramp: { w: 480, h: 240, d: 150, sink: 0.12 },
+    // what flies in the desert instead of drones (models.js, buildFlier). wing: how far out from the middle
+    // and how far up the wings are hinged, as parts of the width and the height
+    falcon: { w: 300, wing: [0.1, 0.55] }, falconnight: { w: 300, wing: [0.1, 0.55] }, ibis: { w: 295, wing: [0.1, 0.5] },
+    scarab: { w: 182 }, scarabgreen: { w: 182 }, scarabred: { w: 182 },
     // the phone booth Bark Kent changes in, and its door (newsroom3d.js hangs it)
     phonebooth: { h: 250 }, phonedoor: { h: 201 } };
 
@@ -90,6 +94,7 @@ function prepare(gltf, def, building) {
         if (building) opts.side = THREE.DoubleSide;   // a few panes and walls come inside-out
         if (p.glow) { opts.emissiveMap = p.glow; opts.emissive = 0x000000; }   // window light: glowMats turns it on after dark
         const mat = toon(p.map ? 0xffffff : p.color.getHex(), opts);
+        if (def.wing) addFlap(p.geo, def.wing, size.x * scale.x, size.y * scale.y);
         const mesh = new THREE.Mesh(p.geo, mat);
         // the outline hull needs one normal per corner, or it splits open at hard edges
         const hullGeo = new THREE.BufferGeometry();
@@ -98,6 +103,7 @@ function prepare(gltf, def, building) {
         const welded = mergeVertices(hullGeo, 0.01);
         if (building) dropInward(welded);
         welded.computeVertexNormals();
+        if (def.wing) addFlap(welded, def.wing, size.x * scale.x, size.y * scale.y);
         const hull = new THREE.Mesh(welded, outlineMaterial());
         hull.userData.isHull = true;
         mesh.userData.hasHull = true;
@@ -109,6 +115,23 @@ function prepare(gltf, def, building) {
     }
     root.userData.size = [size.x * scale.x, size.y * scale.y, size.z * scale.z];
     return root;
+}
+
+// Two shapes to blend towards, wings up and wings down: they bend at the shoulder, more towards the tips
+function addFlap(geo, [out, up], w, h) {
+    const p = geo.attributes.position, shoulder = w * out, y0 = h * up;
+    geo.morphAttributes.position = [0.75, -0.7].map(max => {
+        const a = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count; i++) {
+            const x = p.getX(i), y = p.getY(i), side = Math.sign(x) || 1, r = Math.abs(x) - shoulder;
+            a[i * 3] = x; a[i * 3 + 1] = y; a[i * 3 + 2] = p.getZ(i);
+            if (r <= 0) continue;
+            const t = Math.min(1, r / (w * 0.4)), ang = max * (0.55 + 0.45 * t) * Math.min(1, r / (w * 0.05)), c = Math.cos(ang), s = Math.sin(ang);
+            a[i * 3] = side * (shoulder + r * c - (y - y0) * s);
+            a[i * 3 + 1] = y0 + r * s + (y - y0) * c;
+        }
+        return new THREE.BufferAttribute(a, 3);
+    });
 }
 
 // Leaves out the hull's triangles that face into the building: on an inside-out pane
@@ -151,6 +174,7 @@ async function loadAll(defs, building) {
 }
 
 export const hasMeshy = (id) => protos.has(id);
+export const meshySize = (id) => protos.get(id).userData.size;
 // a fresh copy of a loaded model, or null when there isn't one
 export function meshy(id) {
     const p = protos.get(id);
