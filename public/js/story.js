@@ -155,7 +155,7 @@ export const postLevel13Cutscene = [
     say(BARK, "The scales don't hire cats. Nobody hires cats. Those cats answer to somebody else, and she's been on that throne since before there were mailboxes."),
     say(ALLIE, "Oh, dear. Not Cleocatra. We met on a cruise. She bit the captain."),
     squig("∿...?", 'chat'),
-    say(BARK, "The Great Sphynx herself. Her temple's dead ahead, and the sun's going down. She'll leap, so watch the ground. When she sits down to catch her breath, land on her. Barklee out."),
+    say(BARK, "The Great Sphynx herself. Her temple's dead ahead, and the sun's going down. She'll leap, so watch the ground, and don't just jump on her: she swats. Drop a bird on her head, or send her hairballs back. Once she's dizzy, land on her. Barklee out."),
 ];
 // After level 14: the queen naps, and the road leads down
 export const postLevel14Cutscene = [

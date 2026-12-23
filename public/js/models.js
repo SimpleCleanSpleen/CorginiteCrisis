@@ -1685,7 +1685,30 @@ function watchful(root, kind) {
 }
 // Cleocatra, the Great Sphynx (sphynx.js): 330 tall. Also walks, roars, whips her tail,
 // sits and (once) lies down.
-export const buildSphynx = () => rigged4('sphynx', 330, () => plainCat(0xE0A890, 330));
+// In the state 'swat' she rears up on her back legs (userData.rear, 0 to 1) and brings a
+// front paw round (userData.paw: 0 held high, 1 all the way down): posed joint by joint.
+export function buildSphynx() {
+    const root = rigged4('sphynx', 330, () => plainCat(0xE0A890, 330)), r = root.userData.rigged;
+    root.userData.rear = root.userData.paw = 0;
+    if (!r) return root;
+    const base = root.userData.update, Z = new THREE.Vector3(0, 0, 1), turns = [], shift = [];
+    const bend = (name, a) => { const i = r.I(name.replace('.', ''));       // (the loader drops the dots)
+        if (i >= 0) (turns[i] = turns[i] || new THREE.Quaternion()).setFromAxisAngle(Z, a); };
+    shift[r.I('hips')] = new THREE.Vector3();
+    root.userData.update = (dt, state, rate) => {
+        if (state !== 'swat') return base(dt, state, rate);
+        const k = root.userData.rear, p = root.userData.paw;
+        bend('hips', 0.75 * k); bend('spine2', 0.95 * k); bend('spine_03', 1.05 * k); bend('chest', 1.12 * k);
+        bend('neck_01', 0.8 * k); bend('neck2', 0.5 * k); bend('head', (0.3 - 0.25 * p) * k);
+        bend('tail_01', 0.35 * k); bend('tail1', 0);
+        for (const s of ['R', 'L']) { bend('rearUpr.' + s, 0.12 * k); bend('rearLwr.' + s, -0.1 * k); bend('rearHorselink.' + s, 0); bend('rearToe.' + s, 0); }
+        const a = (2.9 - 2.15 * p) * k;                         // the paw that does it
+        bend('frontUpr.R', a); bend('frontLwr.R', a + 0.25 * k); bend('frontHorselink.R', a - 0.1 * k); bend('frontToe.R', a + 0.5 * k);
+        bend('frontUpr.L', 1.0 * k); bend('frontLwr.L', 1.5 * k); bend('frontHorselink.L', 0.9 * k); bend('frontToe.L', 0.6 * k);
+        r.pose(dt, turns, null, 1, null, shift);
+    };
+    return root;
+}
 // A baby in a home-made hero suit who climbs Cap Uthoff's turret: hand over hand up to the
 // ledge, where he stands up, turns round and waves; on up to the eaves for a look back over
 // his shoulder; then a long slide down. Null until his model has loaded.
