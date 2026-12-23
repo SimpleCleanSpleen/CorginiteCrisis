@@ -12,7 +12,7 @@ import { recordRun, submitScore, fetchLeaderboard, bestFor, mergeCloudRecords, f
 import { settings, setSetting, onSettingsChange, shakeScale } from './settings.js';
 import { reportCrash, fetchCrashes } from './crashlog.js';
 import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, makeShadow, placeShadow, groundBlast, updateBlasts } from './fx.js';
-import { Obstacle, Lizard, Truck, StoneRamp, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
+import { Obstacle, Lizard, Truck, StoneRamp, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
 import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard, tutTabs } from './tutorials.js';
 import { BARK, BELLA, HERC, say, preLevel1Cutscene, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene, postLevel13Cutscene, postLevel14Cutscene } from './story.js';
@@ -2378,6 +2378,7 @@ function frame(t, render) {
                     if (!corg.ghosting && (colliderect(cRect, oRect) || (o.cartRect && colliderect(cRect, o.cartRect())))) {
                         // tower enemies (level 12): nothing happens if it's held, thrown or already falling
                         if (o.onHero && o.onHero(corg)) return;
+                        // ramp trucks and stone ramps (type 'truck') never hurt: the dogs pass in front of them, or stand on top (hero.js)
                         if (o.type === 'drone' && !o.isFalling) {
                             const isLanding = corg.velocity > 0 && (cRect.y + cRect.h * 0.5) < (oRect.y + oRect.h * 0.5);
                             if (isLanding && !corg.isDashing) {
@@ -2392,10 +2393,6 @@ function frame(t, render) {
                                     invulnTimer = 500; corg.velocity = FLAP_STRENGTH * 0.7;
                                 } else { corg.ridingDrone = o; corg.velocity = 0; }
                             } else if (corg.ridingDrone !== o && !o.step && invulnTimer <= 0 && !corg.isDashing && !(playMode === 'NORMAL' && levelCfg().boss)) hurtCorg(-5); // boss drones are stepping stones
-                        } else if (o.type === 'truck') {
-                            const sy = truckSurface(o, corg.x + corg.w / 2);
-                            const onTop = corg.onTruck === o || (sy != null && corg.y + corg.h <= sy + 26);
-                            if (!onTop && invulnTimer <= 0 && !corg.isDashing) hurtCorg(-8);
                         } else if ((o.type === 'mailman' || o.type === 'bike') && !o.pit && invulnTimer <= 0 && !corg.isDashing) hurtCorg(-8);
                         else if (o.harmful && invulnTimer <= 0 && !corg.isDashing) { o.hitHero = true; hurtCorg(-8); }
                     }
