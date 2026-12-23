@@ -1213,7 +1213,7 @@ export class RampBike extends Obstacle {
 const RAMP = { w: 480, top: 175, flat: 0.17 };       // its flat deck at the high end: that share of its length
 export class StoneRamp {
     constructor() {
-        this.type = 'truck';                // (solid, and you can stand on it)
+        this.type = 'truck';                // (you can stand on it, and it never hurts)
         this.stone = true;
         this.w = RAMP.w; this.h = RAMP.top;
         this.x = G.SCREEN_WIDTH + 60;
