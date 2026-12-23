@@ -45,7 +45,7 @@ Then open http://localhost:8000.
 | `public/js/world.js` | Street, props, building rows, day/dusk/night themes |
 | `public/js/clouds.js` | The clouds: puffy models at three depths that scroll by with the street and drift on the wind |
 | `public/js/buildings3d.js` | The 3D landmark buildings and their signs |
-| `public/js/props3d.js` | Truck, cat, dog, vans, plants, cafe tables |
+| `public/js/props3d.js` | Truck, cat, vans, plants, cafe tables |
 | `public/js/meshy.js` | Loads the Meshy-made models in `public/assets/models/` (the desert's sixteen monuments and town buildings, hydrant, mailbox, tree, bench, diner truck, mail truck body, the map's house and depot, the drone body, and the gym, church and parking garage) and, in the background after boot, 16 city buildings; the code-built versions and plain blocks are the fallback. Shop signs for them are drawn in `buildings3d.js` (`MESHY_SHOPS`) |
 | `public/js/lite.js` | Phones and tablets get half-size pictures and drop the map during levels, to stay inside iPhone memory limits (`?lite=1` / `?lite=0` to test) |
 | `public/js/title3d.js` | The 3D title on the main menu: extruded letters with a crystal O in corgi ears, drawn over the menu in the space `#title-3d` keeps free |

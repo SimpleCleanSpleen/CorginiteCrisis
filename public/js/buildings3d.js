@@ -3,7 +3,7 @@
 // Each builder returns a Group: origin at bottom-center of the facade, front at z = 0.
 import * as THREE from 'three';
 import { toon, noOutline, G, S, B, Cy, Co, Rod, Tor, Decal, addOutlines, shade } from './toon.js';
-import { buildTruck, buildCat, buildDog, buildVan, buildPlantPot, buildCafeSet } from './props3d.js';
+import { buildTruck, buildCat, buildVan, buildPlantPot, buildCafeSet } from './props3d.js';
 import { meshy } from './meshy.js';
 import { pictureCanvas } from './lite.js';
 
@@ -789,11 +789,8 @@ export function buildMegs() {
     panel(cafe, 30, 70, 4, 0x7A4A3E, doorTex, 4, 36, 5, 0.9);
     const mm = canvasTex(640, 128, (c, w, h) => { frame(c, w, h, '#F6E3AA', '#6E4A3A', 12); text(c, "MOCHA MATT'S", w / 2, h / 2 + 4, w - 50, 86, '800 {s}px Rubik', '#6E4A3A'); });
     panel(cafe, 170, 32, 8, 0x6E4A3A, mm, 0, fh + 12, 8);
-    const board = G(cafe, -116, 0, 30);
-    const b1 = B(board, 0x2E2A2A, 26, 40, 3, 0, 20, 0); b1.rotation.x = -0.15;
-    // sidewalk seating on the left, and the black dog by the cafe
+    // sidewalk seating on the left
     buildCafeSet(g, -250, 0, 40); buildCafeSet(g, -190, 0, 50);
-    const dog = buildDog(); dog.position.set(40, 0, 40); dog.rotation.y = 0.3; g.add(dog);
     // artist signature
     const sig = canvasTex(256, 64, (c, w, h) => { text(c, 'UNCA G', w / 2, h / 2, w - 20, 44, '{s}px VT323', '#3A2222'); });
     const sp = new THREE.Mesh(new THREE.PlaneGeometry(40, 10), noOutline(ttoon(sig, { transparent: true, alphaTest: 0.4 })));
@@ -1728,6 +1725,8 @@ export function dressMeshy(id, shop) {
         const pw = w * (o.side ? size.z : size.x), ph = h * size.y;
         const tex = typeof what === 'string' ? lettering(what, pw, ph, o) : what();
         const mat = noOutline(ttoon(tex, { transparent: typeof what === 'string' || !!o.clear, alphaTest: typeof what === 'string' || o.clear ? 0.35 : 0, emissive: 0x000000, emissiveMap: tex }));
+        // drawn over whatever is just behind it (Meg's billboard has its posts poking through)
+        if (o.over) Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -1200 });
         glowMats.push({ mat, intensity: o.glow || 0.6 });
         for (const s of o.side ? [-1, 1] : [0]) {
             const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), mat);
@@ -1742,7 +1741,7 @@ export function dressMeshy(id, shop) {
                 if (pts.length < 10) continue;
                 const l = pts[0], r = pts[pts.length - 2], slope = (r.z - l.z) / (r.x - l.x), mid = (l.x + r.x) / 2;
                 const out = Math.max(...pts.map(q => q.z - slope * (q.x - mid)));
-                m.position.set(mid, at(0, y, 0).y, out + 1.5); m.rotation.y = -Math.atan(slope);
+                m.position.set(mid, at(0, y, 0).y, out + (o.out || 1.5)); m.rotation.y = -Math.atan(slope);
             }
             extra.add(m);
         }
@@ -1771,14 +1770,12 @@ const newChurch = () => dressMeshy('church', { wall: 0.86, signs: [
     j.position.copy(at(0.4, 0.945, 0.81)); j.userData.noHull = true; g.add(j);
 } });
 const newMegs = () => dressMeshy('megs', { wall: 0.966, signs: [
-    [() => canvasTex(640, 400, (c, w, h) => { c.fillStyle = '#F9E6B4'; c.fillRect(0, 0, w, h); ["MEG'S", 'GREEN', 'PARKING'].forEach((l, i) => text(c, l, w / 2, 74 + i * 128, w - 70, 122, '800 {s}px Rubik', OUT)); }), 0.497, 0.915, 0.285, 0.147, {}],
+    [() => canvasTex(640, 392, (c, w, h) => { c.fillStyle = '#F9E6B4'; c.fillRect(0, 0, w, h); ["MEG'S", 'GREEN', 'PARKING'].forEach((l, i) => text(c, l, w / 2, 76 + i * 122, w - 60, 122, '800 {s}px Rubik', OUT)); }), 0.4903, 0.9065, 0.306, 0.176, { out: 3, over: true }],   // fills the billboard inside its frame
     ["MOCHA MATT'S", 0.72, 0.15, 0.25, 0.035, { col: '#6E4A3A', font: '800 {s}px Rubik' }],
 ], more: (g, at) => {
     const f = at(0, 0, 0.966).z;                // the pavement in front, as it always was
     const spot = (o, x, z) => { o.position.x += at(x, 0, 0).x; o.position.z += f + z; };
     for (const [x, z] of [[0.1, 40], [0.2, 50]]) { const c = G(g); buildCafeSet(c, 0, 0, 0); spot(c, x, z); }
-    const dog = buildDog(); dog.rotation.y = 0.3; g.add(dog); spot(dog, 0.56, 44);
-    const board = G(g); B(board, 0x2E2A2A, 26, 40, 3, 0, 20, 0).rotation.x = -0.15; spot(board, 0.47, 30);
     const sig = canvasTex(256, 64, (c, w, h) => { text(c, 'UNCA G', w / 2, h / 2, w - 20, 44, '{s}px VT323', '#3A2222'); });
     const sp = new THREE.Mesh(new THREE.PlaneGeometry(40, 10), noOutline(ttoon(sig, { transparent: true, alphaTest: 0.4 })));
     sp.rotation.x = -Math.PI / 2; sp.position.y = 1; sp.userData.noHull = true; g.add(sp); spot(sp, 0.5, 46);
