@@ -542,6 +542,8 @@ export const LIZARD_SKINS = [
 // KING KOMODZILLA (level 12) and the Postmaster General (level 6) have models of their own
 const KING_SKIN = { model: 'komodzilla', skin: 0x8E9B4E, belly: 0xEADFA0, eye: 0xE8553C, spike: 0x6B7538 };
 
+// the parcel one of them carries: front to back, high, wide
+const BOX = { x: 34, y: 28, z: 46 };
 // how far these legs go for each radian of their swing: walking, and creeping along bent low
 const STEP = 40, CREEP = 30;
 export function buildHuman(o, opts) {
@@ -608,9 +610,10 @@ export function buildHuman(o, opts) {
         B(propObj, 0xFFF8EA, 1, 26, 20, 1.6, -2, 0);
         const pen = Cy(propObj, 0xDA6A5C, 1.4, 1.4, 22, 2.5, -2, 10); pen.rotation.x = 0.2;
     } else if (o.prop === 'parcel') {
-        propObj = G(torso, torsoR + 14, 36, 0);
-        B(propObj, 0xC9A06A, 24, 22, 30, 0, 0, 0);
-        B(propObj, 0xE8D8A8, 24.5, 4, 30.5, 0, 0, 0);
+        propObj = G(torso, torsoR + 21, 42, 0);
+        B(propObj, 0xC9A06A, BOX.x, BOX.y, BOX.z, 0, 0, 0);
+        B(propObj, 0xE8D8A8, 7, BOX.y + 0.6, BOX.z + 0.6, 0, 0, 0);          // tape, over the top and down the sides
+        for (const s of [-1, 1]) B(propObj, 0xFFF8EA, 9, 8, 0.6, -10, 5, s * (BOX.z / 2 + 0.1));      // an address label
     }
     // head
     Cy(torso, skin, 7, 8, 12, 2, 70, 0);
@@ -957,7 +960,7 @@ function dressCarrier(root, o, lz, usual) {
     else if (tongue) { tongue.position.set(def.tongue[0], def.tongue[1], 0); tongue.scale.set(0.01, inner, inner); r.pin(tongue, MX + 'Head'); }
     if (propObj) {
         propObj.parent.remove(propObj);
-        if (!lz) { propObj.position.set(id === 'pablo' ? 0.25 : 0.2, 0.56, 0); propObj.scale.setScalar(inner); r.pin(propObj, MX + 'Spine2'); }
+        if (!lz) { propObj.position.set(0.2, 0.56, 0); propObj.scale.setScalar(inner); r.pin(propObj, MX + 'Spine2'); }
     }
     const pose = root.userData.update, turns = [];
     root.userData.climbTravel = r.travel * k;
@@ -1050,10 +1053,12 @@ function dressDog(id, root, rig, W, H, { body, head, legs, ears, tail, keep, rat
     return true;
 }
 
-// Keeps both of his hands on the cart's handle, however he leans and bobs along: after his
-// walk has been posed, each arm is bent at the elbow so that its wrist comes to the bar.
-const HANDLE = { x: 69, y: 101, z: 17 };
-function holdHandle(root, r) {
+// Keeps both hands on something, however he leans and bobs along: after his walk has been
+// posed, each arm is bent at the elbow so that its wrist comes to where it's wanted.
+// hold: for each hand (s: 1 the right, -1 the left), wrist(s, out) says where, in the root's
+// space; fingers(s) and palm(s) which way those face; elbow: which way that points.
+// Call what it gives back through unsquashed().
+function holdOn(root, r, hold) {
     const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
     const arms = [], m = new THREE.Matrix4();
     // fingers along f, palm toward n (squared up to f)
@@ -1061,9 +1066,9 @@ function holdHandle(root, r) {
     for (const [side, s] of [['Right', 1], ['Left', -1]]) {
         const [up, fore, hand] = ['Arm', 'ForeArm', 'Hand'].map(n => r.obj.getObjectByName(MX + side + n));
         if (!up || !fore || !hand) continue;
-        // the hand over the bar, palm down (at rest the arms are held out, palms to the floor)
+        // (at rest the arms are held out, palms to the floor)
         const lies = facing(r.at(MX + side + 'Hand').sub(r.at(MX + side + 'ForeArm')), new THREE.Vector3(0, -1, 0));
-        const grip = facing(new THREE.Vector3(0.8, -0.6, -s * 0.12), new THREE.Vector3(-0.6, -0.8, 0)).multiply(lies.invert()).multiply(r.rest(MX + side + 'Hand'));
+        const grip = facing(hold.fingers(s), hold.palm(s)).multiply(lies.invert()).multiply(r.rest(MX + side + 'Hand'));
         arms.push({ up, fore, hand, s, grip });
     }
     const A = V(), E = V(), H = V(), T = V(), dir = V(), pole = V(), from = V(), to = V(), q = Q(), w = Q(), p = Q(), rootQ = Q();
@@ -1075,22 +1080,57 @@ function holdHandle(root, r) {
         bone.updateWorldMatrix(false, true);
     };
     return () => {
-        root.updateWorldMatrix(true, true);
         root.getWorldQuaternion(rootQ);
         for (const { up, fore, hand, s, grip } of arms) {
             up.getWorldPosition(A); fore.getWorldPosition(E); hand.getWorldPosition(H);
             const a = A.distanceTo(E), b = E.distanceTo(H);
-            // the wrist sits just behind the bar and above it, the palm on top
-            root.localToWorld(T.set(HANDLE.x - 9, HANDLE.y + 10.5, s * HANDLE.z));
+            root.localToWorld(hold.wrist(s, T));
             dir.copy(T).sub(A);
             const c = Math.min(dir.length(), (a + b) * 0.995), x = (a * a - b * b + c * c) / (2 * c), h = Math.sqrt(Math.max(0, a * a - x * x));
             dir.normalize();
-            pole.set(-0.2, -1, s * 0.35).applyQuaternion(rootQ).addScaledVector(dir, -pole.dot(dir)).normalize();
+            pole.set(hold.elbow[0], hold.elbow[1], s * hold.elbow[2]).applyQuaternion(rootQ).addScaledVector(dir, -pole.dot(dir)).normalize();
             to.copy(dir).multiplyScalar(x).addScaledVector(pole, h); from.copy(E).sub(A); aim(up);
             fore.getWorldPosition(E); hand.getWorldPosition(H);
             from.copy(H).sub(E); to.copy(T).sub(E); aim(fore);
             hand.quaternion.copy(fore.getWorldQuaternion(p).invert().multiply(rootQ).multiply(grip));
         }
+    };
+}
+// Runs fn with root taken out of whatever it's in: on the street everyone is slimmed front to
+// back (see entities.js), and turning bones inside that would send the hands astray.
+function unsquashed(root, fn) {
+    const parent = root.parent;
+    root.parent = null;
+    root.updateWorldMatrix(false, true);
+    fn();
+    root.parent = parent;
+}
+// Both hands on the cart's handle: each wrist just behind the bar and above it, palm down on top.
+const HANDLE = { x: 69, y: 101, z: 17 };
+const holdHandle = (root, r) => holdOn(root, r, {
+    wrist: (s, out) => out.set(HANDLE.x - 9, HANDLE.y + 10.5, s * HANDLE.z),
+    fingers: (s) => new THREE.Vector3(0.8, -0.6, -s * 0.12), palm: () => new THREE.Vector3(-0.6, -0.8, 0),
+    elbow: [-0.2, -1, 0.35],
+});
+// A parcel in his arms: it rides against his belly, rising and falling with his chest, and
+// his hands are flat under it, one toward each side. at: how far it is from his spine.
+const CARRY = { x: 46, y: -4 };
+function holdParcel(root, r, box) {
+    const spine = r.obj.getObjectByName(MX + 'Spine2');
+    if (!spine) return null;
+    root.add(box);
+    box.rotation.set(0, 0, 0);
+    box.scale.setScalar(1);
+    const hands = holdOn(root, r, {
+        wrist: (s, out) => out.set(box.position.x - 8, box.position.y - BOX.y / 2 - 5, s * (BOX.z / 2 - 1)),
+        fingers: (s) => new THREE.Vector3(1, 0.05, -s * 0.35), palm: () => new THREE.Vector3(0, 1, 0),
+        elbow: [-0.6, -1, 0.5],
+    });
+    return () => {
+        if (!box.visible) return;           // (dropped: his arms are busy with something else)
+        root.worldToLocal(spine.getWorldPosition(box.position));
+        box.position.x += CARRY.x; box.position.y += CARRY.y; box.position.z = 0;
+        hands();
     };
 }
 
@@ -1151,11 +1191,13 @@ export function buildWalker(idx, lizardIdx, costume) {
     } else fitBottom(root, holder, 150, 182);
     const roll = o.prop === 'push' && !lz ? giveCart(root) : null;
     const grab = roll && human.userData.rigged ? holdHandle(root, human.userData.rigged) : null;
+    const carry = o.prop === 'parcel' && !lz && human.userData.rigged ? holdParcel(root, human.userData.rigged, human.userData.parts.propObj) : null;
+    if (carry) unsquashed(root, carry);
     root.userData.human = human;
     // climbing: climbRate in (rounds a second), climbSurge / climbSway out; climbTravel: how far a round goes
     const u = root.userData, hu = human.userData;
     u.climbTravel = (hu.climbTravel || 0) * holder.scale.x;
-    u.update = (dt, state) => { const over = hu.stepped = stepped(root); hu.climbRate = u.climbRate; hu.update(dt, state || 'walk'); u.climbSurge = hu.climbSurge; u.climbSway = hu.climbSway; if (roll && (!state || state === 'walk')) { roll(dt, over); if (grab) grab(); } };
+    u.update = (dt, state) => { const over = hu.stepped = stepped(root); hu.climbRate = u.climbRate; hu.update(dt, state || 'walk'); u.climbSurge = hu.climbSurge; u.climbSway = hu.climbSway; if (roll && (!state || state === 'walk')) { roll(dt, over); if (grab) unsquashed(root, grab); } if (carry) unsquashed(root, carry); };
     addOutlines(root);
     return root;
 }
