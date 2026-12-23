@@ -1176,11 +1176,7 @@ function openMap(opts) {
 function updateDevButtonVisibility() {
     updateBellaTutButtons();
     $('dev-start-btn').style.display = (account.isDev || params.has('dev')) ? '' : 'none'; // dev account only
-    $('padtest-btn').style.display = (account.isDev || params.has('dev')) ? '' : 'none';
-    // the old level list: dev only now (PLAY opens the overworld map)
-    const lv = account.isDev || params.has('dev');
-    $('level-select-btn').style.display = lv ? '' : 'none';
-    const mg = $('menu-grid'); if (mg) mg.className = 'menu-grid ' + (lv ? 'three' : 'two');   // the controller test page (padtest.html), dev account only
+    $('padtest-btn').style.display = (account.isDev || params.has('dev')) ? '' : 'none';   // the controller test page (padtest.html), dev account only
     // Classic 2D unlocks once every current level is beaten
     const classic = account.isDev || account.maxLevelBeaten >= TOTAL_LEVELS;
     $('classic-btn').style.display = classic ? '' : 'none';
@@ -1328,7 +1324,6 @@ function startAllieTraining() { trainingMode = 'allie'; startGame('TUTORIAL', nu
 function startThrowTraining() { trainingMode = 'throw'; startGame('TUTORIAL', null, ['throwball', 'throwenemy']); }
 // PLAY: training first if it hasn't been cleared yet
 addBtnListener('start-btn', playMain);
-addBtnListener('level-select-btn', () => { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); });
 addBtnListener('pick-back-btn', initMenu);
 addBtnListener('level-back-btn', () => { levelMenu.style.display = 'none'; startMenu.style.display = 'flex'; });
 // Sign-in opens a Google popup, and phones only allow popups from a real tap (click),
@@ -2556,6 +2551,7 @@ async function boot() {
     else if (params.has('board')) $('score-btn').click();
     else if (params.has('ctl')) { noteDevice(params.get('ctl')); openControls('MENU'); }
     else if (params.has('pick')) showHeroPick(parseInt(params.get('pick'), 10) || 11);
+    // the old level list, only by its address now (PLAY opens the overworld map)
     else if (params.has('levels')) { startMenu.style.display = 'none'; levelMenu.style.display = 'flex'; updateLevelSelectUI(); }
     else if (params.has('devenemy')) startGame('DEV', params.get('devenemy'));
     if (params.has('sim')) {

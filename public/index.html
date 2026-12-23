@@ -58,15 +58,12 @@
     <!-- title screen -->
     <div id="start-menu" class="menu-overlay">
         <h1 id="title-3d" aria-label="CorginiteCrisis"></h1>   <!-- (drawn by title3d.js) -->
-        <button class="ui-box menu-btn primary play-btn" id="start-btn">PLAY<span class="btn-sub" id="play-sub">Training</span></button>
-        <div class="menu-grid two" id="menu-grid">
-            <!-- PLAY opens the overworld map; the old level list is only shown to the dev account -->
-            <button class="ui-box menu-btn" id="level-select-btn" style="display: none;">LEVELS</button>
+        <div class="menu-stack">
+            <!-- PLAY opens the overworld map, where levels are picked -->
+            <button class="ui-box menu-btn primary play-btn" id="start-btn">PLAY<span class="btn-sub" id="play-sub">Training</span></button>
             <button class="ui-box menu-btn" id="score-btn">LEADERBOARD</button>
             <button class="ui-box menu-btn" id="settings-btn">SETTINGS</button>
-        </div>
-        <div class="menu-row">
-            <button class="ui-box menu-btn small google" id="login-btn">CONNECT GOOGLE</button>
+            <button class="ui-box menu-btn google" id="login-btn">CONNECT GOOGLE</button>
         </div>
         <div class="menu-foot" id="account-line"></div>
         <div id="homescreen-tip">📲 For fullscreen on iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b></div>
