@@ -90,7 +90,7 @@ export const postLevel8Cutscene = [
     say(BELLA, "Ma'am. Respectfully. That is SO 1890s."),
     say(ALLIE, "I've watched those scaly postmen from my window for simply ages, skulking about with their lanterns and their dreadful little flying contraptions. Whatever are those buzzing things?"),
     say(BARK, "Drones, ma'am. Lady Allie, the scales are bringing out sorting beams and express vans next. We could use a dog who can walk through walls."),
-    say(ALLIE, "Walk through them? Darling, I GLIDE through them. Press SHIFT and I'll go all ghostly. Nothing can touch me for a moment. Then I need a little breather. I am over a hundred, you know."),
+    say(ALLIE, "Walk through them? Darling, I GLIDE through them. Press SHIFT and I'll go all ghostly. Nothing can touch me for a moment. Then I pop back with a BOO! that would curl your whiskers, and need a little breather. I am over a hundred, you know."),
     say(HERC, "Hmph. Finally, somebody older than me."),
     say(ALLIE, "Oh, you sweet thing. Shall we have a spot of tea first? No? Right then. Tally-ho!"),
 ];

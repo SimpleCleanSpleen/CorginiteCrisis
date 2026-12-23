@@ -107,19 +107,29 @@ export function groundBlast(cx, obsArray) {
     G.cam.shake = Math.max(G.cam.shake, 12);
     if (G.gameState === 'PLAY') sfx.boom();
 }
+// Lady Allie's BOO!: a ghostly ring that bursts out round her, facing the player
+export function booBlast(px, py, R) {
+    const ring = new THREE.Mesh(ringGeo, noOutline(new THREE.MeshBasicMaterial({ color: 0x9FD8FF, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })));
+    ring.position.set(wx(px), wy(py), 36);
+    G.actors.add(ring);
+    blastRings.push({ ring, t: 0, R });          // (no flash: it would hide her)
+    spawnParticles(px, py, ['#CFEFFF', '#9FD8FF', '#FFFFFF'], 22);
+}
 export function updateBlasts(dtSec) {
     for (const b of blastRings) {
         b.t += dtSec;
         const k = Math.min(1, b.t / 0.35);
         b.ring.scale.setScalar(b.R * (0.2 + 0.8 * k));
         b.ring.material.opacity = 0.9 * (1 - b.t / 0.6);
+        if (!b.flash) continue;
         b.flash.scale.setScalar(20 + 140 * k);
         b.flash.material.opacity = Math.max(0, 0.7 * (1 - b.t / 0.3));
     }
     for (let i = blastRings.length - 1; i >= 0; i--) {
         if (blastRings[i].t > 0.6) {
             const b = blastRings[i];
-            G.actors.remove(b.ring, b.flash); b.ring.material.dispose(); b.flash.material.dispose();
+            G.actors.remove(b.ring); b.ring.material.dispose();
+            if (b.flash) { G.actors.remove(b.flash); b.flash.material.dispose(); }
             blastRings.splice(i, 1);
         }
     }

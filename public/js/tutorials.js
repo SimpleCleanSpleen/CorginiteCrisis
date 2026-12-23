@@ -56,6 +56,11 @@ export function tutCard(type, dev) {
             'Then she needs a breather before she can do it again, so <b>time it</b>.',
             'A Sorting Beam is far too tall to jump. Ghost just as it reaches you.',
         ], 'ghost through 3 Sorting Beams.'),
+        allieboo: () => card('BOO!', [
+            'When Lady Allie stops being a ghost, she comes back with a <b>BOO!</b> that knocks out everything close to her, on both sides.',
+            `Press ${L.dash} to ghost, slip in among them, then press ${L.dash} <b>again</b> to BOO! early.`,
+            'It scares carriers, bikes, lizards and drones. Vans and beams don\'t scare.',
+        ], 'BOO! 3 targets.'),
         allievan: () => card('THE EXPRESS VAN', [
             'Listen for the <b>HONK HONK</b>. The Express Van never stops, and its lizard tower reaches the sky.',
             'You can\'t jump it and you can\'t outrun it. Ghost right before it hits.',
