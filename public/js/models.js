@@ -545,7 +545,7 @@ const KING_SKIN = { model: 'komodzilla', skin: 0x8E9B4E, belly: 0xEADFA0, eye: 0
 // the parcel one of them carries: front to back, high, wide
 const BOX = { x: 34, y: 28, z: 46 };
 // how far these legs go for each radian of their swing: walking, and creeping along bent low
-const STEP = 40, CREEP = 30;
+const STEP = 28, CREEP = 30;
 export function buildHuman(o, opts) {
     opts = opts || {};
     const lz = opts.lizard || null;
