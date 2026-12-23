@@ -229,9 +229,11 @@ export class Credits {
     drone(act, kind, o, w = 160) {
         const m = buildDrone(kind);
         this.fit(m, w);
-        // where a rider's feet go: just below the top, like riding one in-game
-        const bb = new THREE.Box3().setFromObject(m);
-        m.userData.deck = bb.max.y - (bb.max.y - bb.min.y) * 0.36;
+        // where a rider's feet go: the top of the box itself, felt for from above, in the middle
+        m.updateMatrixWorld(true);
+        const down = new THREE.Raycaster(new THREE.Vector3(0, 1000, 0), new THREE.Vector3(0, -1, 0));
+        const top = down.intersectObject(m, true).find(h => !h.object.userData.isHull);
+        m.userData.deck = top ? top.point.y : 0;
         return this.add(m, Object.assign({ act, z: -10, bob: [2.2, 36, 1.7] }, o));
     }
 
@@ -323,14 +325,14 @@ export class Credits {
         const act = {};
         const ride = this.drone(act, 'f', { x: 1100, y: 150, vx: -330, yaw: 0.35 }, 190);
         const deck = () => ride.y + ride.m.userData.deck + Math.sin(this.t * ride.bob[0] + ride.bob[2]) * ride.bob[1];
-        const c = Object.assign(this.hero('corg', { x: ride.x, y: deck(), face: -1, riding: true, state: 'stand' }), { act });
+        const c = Object.assign(this.hero('corg', { x: ride.x, y: deck(), z: ride.z, face: -1, riding: true, state: 'stand' }), { act });      // (stands in the middle of it, the near rotors in front of him)
         let jumped = false;
         act.update = (dt, t) => {
             if (!jumped) {
                 c.x = ride.x; c.y = deck();
                 c.state = 'stand';
                 if (ride.x < -380) {
-                    jumped = true; c.riding = false;
+                    jumped = true; c.riding = false; c.z = 30;
                     c.vx = -260; c.vy = 700; c.grav = 2400; c.flip = 0.55;
                     this.say('WHEEE!', c.x, c.y + 120);
                     sfx.jump();
