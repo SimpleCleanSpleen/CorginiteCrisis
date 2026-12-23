@@ -53,19 +53,6 @@ export function buildCat(color, patch) {
     return g;
 }
 
-export function buildDog() {
-    const g = new THREE.Group();
-    const K = 0x2E2A2E;
-    S(g, K, 14, 20, 12, 0, 22, 0);
-    S(g, K, 10, 9, 9, 6, 46, 0);
-    S(g, K, 8, 5, 6, 16, 43, 0);
-    for (const s of [-1, 1]) { const e = S(g, K, 3, 8, 4, 2, 50, s * 8); e.rotation.x = s * 0.5; }
-    B(g, 0xC9645A, 3, 3, 16, 6, 37, 0);
-    Cy(g, K, 3, 3, 20, 8, 10, 6); Cy(g, K, 3, 3, 20, 8, 10, -6);
-    const tail = Cy(g, K, 2, 1.5, 18, -14, 10, 0); tail.rotation.z = 1.1;
-    return g;
-}
-
 export function buildPlantPot(parent, x, y, z) {
     const g = G(parent, x, y, z);
     Cy(g, 0xC9645A, 10, 8, 16, 0, 8, 0);
