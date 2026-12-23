@@ -36,6 +36,18 @@ for (const [name, spec] of Object.entries(clips)) {
         if (path !== 'rotation' && !(path === 'translation' && /hips/i.test(bone))) continue;
         tracks.push({ bone, path, t: c.getSampler().getInput().getArray(), v: c.getSampler().getOutput().getArray(), n: path === 'rotation' ? 4 : 3 });
     }
+    // several actions in one file come with the whole skeleton turned a quarter-turn: put that into the hips
+    for (const k of tracks) {
+        if (!/hips/i.test(k.bone)) continue;
+        const up = (n) => n.getParentNode()?.getRotation() || [0, 0, 0, 1], [x, y, z, w] = up(nodes.get(k.bone));
+        const hips = from.listChannels().map(c => c.getTargetNode()).find(n => n.getName() === k.bone), q = mul([-x, -y, -z, w], up(hips));
+        if (Math.abs(q[3]) > 0.9999) continue;
+        k.v = k.v.slice();
+        for (let i = 0; i < k.v.length; i += k.n) {
+            const v = Array.from(k.v.slice(i, i + k.n));
+            k.v.set(k.n === 4 ? mul(q, v) : mul(mul(q, [...v, 0]), [-q[0], -q[1], -q[2], q[3]]).slice(0, 3), i);
+        }
+    }
     const end = Math.max(...tracks.map(k => k.t[k.t.length - 1])), FPS = 24;
     let t0 = 0, t1 = end;
     if (mode === 'loop') {
@@ -76,6 +88,9 @@ await doc.transform(resample(), dedup(), quantize({ pattern: /^(NORMAL|TEXCOORD|
     textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [+size, +size], quality: 88 }));
 await io.write(out, doc);
 
+function mul([a, b, c, d], [x, y, z, w]) {
+    return [d * x + a * w + b * z - c * y, d * y - a * z + b * w + c * x, d * z + a * y - b * x + c * w, d * w - a * x - b * y - c * z];
+}
 function at(k, t) {
     let i = 0;
     while (i < k.t.length - 2 && k.t[i + 1] < t) i++;

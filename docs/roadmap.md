@@ -62,6 +62,10 @@ level 12, then the ending, then the credits.
    - Turned down: jackal-headed couriers (the villains stay reptiles, plus the cats, because
      cats versus dogs), a scarab boss.
    - Pictures for these: `gemini-egypt-refs-2.md`.
+   - Models made from them, waiting in `public/assets/models/` for the level that uses them:
+     `mummytall` and `mummyround` (rigged; clips `walk`, `cast`, `fling`), `cobra`, `viper`, `asp`,
+     `snakehole`. The viper and the asp are straight, for the game to bend; the cobra rears up
+     and its tail curls round behind, to be kept down in the hole.
 4. **Cave**: the end of the desert leads into a cave with a dark blue and purple
    upside-down city. Boss: a crystal boss. Assets in `underworld3d.js`:
    - city buildings hanging roof-down from the cave roof, with neon windows,

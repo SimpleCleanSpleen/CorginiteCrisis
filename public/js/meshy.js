@@ -62,8 +62,8 @@ export const MESHY_LATER = { saucer: { w: 480 }, chopper: { w: 590 },
     stoneramp: { w: 480, h: 240, d: 150, sink: 0.12 },
     // what flies in the desert instead of drones (models.js, buildFlier). wing: how far out from the middle
     // and how far up the wings are hinged, as parts of the width and the height
-    falcon: { w: 300, wing: [0.1, 0.55] }, falconnight: { w: 300, wing: [0.1, 0.55] }, ibis: { w: 295, wing: [0.1, 0.5] },
-    scarab: { w: 182 }, scarabgreen: { w: 182 }, scarabred: { w: 182 },
+    falcon: { v: 2, w: 300, wing: [0.1, 0.55] }, falconnight: { v: 2, w: 300, wing: [0.1, 0.55] }, ibis: { v: 2, w: 295, wing: [0.1, 0.5] },
+    scarab: { v: 2, w: 182 }, scarabgreen: { v: 2, w: 182 }, scarabred: { v: 2, w: 182 },
     // the phone booth Bark Kent changes in, and its door (newsroom3d.js hangs it)
     phonebooth: { h: 250 }, phonedoor: { h: 201 } };
 
