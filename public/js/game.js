@@ -113,7 +113,7 @@ const setters = {
 for (const k of Object.keys(shared)) Object.defineProperty(G, k, { get: shared[k], set: setters[k] || (() => { throw new Error('G.' + k + ' is read-only'); }), enumerable: true });
 // scroll: how fast the ground goes by, px a frame (it stays put on the tower and in Cleocatra's
 // temple). groundDx: how far it has gone by since the last frame.
-Object.defineProperty(G, 'scroll', { get: () => galaxy || (desert && boss) ? 0 : BACKGROUND_SCROLL_SPEED * 1.15 });
+Object.defineProperty(G, 'scroll', { get: () => credits ? credits.scroll : galaxy || (desert && boss) ? 0 : BACKGROUND_SCROLL_SPEED * 1.15 });
 G.groundDx = 0;
 Object.assign(G, { actors, cam, scene, camera, levelCfg: () => levelCfg(), lizardsActive: () => lizardsActive(), tutorialProgressHUD });
 // camera shake and hit-pause both honour the player's settings

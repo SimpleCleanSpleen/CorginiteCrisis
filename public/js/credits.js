@@ -24,8 +24,11 @@ import { disposeModel } from './toon.js';
 import { heroModelScale } from './config.js';
 import { setGhostLook, ghostFlicker } from './hero.js';
 import { sfx } from './sfx.js';
+import { G } from './state.js';
+import { SIDE_ON } from './fx.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = Math.PI + 0.3;
+const STREET_SPEED = 3.2;       // px a frame, when the street goes by
 const ROLL_SPEED = 56;          // px per second (UI space)
 const ACT_ORDER = ['parade', 'shift', 'chase', 'night', 'surf', 'desert', 'queen', 'king', 'saucer', 'conga', 'balls'];
 
@@ -47,6 +50,7 @@ export class Credits {
             .map(([m, h]) => { const old = m.scale.x; m.scale.setScalar(heroModelScale(h)); return [m, old]; });
         this.actors = [];
         this.sprites = [];
+        this.scroll = 0;            // the street stands still, or they'd slide about on it; it only goes by when an act is up in the air (act.aloft)
         this.act = null; this.actIdx = Math.max(0, ACT_ORDER.indexOf(first)); this.actT = 0;
         this.box = $('credits');
         this.roll = $('credits-roll');
@@ -85,6 +89,8 @@ export class Credits {
 
         this.actT += dt;
         if (this.act && this.act.update(dt, this.actT)) this.endAct();
+        this.scroll += ((this.act && this.act.aloft ? STREET_SPEED : 0) - this.scroll) * Math.min(1, dt * 2.5);
+        if (this.scroll < 0.02) this.scroll = 0;
         this.updateActors(dt);
         for (const s of this.sprites) {
             s.t += dt;
@@ -128,7 +134,7 @@ export class Credits {
     }
     updateActors(dt) {
         for (const a of this.actors) {
-            a.x += a.vx * dt;
+            a.x += a.vx * dt - (a.lies ? G.groundDx : 0);
             if (a.grav) {
                 a.vy -= a.grav * dt;
                 a.y += a.vy * dt;
@@ -152,7 +158,14 @@ export class Credits {
             if (m.userData.update) {
                 let st = a.state;
                 if (a.hero && a.y > GROUND_Y + 1 && !a.riding && a.state !== 'ghost') st = a.flip > 0 ? 'flip' : a.vy > 0 ? 'jump' : 'fall';
-                m.userData.update(dt, st);
+                // their feet and wheels go by as much ground as they cover
+                const over = a.wasX == null || Math.abs(a.x - a.wasX) > 150 ? 0 : a.x - a.wasX + G.groundDx;
+                a.wasX = a.x;
+                if (a.truck) m.userData.update(dt, dt > 0 ? -over / dt / 60 : 0);
+                else {
+                    m.userData.stepped = over * a.face / SIDE_ON;
+                    m.userData.update(dt, st === 'walk' && !over ? 'idle' : st);
+                }
             }
             if (a.pilot) a.pilot.userData.update(dt, 'sit');
         }
@@ -191,7 +204,7 @@ export class Credits {
             if (c.x > -500 + flips * 380 && flips < 3) { flips++; this.hop(c, 900, true); }
             if (b.x > -160 && said === 0) { said = 1; this.hop(b, 820, false); this.say(['SLAY!', 'YAAAS!', 'BORK!'][Math.floor(Math.random() * 3)], b.x + 60, GROUND_Y + 190); }
             if (h.x > 40 && said === 1) { said = 2; h.vx = 0; h.state = 'glide'; this.say('HMPH.', h.x + 40, GROUND_Y + 150, 'grump'); }
-            if (said === 2 && t > 7.2) { said = 3; h.vx = 520; h.state = 'walk'; }
+            if (said === 2 && t > 7.2) { said = 3; h.vx = 440; h.state = 'walk'; }
             // Allie drifts along as a ghost for a bit, then lands with a curtsy
             if (ghost === 0 && al.x > -500) { ghost = 1; setGhostLook(al.m, true); al.state = 'ghost'; al.y = GROUND_Y + 60; sfx.ghost(); this.say('Tally-ho!', al.x + 60, GROUND_Y + 220, 'allie'); }
             if (ghost === 1 && al.x > 150) { ghost = 2; setGhostLook(al.m, false); al.state = 'walk'; al.y = GROUND_Y; sfx.unghost(); }
@@ -203,7 +216,7 @@ export class Credits {
 
     act_chase() {
         const act = {};
-        const liz = [0, 1, 2, 3].map(i => Object.assign(this.lizard(i, { x: -1000 - i * 150, vx: 210, face: 1 }), { act }));
+        const liz = [0, 1, 2, 3].map(i => Object.assign(this.lizard(i, { x: -1000 - i * 150, vx: 190, face: 1 }), { act }));
         const h = Object.assign(this.hero('herc', { x: 1050, vx: -360, face: -1, z: 60 }), { act });
         let phase = 0;
         act.update = (dt, t) => {
@@ -216,7 +229,7 @@ export class Credits {
             }
             if (phase === 2 && t > (act.t2 = act.t2 || t) + 0.9) {
                 phase = 3; h.state = 'bite'; h.vx = -650;
-                for (const [i, l] of liz.entries()) { l.vx = -520 - i * 40; l.face = -1; l.state = 'walk'; this.hop(l, 700 + i * 60); }
+                for (const [i, l] of liz.entries()) { l.vx = -400 - i * 20; l.face = -1; l.state = 'stalk'; this.hop(l, 700 + i * 60); }
                 sfx.bite();
             }
             if (phase === 3 && h.x < -260) { phase = 4; h.vx = 0; h.state = 'stand'; h.face = 1; act.t4 = t; }
@@ -245,10 +258,10 @@ export class Credits {
 
     act_shift() {
         const act = { brisk: true };
-        const crew = this.troop(act, [2, 3, 4].map(i => buildWalker(i)), { v: 270, gap: 300, z: 10 });
+        const crew = this.troop(act, [2, 3, 4].map(i => buildWalker(i)), { v: 150, gap: 230, start: 880, z: 10 });
         // the other two come by on their scooters, one after the other
-        this.troop(act, [2, 1].map(i => buildBiker(i)), { v: 520, gap: 1950, start: 1100, dir: -1, z: 90 });
-        this.add(buildMailTruck(false), { act, x: 1700, vx: -300, z: -70, yaw: 0.12 });
+        this.troop(act, [2, 1].map(i => buildBiker(i)), { v: 390, gap: 2300, start: 1100, dir: -1, z: 90 });
+        this.add(buildMailTruck(false), { act, x: 1700, vx: -260, z: -70, yaw: 0.12, truck: true });
         this.drone(act, 'j', { x: -1300, y: 190, vx: 300, yaw: -0.35 });
         let said = false;
         act.update = () => {
@@ -260,12 +273,13 @@ export class Credits {
 
     act_night() {
         const act = { brisk: true };
-        const crew = this.troop(act, [5, 6, 7, 8].map(i => buildWalker(i, i)), { v: 265, gap: 250, dir: -1 });
-        this.troop(act, [buildBiker(1, 1)], { v: 420, start: 1300, z: 80 });
+        const crew = this.troop(act, [5, 6, 7, 8].map(i => buildWalker(i, i)), { v: 160, gap: 210, start: 880, dir: -1 });
+        crew[1].state = 'stalk';        // (the bruiser's own walk is a shuffle: he'd never keep up)
+        this.troop(act, [buildBiker(1, 1)], { v: 390, start: 1300, z: 80 });
         let said = 0;
         act.update = () => {
-            if (said === 0 && crew[1].x < 260) { said = 1; crew[1].state = 'hiss'; this.say('HISSSS!', crew[1].x, GROUND_Y + 250); act.t = this.t; }
-            if (said === 1 && this.t > act.t + 0.8) { said = 2; crew[1].state = 'walk'; }
+            if (said === 0 && crew[1].x < 260) { said = 1; crew[1].state = 'hiss'; crew[1].vx = 0; this.say('HISSSS!', crew[1].x, GROUND_Y + 250); act.t = this.t; }
+            if (said === 1 && this.t > act.t + 0.8) { said = 2; crew[1].state = 'stalk'; crew[1].vx = -200; }
             return said === 2;
         };
         return act;
@@ -273,8 +287,8 @@ export class Credits {
 
     act_desert() {
         const act = { brisk: true };
-        const crew = this.troop(act, [1, 2, 4].map(i => buildWalker(i, i, 'egypt')), { v: 275, gap: 215 });
-        this.add(buildCamelRider(0, 3), { act, x: -1720, vx: 285, z: -30 });
+        const crew = this.troop(act, [1, 2, 4].map(i => buildWalker(i, i, 'egypt')), { v: 150, gap: 215, start: 880 });
+        this.add(buildCamelRider(0, 3), { act, x: -1600, vx: 165, z: -30 });
         this.add(buildChariot(0, 0), { act, x: 1500, vx: -430, face: -1, z: 90 });
         let said = false;
         act.update = () => {
@@ -322,7 +336,7 @@ export class Credits {
     }
 
     act_surf() {
-        const act = {};
+        const act = { aloft: true };
         const ride = this.drone(act, 'f', { x: 1100, y: 150, vx: -330, yaw: 0.35 }, 190);
         const deck = () => ride.y + ride.m.userData.deck + Math.sin(this.t * ride.bob[0] + ride.bob[2]) * ride.bob[1];
         const c = Object.assign(this.hero('corg', { x: ride.x, y: deck(), z: ride.z, face: -1, riding: true, state: 'stand' }), { act });      // (stands in the middle of it, the near rotors in front of him)
@@ -332,7 +346,7 @@ export class Credits {
                 c.x = ride.x - 47; c.y = deck();      // (his paws reach out behind his middle)
                 c.state = 'stand';
                 if (ride.x < -380) {
-                    jumped = true; c.riding = false; c.z = 30;
+                    jumped = true; act.aloft = false; c.riding = false; c.z = 30;
                     c.vx = -260; c.vy = 700; c.grav = 2400; c.flip = 0.55;
                     this.say('WHEEE!', c.x, c.y + 120);
                     sfx.jump();
@@ -344,7 +358,7 @@ export class Credits {
     }
 
     act_saucer() {
-        const act = {};
+        const act = { aloft: true };
         const m = buildMothership();
         m.scale.setScalar(0.72);
         const u = m.userData;
@@ -361,8 +375,8 @@ export class Credits {
                 dropped++;
             }
             if (!said && s.x > 0) { said = true; this.say('RETURN TO SENDER!', s.x + 140, s.y + 40); }
-            // parcels slide off the street with the traffic
-            for (const a of this.actors) if (a.act === act && a.spin && a.y <= GROUND_Y + 25 && Math.abs(a.vy) < 1) { a.spin = 0; a.vx = -260; }
+            // the parcels lie where they fell, and go off with the street
+            for (const a of this.actors) if (a.act === act && a.spin && a.y <= GROUND_Y + 25 && Math.abs(a.vy) < 1) { a.spin = 0; a.vx = 0; a.lies = true; }
             return dropped >= kinds.length && s.x > 1100;
         };
         return act;
@@ -395,8 +409,8 @@ export class Credits {
         const act = {};
         const n = 5;
         const line = [];
-        for (let i = 0; i < n; i++) line.push(Object.assign(this.lizard(i, { x: -950 - i * 110, vx: 230, face: 1, z: 0, state: 'walk' }), { act }));
-        const c = Object.assign(this.hero('corg', { x: -950 - n * 110 - 60, vx: 230, face: 1 }), { act });
+        for (let i = 0; i < n; i++) line.push(Object.assign(this.lizard(i, { x: -950 - i * 110, vx: 200, face: 1, z: 0, state: i === 2 ? 'stalk' : 'walk' }), { act }));
+        const c = Object.assign(this.hero('corg', { x: -950 - n * 110 - 60, vx: 200, face: 1 }), { act });
         let beat = 0, said = false;
         act.update = (dt, t) => {
             // everybody hops on the beat, one after another down the line
