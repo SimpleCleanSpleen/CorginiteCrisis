@@ -505,7 +505,8 @@ function dressFerret() {
         turns[head.i] = head.q;
         for (const l of legs) l.bones.forEach((b) => { b.q.setFromAxisAngle(Z, l.reach * K); turns[b.i] = K > 0.01 ? b.q : null; });
         tail.forEach((b, n) => { b.q.setFromAxisAngle(Y, Math.sin(t * 4 - n * 0.6) * (0.12 + n * 0.09)).multiply(look.setFromAxisAngle(Z, K * (0.5 + n * 0.25))); turns[b.i] = b.q; });
-        r.pose(dt, turns, pose === 'run' ? 'run' : null, 1.1, null, moves);
+        const over = root.userData.stepped; root.userData.stepped = null;
+        r.pose(dt, turns, pose === 'run' ? 'run' : null, over == null ? 1.1 : r.stride('run', over, dt, 2.6), null, moves);
     };
     root.userData.update(0.016, 'idle');
     return root;

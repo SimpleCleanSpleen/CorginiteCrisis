@@ -82,7 +82,7 @@ function prepare(gltf) {
         });
     });
     for (const a of gltf.animations) {
-        const c = proto.clips[a.name] = { length: a.duration, turn: [], move: [] };
+        const c = proto.clips[a.name] = { length: a.duration, turn: [], move: [], running: a.name === 'run' };
         for (const t of a.tracks) {
             const [bone, prop] = t.name.split('.'), i = proto.index.get(bone);
             if (i !== undefined) (prop === 'quaternion' ? c.turn : c.move)[i] = t.createInterpolant();
@@ -104,6 +104,27 @@ function climbing(proto, c) {
     c.mid = at.slice(0, N).reduce((m, p) => m.add(p), new THREE.Vector3()).divideScalar(N).setY(0);
     const up = at.slice(1).map((p, j) => (p.y - at[j].y) * N / (at[N].y - at[0].y));
     c.surge = up.map((_, j) => Math.max(0, (up[(j + N - 1) % N] + up[j] * 2 + up[(j + 1) % N]) / 4));      // 1 on average
+}
+// How fast a walk or a run covers the ground when it's played at its own speed, in the
+// model's units a second: how quickly the feet go back under the body while they're down.
+// (The files' animations stay on the spot, so nothing in them says.)
+function paceOf(proto, c) {
+    if (c.pace) return c.pace;
+    const N = 60, R = proto.bones, feet = [], q = [], p = [], was = [], back = [];
+    R.forEach((r, i) => { if (/toe/i.test(r.name) && !/end/i.test(r.name)) { feet.push(i); back.push([]); } q.push(new THREE.Quaternion()); p.push(new THREE.Vector3()); });
+    for (let j = 0; j <= N; j++) {
+        const t = j % N / N * c.length;
+        R.forEach((r, i) => {
+            const up = r.up < 0 ? r.base : q[r.up];
+            q[i].copy(up).multiply(c.turn[i] ? _q.fromArray(c.turn[i].evaluate(t)) : r.q);
+            if (r.up < 0) p[i].set(0, 0, 0); else p[i].copy(r.p).multiplyScalar(r.scale).applyQuaternion(up).add(p[r.up]);
+        });
+        feet.forEach((i, k) => { const v = (was[k] - p[i].x) * N / c.length; if (j && v > 0) back[k].push(v); was[k] = p[i].x; });
+    }
+    // a walking foot is down for most of its way back, a running one only for the fastest part
+    const at = c.running ? 0.7 : 0.5;
+    c.pace = back.reduce((s, b) => s + (b.sort((x, y) => x - y)[Math.floor(b.length * at)] || 0), 0) / (feet.length || 1);
+    return c.pace;
 }
 // the same mesh with one vertex per corner
 function weld(geo) {
@@ -321,6 +342,12 @@ export function rig(id, look) {
         // climbing: how far one round of it goes, and how fast it is going up right now (1 is average)
         travel: proto.clips.climb ? proto.clips.climb.travel : 0,
         surge: () => { const c = proto.clips.climb; return st.clip === c ? c.surge[Math.min(c.surge.length - 1, Math.floor(st.t / c.length * c.surge.length))] : 1; },
+        // the rate to play a walk or a run at, so that the feet keep to the ground: `over` is how far
+        // it moves this frame, forwards (or back: then it plays backwards), in the world's units.
+        stride(clip, over, dt, most) {
+            const pace = proto.clips[clip] ? paceOf(proto, proto.clips[clip]) * obj.getWorldScale(_v).y : 0;
+            return pace && dt > 0 ? Math.max(-most, Math.min(most, over / pace / dt)) : 0;
+        },
         length: (clip) => proto.clips[clip] ? proto.clips[clip].length : 0,
     };
 }

@@ -199,6 +199,7 @@ export class BridgeRun {
             fs.x += 950 * dtSec;
             const near = this.p0(fs.gap) - 10;
             fs.x = Math.min(fs.x, near);
+            f.userData.stepped = 950 * dtSec + dx;
             f.position.set(fs.x - this.halfW, GROUND_Y + this.lift(fs.x), 6);
             f.rotation.set(0, 0, 0);
             f.userData.update(dtSec, 'run');
@@ -216,8 +217,9 @@ export class BridgeRun {
         } else if (fs.mode === 'home') {
             // scampers back and hops up on the dog
             f.rotation.set(0, 0, 0);
-            f.userData.update(dtSec, 'run');
             const tx = hero ? hero.model.position.x : 0;
+            f.userData.stepped = Math.abs((tx < f.position.x ? -900 : 900) * dtSec + dx);
+            f.userData.update(dtSec, 'run');
             f.scale.setScalar(0.75);
             f.position.y = GROUND_Y + this.lift(this.px(f.position.x));
             const d = tx - f.position.x;

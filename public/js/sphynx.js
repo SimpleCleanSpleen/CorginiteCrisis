@@ -23,7 +23,7 @@ import { SCREEN_HEIGHT, GRAVITY, colliderect } from './config.js';
 import { toon, disposeModel, noOutline, S, Tor, addOutlines } from './toon.js';
 import { buildSphynx } from './models.js';
 import { sfx } from './sfx.js';
-import { spawnParticles, makeShadow, placeShadow, groundBlast } from './fx.js';
+import { spawnParticles, makeShadow, placeShadow, groundBlast, overGround } from './fx.js';
 import { Obstacle, popBubbleAt, spawnWord } from './entities.js';
 import { Cat } from './cats.js';
 
@@ -349,16 +349,19 @@ export class SphynxBoss {
         this.yaw += ((this.face > 0 ? -0.3 : -Math.PI + 0.3) - this.yaw) * Math.min(1, dtSec * 9);
         m.position.set(wx(this.x), wy(this.y), -20);
         m.rotation.y = this.yaw;
+        // on her feet, she steps by just as far as she goes: forwards, or backing off
+        const over = overGround(this, wx(this.x)), going = Math.abs(over) > 0.3 * G.dt;
+        m.userData.stepped = over * this.face;
         let pose = 'idle', rate = 1, lean = 0;
         if (st === 'intro') pose = this.roared ? 'roar' : 'walk';
-        else if (st === 'prowl') { pose = this.pace ? 'walk' : 'idle'; rate = 1.3; }
-        else if (st === 'stalk') { pose = 'run'; rate = 0.9; }
-        else if (st === 'charge') { pose = 'run'; rate = 1.5; }
+        else if (st === 'prowl') pose = going ? 'walk' : 'idle';
+        else if (st === 'stalk') pose = going ? 'walk' : 'idle';
+        else if (st === 'charge') pose = 'run';
         else if (st === 'crouch') { pose = 'leap'; rate = 0.5 / (0.78 / this.speed); }
-        else if (st === 'ready') { pose = Math.abs(this.x - (this.x > G.SCREEN_WIDTH / 2 ? G.SCREEN_WIDTH - 190 : 190)) > 14 ? 'walk' : 'roar'; }
+        else if (st === 'ready') pose = going ? 'walk' : 'roar';
         else if (st === 'air') { pose = this.vy < 0 ? 'leap' : 'fly'; rate = 1.3; lean = Math.max(-0.35, Math.min(0.35, -this.vy * 0.03)) * this.face; }
         else if (st === 'dizzy') pose = 'sit';
-        else if (st === 'turn') { pose = 'run'; rate = 0.6; }
+        else if (st === 'turn') pose = 'land';          // skids to a stop
         else if (st === 'land') pose = 'land';
         else if (st === 'swat') {
             pose = 'swat';

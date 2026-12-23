@@ -65,6 +65,12 @@ export class ActionScene {
         else this.setupD();
     }
 
+    // their feet go by as much as they've moved since the last frame (none: they step on the spot)
+    steps(m, x, face) {
+        const d = m.userData.wasX == null ? 0 : (x - m.userData.wasX) * (face > 0 ? 1 : -1);
+        m.userData.wasX = x;
+        m.userData.stepped = d && Math.abs(d) < 150 ? d / Math.cos(0.3) : null;
+    }
     // a newsroom corgi: walks to walkTo, otherwise stands (they're moved in this.ticks)
     addDog(who, x, z, face) {
         const m = buildCorgi({ who });
@@ -80,6 +86,7 @@ export class ActionScene {
             d.talkT -= dt;
             m.position.set(d.x, d.y, d.z);
             m.rotation.set(0, d.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
+            this.steps(m, d.x, d.face);
             m.userData.update(dt, state);
         });
         return d;
@@ -829,6 +836,7 @@ export class ActionScene {
         if (c.size) cm.scale.setScalar(heroModelScale('corgi') * c.size);
         cm.position.set(c.x, c.y, c.z != null ? c.z : 30);
         cm.rotation.set(0, c.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
+        this.steps(cm, c.x, c.face);
         cm.userData.update(dt, c.state);
 
         // Bella (part C)
@@ -852,6 +860,7 @@ export class ActionScene {
             bm.position.set(b.x, b.y, 20);
             const faceLeft = b.caged ? b.faceLeft : (b.air ? b.vx < 0 : !!b.faceLeft);
             bm.rotation.set(0, faceLeft ? Math.PI + 0.3 : -0.3, b.flip > 0 ? (1 - b.flip / 0.5) * Math.PI * 2 * (faceLeft ? 1 : -1) : 0);
+            this.steps(bm, b.x, faceLeft ? -1 : 1);
             bm.userData.update(dt, b.state);
         }
         // Bella walking in (part D)
@@ -884,6 +893,7 @@ export class ActionScene {
             hm.visible = !h.hidden;
             hm.position.set(h.x, h.y, 40);
             hm.rotation.set(0, h.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
+            this.steps(hm, h.x, h.face);
             hm.userData.update(dt, state);
         }
         // Lady Allie (part E): drifts out of her painting, then lands
@@ -900,6 +910,7 @@ export class ActionScene {
             }
             am.visible = !al.hidden;
             am.position.set(al.x, al.y, al.z);
+            this.steps(am, al.x, al.face);
             am.rotation.set(0, al.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
             if (this.sprites.length && this.sprites[this.sprites.length - 1].style === 'allie' && this.sprites[this.sprites.length - 1].t < 0.5 && al.state !== 'ghost') am.userData.update(dt, 'walk');
             else am.userData.update(dt, al.path ? 'ghost' : al.state);
@@ -914,6 +925,7 @@ export class ActionScene {
             if (pacing) L.face = Math.cos(this.t * 1.6) > 0 ? 1 : -1;
             L.m.position.set(px, L.y, L.z);
             L.m.rotation.set(0, L.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
+            this.steps(L.m, px, L.face);
             L.m.userData.update(dt, pacing ? 'walk' : 'stand');
             for (const d of this.swarm) {
                 d.ang += dt * (d.flee ? 0.4 : 1.1);
@@ -1009,6 +1021,7 @@ export class ActionScene {
                 if (x.alive) mm.rotation.y = face > 0 ? FACE_RIGHT : FACE_LEFT;
             }
             if (x.state === 'shake') m.position.x += Math.sin(t * 80) * 3;
+            this.steps(m, x.x, face);
             m.userData.update(dt, x.state === 'stand' ? 'idle' : x.state);
         }
 
