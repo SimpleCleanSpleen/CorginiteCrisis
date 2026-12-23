@@ -97,12 +97,12 @@ function touchSVG() {
         <text x="280" y="150" text-anchor="middle" font-size="44" fill="${C.move}">⟵ ✋ ⟶</text>
         <text x="280" y="188" text-anchor="middle" font-size="21" fill="${OUT}">drag to move</text>
         <text x="280" y="244" text-anchor="middle" font-size="38" fill="${C.move}">↓</text>
-        <text x="280" y="278" text-anchor="middle" font-size="21" fill="${OUT}">drag down: drop / sploot / steer</text>
+        <text x="280" y="276" text-anchor="middle" font-size="21" fill="${OUT}">drag down: drop /<tspan x="280" dy="25">sploot / steer</tspan></text>
         <text x="620" y="92" text-anchor="middle" font-size="26" fill="${C.jump}">RIGHT SIDE</text>
         <text x="620" y="150" text-anchor="middle" font-size="44" fill="${C.jump}">👆</text>
         <text x="620" y="188" text-anchor="middle" font-size="21" fill="${OUT}">tap: jump</text>
         <text x="620" y="244" text-anchor="middle" font-size="38" fill="${C.dash}">⇡</text>
-        <text x="620" y="278" text-anchor="middle" font-size="21" fill="${OUT}">swipe up: grab &amp; throw / shout / bite / ghost</text>
+        <text x="620" y="276" text-anchor="middle" font-size="21" fill="${OUT}">swipe up: grab &amp; throw /<tspan x="620" dy="25">shout / bite / ghost</tspan></text>
     </svg>`;
 }
 

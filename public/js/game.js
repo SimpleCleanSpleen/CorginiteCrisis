@@ -1894,6 +1894,17 @@ function demoAI(t) {
     }
 }
 let demoReset = 0;
+// Behind the menu everyone drifts by slowly, so newcomers (from index n on) queue up
+// behind whoever is in their way instead of piling into them, or stay away if the queue is long.
+function makeRoom(n) {
+    const late = obstacles.splice(n);
+    for (const o of late) {
+        const inWay = obstacles.filter(p => p.type === o.type && !p.movingRight && Math.abs(p.y - o.y) < Math.min(p.h, o.h) * 0.8);
+        const back = Math.max(o.x, ...inWay.map(p => p.x + p.w * (o.type === 'drone' ? 1.25 : 1.9)));
+        if (o.movingRight || back < SCREEN_WIDTH + 700) { if (!o.movingRight) o.x = back; obstacles.push(o); }
+        else o.remove();
+    }
+}
 function demoStep(t, frameTime, dtSec) {
     const saved = gameState;
     gameState = 'PLAY';
@@ -1903,7 +1914,7 @@ function demoStep(t, frameTime, dtSec) {
     demoAI(t);
     corg.update(frameTime);
     invulnTimer = 0;
-    if (t - lastSpawn > currentObsFreq * 1.15) spawnWave(t);
+    if (t - lastSpawn > currentObsFreq * 1.15) { const n = obstacles.length; spawnWave(t); makeRoom(n); }
     obstacles.forEach(o => {
         o.update(obstacles, frameTime);
         if (o.markedForDeletion) return;
@@ -2129,6 +2140,7 @@ function frame(t, render) {
                 lastSpawn = t;
                 const minL = window.isPortraitDevice ? 1 : 0;
                 obstacles.push(new Obstacle('drone', Math.floor(Math.random() * (3 - minL)) + minL));
+                makeRoom(obstacles.length - 1);
             }
         }
         if (gameState === 'MENU' || gameState === 'SCORE_MENU') {

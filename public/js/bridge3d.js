@@ -17,7 +17,7 @@
 // All coordinates are world units, the same as the street: the deck top sits at
 // GROUND_Y, play-field x maps 1:1, and z runs toward the camera.
 import * as THREE from 'three';
-import { toon, noOutline, G as Grp, S, B, Cy, Co, Cap, Rod, addOutlines, shade } from './toon.js';
+import { toon, noOutline, G as Grp, S, B, Cy, Co, Cap, Rod, addOutlines, mergeStill, shade } from './toon.js';
 import { GROUND_Y } from './world.js';
 import { sfx } from './sfx.js';
 import { rig as meshyRig } from './rigged.js';
@@ -296,6 +296,7 @@ export function buildBridgeSpan(opts) {
         root.userData.gap = gap.slice();
     }
     addOutlines(root);
+    mergeStill(root);
     root.userData.width = L;
     return root;
 }
@@ -324,8 +325,10 @@ export function buildRiver() {
     bank.userData.noHull = true;
     const r = rng(42);
     const HOUSES = [0xE3A982, 0xD98B7B, 0xF1C98E, 0xB8C7A0, 0xE8D3B0, 0xC99AA8];
+    let block = null;           // the town slides along a block at a time, each block one merged model
     for (let x = -wrapW / 2; x < wrapW / 2; x += 120 + r() * 220) {
-        const g = Grp(null, 0, bankY + 100, bankZ - r() * 300);
+        if (!block || x > block.position.x + 1600) place(block = Grp(null), x);
+        const g = Grp(block, x - block.position.x, bankY + 100, bankZ - r() * 300);
         if (r() < 0.55) {
             const w = 90 + r() * 140, h = 80 + r() * 260, c = HOUSES[Math.floor(r() * HOUSES.length)];
             B(g, c, w, h, 80, 0, h / 2, 0);
@@ -335,7 +338,6 @@ export function buildRiver() {
             for (let k = 0; k < 3; k++) S(g, k === 1 ? 0x7FA06A : 0x6E9F5A, 50 + r() * 30, 60 + r() * 40, 50, (k - 1) * 50, 70 + r() * 30, 0);
             Cy(g, 0x8D6A55, 8, 10, 60, 0, 30, 0, 8);
         }
-        place(g, x);
     }
     // a red-and-white lighthouse out on the far point
     const lh = Grp(null, 0, bankY + 100, bankZ + 50);
@@ -373,9 +375,11 @@ export function buildRiver() {
     for (let i = 0; i < 7; i++) { const b = boat(i % 2 === 0); b.position.z = -2600 - r() * 4000; b.rotation.y = r() < 0.5 ? 0 : Math.PI; place(b, -wrapW / 2 + r() * wrapW); }
     for (let i = 0; i < 9; i++) { const b = buoy(); b.position.z = -1400 - r() * 3000; place(b, -wrapW / 2 + r() * wrapW); }
     addOutlines(root);
+    items.forEach(g => mergeStill(g));
     // big ships sailing past: a cruise liner heading left, a container ship heading right
     const cruise = buildCruiseShip(); cruise.position.set(0, BRIDGE.water, -3300); cruise.rotation.y = Math.PI; cruise.userData.sail = -70; place(cruise, 1500);
     const boxes = buildContainerShip(); boxes.position.set(0, BRIDGE.water, -4300); boxes.userData.sail = 50; place(boxes, -3500);
+    mergeStill(cruise); mergeStill(boxes);
     let t = 0;
     root.userData.update = (dtSec, scroll) => {
         t += dtSec;

@@ -292,6 +292,7 @@ canvas {
 }
 #tutorial-msg-box .touch { font-size: 21px; color: #A86259; font-style: italic; }
 #tutorial-msg-box .tut-banner {
+    text-wrap: balance;
     font-family: 'Lilita One', sans-serif;
     font-size: 24px;
     text-align: center;
@@ -486,6 +487,9 @@ canvas {
 .seg .seg-btn + .seg-btn { border-left: 3px solid #8D4645; }
 .seg .seg-btn.on { background: #3F8A78; color: #F7E3A9; }
 .seg .seg-btn:hover { transform: none; box-shadow: none; }
+#classic-note { display: block; }
+.extras-row label { flex: 1 0 150px; }
+.extras-row .menu-btn { white-space: nowrap; }
 .fs-row.hidden, .extras-row.hidden { display: none; }
 
 /* pause / objective */
@@ -632,7 +636,7 @@ canvas {
 .pick-card.busy .pk-what { color: #8D4645; }
 
 /* settings: extras (credits, classic 2D, dev) */
-.set-extras { display: flex; gap: 10px; align-items: center; }
+.set-extras { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 10px; align-items: center; }
 .set-extras .menu-btn { margin: 0; }
 .menu-btn.locked-btn { opacity: 0.5; filter: grayscale(0.6); pointer-events: none; }
 
