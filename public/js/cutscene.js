@@ -137,7 +137,7 @@ export class ActionScene {
             [13.0, '...has his cape stuck in the door.'],
             [16.4, 'Ten letters go out at sunrise. Follow the mail!'],
         ];
-        const BZ = -50;
+        const BZ = -50, CZ = 105;       // the booth; and how far in front of it Super Corg keeps, clear of its door
         const lamp = buildStreetlight(); lamp.position.set(-130, GROUND_Y, -90); this.group.add(lamp);
         const booth = buildPhoneBooth(); booth.position.set(230, GROUND_Y, BZ); this.group.add(booth);
         const bx = booth.position.x, u = booth.userData;
@@ -170,6 +170,10 @@ export class ActionScene {
                 panel.userData.blink(k >= 1 ? 0 : Math.max(0.03, Math.pow(Math.sin(k * Math.PI), 0.7)));
                 if (k >= 1) P.blinkT = null;
             }
+            // off he goes, past the front of the booth (and its open door)
+            if (man.state === 'walk') man.z = Math.min(150, man.z + 260 * dt);
+            // out through the doorway first, then off to the side
+            if (P.out) c.z = Math.min(CZ, c.z + 700 * dt);
             for (const f of P.fly) {
                 if (f.done) continue;
                 f.vy -= 1100 * dt; f.m.position.x += f.vx * dt; f.m.position.y += f.vy * dt; f.m.position.z += 40 * dt; f.m.rotation.z += f.s * dt;
@@ -183,8 +187,9 @@ export class ActionScene {
                 if (q < 0.6) P.tug = false; else if (!P.tug) { P.tug = true; sfx.thwack(); }
             }
             cape.visible = !!P.caught;
+            a.corgModel.userData.cape.visible = !P.caught;      // it's the one cape, not two
             if (P.caught) {
-                const x0 = booth.position.x + u.edge.x, y0 = GROUND_Y + u.edge.y, x1 = c.x - 4, y1 = c.y + 56, z0 = BZ + u.edge.z, z1 = 30;
+                const x0 = booth.position.x + u.edge.x, y0 = GROUND_Y + u.edge.y, x1 = c.x + 10, y1 = c.y + 36, z0 = BZ + u.edge.z, z1 = c.z + 4;
                 cape.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
                 cape.scale.x = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
                 cape.rotation.set(0, -Math.atan2(z1 - z0, x1 - x0), Math.atan2(y1 - y0, Math.hypot(x1 - x0, z1 - z0)), 'YXZ');
@@ -205,9 +210,10 @@ export class ActionScene {
             [10.9, () => { toss(buildJacket(), -260, 380); }],
             [11.5, () => {
                 P.shake = 0; P.want = 1; P.open = 1;
+                a.setCameraTarget(new THREE.Vector3(260, -285, a.D * 0.54), new THREE.Vector3(260, -368, 0));
                 a.flashScreen(); a.shake(8); sfx.fanfare();
                 a.spawnParticles(bx, GROUND_Y + 90, BZ + 80, [0xF7E3A9, 0xFFFFFF, 0xD9505A], 24, 8);
-                c.hidden = false; c.x = bx; c.y = GROUND_Y + 10; this.corgJump(null, bx + 135);
+                c.hidden = false; c.x = bx - 20; c.y = GROUND_Y + 10; c.z = BZ + 100; P.out = true; this.corgJump(null, bx + 150);
             }],
             [12.0, () => { P.want = 0; sfx.thwack(); }],
             [12.35, () => { P.caught = true; }],
@@ -216,7 +222,7 @@ export class ActionScene {
             [15.1, () => { P.yank = null; P.want = 1; P.caught = false; c.y = GROUND_Y; this.corgJump(null, bx + 250); sfx.rip(); a.shake(5); }],
             [16.0, () => this.say('Bork!', bx + 270, 190)],
             [16.5, () => {
-                c.flight = { t: 0, dur: 2.6, p0: new THREE.Vector3(c.x, GROUND_Y, 30), p1: new THREE.Vector3(c.x + 260, GROUND_Y + 60, 30), p2: new THREE.Vector3(c.x + 1100, GROUND_Y + 1100, -300) };
+                c.flight = { t: 0, dur: 2.6, p0: new THREE.Vector3(c.x, GROUND_Y, CZ), p1: new THREE.Vector3(c.x + 260, GROUND_Y + 60, CZ), p2: new THREE.Vector3(c.x + 1100, GROUND_Y + 1100, -300) };
                 sfx.jump(); sfx.dash();
             }],
         ];
@@ -415,11 +421,13 @@ export class ActionScene {
         const holder = a.stageBuilt ? a.stageBuilt(tower, BX, 640) : null;
         if (!holder) { tower.position.set(BX, GROUND_Y, -500); this.group.add(tower); }
         const BZ = holder ? holder.position.z : -500;
-        // Corgi Lane up on the crown, pacing
+        // Corgi Lane up on the crown, pacing. (Up there they're both the size they are in level
+        // 12, next to the tower, so there's room on it for two.)
+        const UP = 0.53, SPOT = 37;
         const lane = buildCorgi({ lane: true });
-        lane.scale.setScalar(0.66);
+        lane.scale.setScalar(heroModelScale('corgi') * UP);
         this.group.add(lane);
-        this.lane = { m: lane, x: BX, y: GROUND_Y + 10 + 860, z: BZ - 60, face: -1 };
+        this.lane = { m: lane, x: BX, y: GROUND_Y + 10 + 860, z: BZ - 58, face: -1, spot: 0 };
         // the swarm, circling her
         this.swarm = [];
         ['a', 'b', 'f', 'g', 'c'].forEach((v, i) => {
@@ -447,7 +455,8 @@ export class ActionScene {
             [5.7, () => this.say('Hmph. Show-off.', -540, 150, 'grump')],
             [6.2, () => {
                 const c = this.corg;
-                c.flight = { t: 0, dur: 3.2, p0: new THREE.Vector3(c.x, GROUND_Y, 30), p1: new THREE.Vector3(c.x + 80, GROUND_Y + 760, -100), p2: new THREE.Vector3(BX - 120, this.lane.y + 6, this.lane.z) };
+                c.flight = { t: 0, dur: 3.2, p0: new THREE.Vector3(c.x, GROUND_Y, 30), p1: new THREE.Vector3(c.x + 80, GROUND_Y + 760, -100), p2: new THREE.Vector3(BX - SPOT, this.lane.y, this.lane.z), size: UP };
+                this.lane.spot = SPOT;      // she makes room
                 sfx.jump(); sfx.dash();
                 this.followCorg = true;
             }],
@@ -472,7 +481,7 @@ export class ActionScene {
         if (a.showCity) { a.showCity(false); this.cityHidden = true; }
         this.captions = [
             [0.2, 'Across the river, the team waits where the road runs into the desert.'],
-            [3.4, "A speck over the river... a red cape... it's Super Corg!"],
+            [3.4, "A speck over the river... a blue cape... it's Super Corg!"],
             [8.4, 'The whole pack, back together.'],
             [11.2, 'Next stop: the desert.'],
         ];
@@ -759,6 +768,7 @@ export class ActionScene {
         this.done = true;
         this.api.letterbox(false);
         this.api.caption('');
+        this.api.corgModel.userData.cape.visible = true;
         this.api.scene.remove(this.group);
         disposeModel(this.group);
         if (this.api.bellaModel) { this.api.bellaModel.visible = false; this.api.bellaModel.rotation.set(0, 0, 0); }
@@ -787,6 +797,7 @@ export class ActionScene {
             f.t += dt;
             const k = Math.min(1, f.t / f.dur), e = 1 - Math.pow(1 - k, 2);
             const p = f.p0.clone().multiplyScalar((1 - e) * (1 - e)).addScaledVector(f.p1, 2 * e * (1 - e)).addScaledVector(f.p2, e * e);
+            if (f.size) c.size = 1 + (f.size - 1) * e;
             c.x = p.x; c.y = p.y; c.z = p.z; c.state = k < 0.9 ? 'jump' : 'stand'; c.face = 1;
             if (Math.random() < 0.5) this.api.spawnParticles(c.x - 30, c.y + 40, c.z, [0xF7E3A9, 0xFFFFFF], 1, 2);
             if (this.followCorg) this.api.setCameraTarget(new THREE.Vector3(c.x - 120, c.y + 60, c.z + 900), new THREE.Vector3(c.x + 60, c.y + 40, c.z));
@@ -815,6 +826,7 @@ export class ActionScene {
             if (c.biteT <= 0) c.state = 'stand';
         }
         cm.visible = !c.hidden;
+        if (c.size) cm.scale.setScalar(heroModelScale('corgi') * c.size);
         cm.position.set(c.x, c.y, c.z != null ? c.z : 30);
         cm.rotation.set(0, c.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);
         cm.userData.update(dt, c.state);
@@ -897,7 +909,8 @@ export class ActionScene {
         if (this.lane) {
             const L = this.lane;
             const pacing = !this.swarm[0].flee;
-            const px = L.x + (pacing ? Math.sin(this.t * 1.6) * 30 : 0);
+            L.at = (L.at || 0) + (L.spot - (L.at || 0)) * Math.min(1, dt * 2);
+            const px = L.x + L.at + (pacing ? Math.sin(this.t * 1.6) * (30 - L.at * 0.8) : 0);
             if (pacing) L.face = Math.cos(this.t * 1.6) > 0 ? 1 : -1;
             L.m.position.set(px, L.y, L.z);
             L.m.rotation.set(0, L.face > 0 ? FACE_RIGHT : Math.PI - FACE_RIGHT, 0);

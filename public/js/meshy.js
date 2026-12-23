@@ -58,6 +58,8 @@ export const MESHY_DESERT = {
 // adds the lights, the logo, the beam, the dome and the pilot).
 // The news chopper's body (vehicles3d.js adds the rotors, the lettering, the lights and the ladder).
 export const MESHY_LATER = { saucer: { w: 480 }, chopper: { w: 590 },
+    // the desert's ramp: its high end to the left, where the chariots fly off (entities.js, StoneRamp)
+    stoneramp: { w: 480, h: 240, d: 150, sink: 0.12 },
     // the phone booth Bark Kent changes in, and its door (newsroom3d.js hangs it)
     phonebooth: { h: 250 }, phonedoor: { h: 201 } };
 

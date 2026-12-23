@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GAME_H, GRAVITY, FLAP_STRENGTH, BACKGROUND_SCROLL_SPEED, colliderect } from './config.js';
 import { buildDrone, buildWalker, buildBiker, buildChariot, buildCamelRider, buildMail, buildBone, buildMailTruck, buildTennisBall, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
-import { disposeModel, noOutline, B as TB, addOutlines } from './toon.js';
+import { disposeModel, noOutline, toon, B as TB, addOutlines } from './toon.js';
+import { meshy } from './meshy.js';
 import { sfx } from './sfx.js';
 import { spawnParticles, makeShadow, placeShadow, groundBlast } from './fx.js';
 
@@ -137,6 +138,13 @@ export class Obstacle {
             inner.position.y = -this.h / 2 + 20;      // feet on the road
             inner.rotation.y = -Math.PI + 0.3;
         }
+        // The desert's riders overtake each other all the time: each kind keeps to its own track
+        // across the road, slimmed front to back (it can't be seen from the side) so they all fit.
+        this.track = 0;
+        if (this.type !== 'drone' && inDesert()) {
+            this.track = this.rides === 'chariot' ? -22 : this.rides ? 28 : 60;
+            this.pivot.scale.z = 0.4;
+        }
         this.inner = inner;
         this.pivot.add(inner);
         G.actors.add(this.pivot);
@@ -192,6 +200,7 @@ export class Obstacle {
             else if (G.gameState === 'ZOOM_OUT') mult = 3;
             this.x += (this.movingRight ? 1 : -1) * speed * mult * G.dt;
         }
+        if (this.rides === 'chariot' && this.speedMult) this.takeAim(frameTime);
         if (this.type === 'drone') {
             this.wobbleTimer += this.wobbleSpeed * G.dt;
             this.currentWobble = Math.sin(this.wobbleTimer) * this.wobbleAmp;
@@ -244,7 +253,7 @@ export class Obstacle {
 
     draw(dtSec) {
         const drawY = this.y + this.currentWobble;
-        this.pivot.position.set(wx(this.x + this.w / 2), wy(drawY + this.h / 2), 0);
+        this.pivot.position.set(wx(this.x + this.w / 2) * (1 - this.track / CAM_D), wy(drawY + this.h / 2), this.track);
         this.pivot.rotation.z = -this.rotation;
         this.inner.scale.x = Math.abs(this.inner.scale.x) * (this.movingRight && this.type === 'drone' ? -1 : 1);
         if (this.type === 'drone') {
@@ -255,6 +264,34 @@ export class Obstacle {
         placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.type === 'drone' ? this.w * 0.8 : this.w * 1.1);
     }
 
+    // A chariot on its way in slows down, its rider draws back his arm and lets fly; then he
+    // whips the horse on. One throw each, and one javelin in the air at a time.
+    takeAim(frameTime) {
+        const c = G.corg;
+        if (this.aim == null) {
+            this.aim = -1;
+            this.throws = !this.ramp && Math.random() < 0.75;
+        }
+        if (this.throws && this.aim < 0 && G.gameState === 'PLAY' && c) {
+            const m = this.x + this.w / 2, far = m - (c.x + c.w / 2);
+            if (far < 420) this.throws = false;        // too late now
+            else if (m < G.SCREEN_WIDTH - 90 && !G.obstacles.some(o => o.type === 'javelin' && !o.stuck && !o.markedForDeletion)) {
+                this.throws = false; this.aim = 0;
+                this.javelin = new Javelin(this);
+                G.obstacles.push(this.javelin);
+            }
+        }
+        if (this.aim >= 0) {
+            this.aim += frameTime;
+            this.speedMult = 1;
+            if (this.aim < THROW_MS) this.inner.userData.draw && this.inner.userData.draw(Math.min(1, this.aim / 260));
+            else {
+                if (this.javelin) { this.javelin.fly(); this.javelin = null; }
+                this.inner.userData.draw && this.inner.userData.draw(Math.max(0, 1 - (this.aim - THROW_MS) / 130));
+                if (this.aim > THROW_MS + 850) { this.aim = -2; this.speedMult = 2; }
+            }
+        }
+    }
     // how far a mount reaches to either side of its middle
     get tail() { return this.rides ? 150 : 0; }
     // the mail cart in front of whoever's pushing one (or whoever's up on a chariot or a camel)
@@ -655,6 +692,7 @@ export class Lizard {
 const TRUCK_S = 1.25;       // the size of the trucks
 // Height of the walkable top of a truck (cab roof, cargo roof, ramp) at screen x, or null.
 export function truckSurface(t, cx) {
+    if (t.surface) return t.surface(cx);       // (the desert's stone ramp)
     const rel = cx - (t.x + t.w / 2);
     const bottom = t.y + t.h;
     const k = TRUCK_S, off = 20;
@@ -856,6 +894,78 @@ export class SortingBeam {
     }
 }
 
+// ------------------------------------------------------------------ CHARIOT JAVELINS (level 13)
+// Special delivery: a javelin with a letter pinned to it. It's held up until the rider
+// throws, flies in an arc at where the hero is, and stands quivering in the sand after.
+const THROW_MS = 560;
+export class Javelin {
+    constructor(thrower) {
+        this.type = 'javelin'; this.harmful = false;
+        this.thrower = thrower; this.held = true; this.stuck = false;
+        this.w = 34; this.h = 20; this.x = this.y = 0; this.vx = this.vy = 0; this.t = 0;
+        this.markedForDeletion = false; this.currentWobble = 0; this.ang = 0;
+        this.pivot = new THREE.Group();
+        const r = this.rod = new THREE.Group();       // along x, its point at the front (0)
+        TB(r, 0x8D6A55, 112, 5, 5, -66, 0, 0);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(8, 28, 4), toon(0xC9C2B4)); tip.rotation.z = -Math.PI / 2; tip.position.x = -4; r.add(tip);
+        TB(r, 0xE8B84A, 9, 8, 8, -20, 0, 0);
+        for (const k of [0, 1]) TB(r, k ? 0x2F5DA8 : 0xD9505A, 20, 16, 2, -112 + k * 12, 0, 0).rotation.x = k * Math.PI / 2;
+        this.letter = new THREE.Group(); this.letter.position.set(-52, -4, 5); r.add(this.letter);
+        TB(this.letter, 0xF6EBD2, 32, 22, 2, 0, -10, 0); TB(this.letter, 0xC9445A, 7, 7, 3, 0, -9, 0.5);
+        addOutlines(r);
+        this.pivot.add(r);
+        G.actors.add(this.pivot);
+        this.shadow = makeShadow();
+        this.hold();
+    }
+    get movingRight() { return this.vx > 0; }
+    hold() {        // up by the rider's ear
+        const o = this.thrower, k = o.h / 187, m = o.x + o.w / 2, c = G.corg;
+        this.x = m + 22 * k; this.y = o.y + o.h - 10 - 236 * k;
+        if (c) this.ang = Math.max(-0.5, Math.min(0.5, Math.atan2(c.y + c.h / 2 - this.y, this.x - c.x - c.w / 2)));
+    }
+    fly() {
+        const c = G.corg, speed = 23 * Math.max(1, G.currentObsSpeed / 9);
+        this.held = false; this.harmful = true;
+        const tx = c.x + c.w / 2, ty = c.y + c.h / 2, T = Math.max(22, (this.x - tx) / speed);
+        this.vx = -Math.abs(this.x - tx) / T; this.vy = Math.max(-14, Math.min(14, (ty - this.y - 0.5 * JAVELIN_G * T * T) / T));
+        sfx.toss();
+    }
+    update(obs, frameTime) {
+        this.t += frameTime;
+        if (this.held) {
+            if (this.thrower.markedForDeletion) { this.markedForDeletion = true; return; }
+            this.hold(); return;
+        }
+        if (this.stuck) { this.x -= BACKGROUND_SCROLL_SPEED * 1.15 * G.dt; return; }
+        this.vy += JAVELIN_G * G.dt;
+        this.x += this.vx * G.dt; this.y += this.vy * G.dt;
+        this.ang = Math.atan2(this.vy, -this.vx);
+        if (this.y > SCREEN_HEIGHT - 30) {
+            this.stuck = true; this.harmful = false; this.t = 0; this.y = SCREEN_HEIGHT - 26;
+            this.ang = Math.max(0.5, this.ang);
+            spawnParticles(this.x, this.y, ['#E8D3A8', '#D9B583', '#CF9579'], 8); sfx.thwack();
+        }
+    }
+    kill() {
+        if (this.markedForDeletion || this.stuck || this.held) return;
+        this.markedForDeletion = true;
+        spawnParticles(this.x, this.y, ['#8D6A55', '#F6EBD2', '#E8B84A'], 16);
+    }
+    draw(dtSec) {
+        this.pivot.position.set(wx(this.x), wy(this.y), this.held ? 34 : 20);
+        const quiver = this.stuck ? Math.sin(this.t * 0.06) * 0.12 * Math.max(0, 1 - this.t / 600) : 0;
+        this.rod.rotation.set(0, Math.PI, 0);         // (its point leads to the left)
+        this.pivot.rotation.z = this.ang + quiver;
+        this.letter.rotation.z = Math.sin(this.t * 0.03) * (this.stuck || this.held ? 0.08 : 0.3);
+        placeShadow(this.shadow, this.x + 50, this.y, 90);
+        if (this.held || this.stuck) this.shadow.visible = false;
+    }
+    getRect() { return this.held || this.stuck ? { x: -9999, y: -9999, w: 1, h: 1 } : { x: this.x - 4, y: this.y - 10, w: 46, h: 20 }; }
+    remove() { G.actors.remove(this.pivot); disposeModel(this.pivot); G.actors.remove(this.shadow); }
+}
+const JAVELIN_G = 0.16;
+
 // ------------------------------------------------------------------ RETURN TO SENDER
 // A parcel a lizard throws at the hero. It slows, turns round and flies back to
 // the lizard's hands - so it can get you twice.
@@ -1024,6 +1134,119 @@ export class RampBike extends Obstacle {
     draw(dtSec) {
         super.draw(dtSec);
         this.pivot.rotation.z = -this.pitch;
+    }
+}
+
+// ------------------------------------------------------------------ THE DESERT'S RAMP (level 13)
+// A carved stone wedge by the road, foot to the right and high end to the left, that
+// chariots thunder up and fly off. It stands as far back as the ramp trucks do, and the
+// chariot going over it keeps to the same line, so everyone else passes in front.
+const RAMP = { w: 480, top: 175, flat: 0.17 };       // its flat deck at the high end: that share of its length
+export class StoneRamp {
+    constructor() {
+        this.type = 'truck';                // (solid, and you can stand on it)
+        this.stone = true;
+        this.w = RAMP.w; this.h = RAMP.top;
+        this.x = G.SCREEN_WIDTH + 60;
+        this.y = SCREEN_HEIGHT - 14 - TRUCK_LIFT - this.h;
+        this.movingRight = false; this.markedForDeletion = false; this.currentWobble = 0;
+        this.pivot = new THREE.Group();
+        const m = meshy('stoneramp');
+        if (m) this.pivot.add(m);
+        else {      // a plain wedge, if the model isn't there
+            const s = new THREE.Shape([[-240, 0], [240, 0], [-240 + RAMP.w * RAMP.flat, 175], [-240, 175]].map(p => new THREE.Vector2(p[0], p[1])));
+            const g = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 150, bevelEnabled: false }), toon(0xE2BF88)); g.position.z = -75; this.pivot.add(g);
+            addOutlines(this.pivot);
+        }
+        G.actors.add(this.pivot);
+        this.shadow = makeShadow();
+        this.riders = Math.random() < 0.4 ? 2 : 1; this.nextRider = 0;
+    }
+    get speedMult() { return BACKGROUND_SCROLL_SPEED * 1.15 / TRUCK_K / G.currentObsSpeed; }
+    get bottom() { return this.y + this.h; }
+    // how high it is at screen x (past the ends: null, or carrying on, if `on`)
+    surface(cx, on) {
+        const k = (cx - this.x) / this.w;
+        if (!on && (k < 0 || k > 1)) return null;
+        return this.bottom - RAMP.top * (k < RAMP.flat ? 1 : Math.max(0, 1 - (k - RAMP.flat) / (1 - RAMP.flat)));
+    }
+    update(obs, frameTime) {
+        this.x -= G.currentObsSpeed * this.speedMult * G.dt;
+        if (this.riders > 0 && this.x < G.SCREEN_WIDTH - this.w * 0.8) {
+            this.nextRider -= frameTime;
+            if (this.nextRider <= 0) { this.riders--; this.nextRider = 1700; G.obstacles.push(new RampChariot(this)); }
+        }
+    }
+    kill() {
+        if (this.markedForDeletion) return;
+        this.markedForDeletion = true;
+        spawnParticles(this.x + this.w / 2, this.y + this.h / 2, ['#E2BF88', '#D9B583', '#2F5DA8', '#E8B84A'], 70);
+    }
+    draw() {
+        this.pivot.position.set(wx(this.x + this.w / 2) * TRUCK_K, wy(this.bottom) * TRUCK_K, -TRUCK_Z);
+        this.pivot.scale.setScalar(TRUCK_K);
+        placeShadow(this.shadow, this.x + this.w / 2, SCREEN_HEIGHT - 30, this.w * 1.05 * TRUCK_K);
+        this.shadow.position.x *= TRUCK_K; this.shadow.position.z = -TRUCK_Z + 10;
+    }
+    getRect() { return { x: this.x + 6, y: this.y + 10, w: this.w - 40, h: this.h - 10 }; }
+    remove() { G.actors.remove(this.pivot); disposeModel(this.pivot); G.actors.remove(this.shadow); }
+}
+class RampChariot extends Obstacle {
+    constructor(ramp) {
+        super('bike', 0, false, false, null, false);
+        this.ramp = ramp;
+        this.mode = 'road';
+        this.x = Math.max(G.SCREEN_WIDTH + 240, ramp.x + ramp.w + 240);
+        this.speedMult = 2.4;
+        this.pitch = 0; this.back = 1;       // back: how far it is over to the ramp's side of the road
+        this.ground = this.y;
+    }
+    update(obsArray, frameTime) {
+        const r = this.ramp, sp = G.currentObsSpeed * this.speedMult * G.dt, k = this.h / 187, m = () => this.x + this.w / 2;
+        const drop = TRUCK_LIFT - 16;        // the ground is that much higher up the screen, back there
+        if (this.mode === 'road') {
+            this.x -= sp;
+            if (r.markedForDeletion) { this.back = Math.max(0, this.back - 0.05 * G.dt); this.y = this.ground - drop * this.back; this.pitch = 0; return; }
+            // front hooves and back wheels each on whatever is under them
+            const at = (cx) => cx > r.x + r.w ? 0 : r.bottom - r.surface(Math.max(cx, r.x + r.w * RAMP.flat), true) + Math.max(0, r.x + r.w * RAMP.flat - cx) * 0.44;
+            const f = at(m() - 105 * k), b = at(m() + 85 * k);
+            this.pitch = Math.atan2(f - b, 190 * k);
+            this.y = this.ground - drop - (f * 85 + b * 105) / 190;
+            if (m() < r.x + r.w * RAMP.flat + 40) {
+                // off the end: the arc goes to where the hero is now
+                this.mode = 'air';
+                const c = G.corg, vx = -Math.max(8, sp / G.dt * 0.8), cx = c ? c.x + c.w / 2 : 0, cy = c ? c.y + c.h / 2 : 300;
+                let T = (m() - cx) / -vx;
+                if (T < 18) T = 30;
+                T = Math.min(T, 90);
+                this.vx = vx;
+                this.vy = Math.max(-17, Math.min(-6, ((cy - this.h * 0.5) - this.y - 0.5 * GRAVITY * T * T) / T));
+                sfx.dash(); sfx.neigh && sfx.neigh();
+                spawnParticles(m(), this.y + this.h, ['#E8D3A8', '#D9B583'], 14);
+            }
+        } else if (this.mode === 'air') {
+            this.vy += GRAVITY * G.dt;
+            this.x += this.vx * G.dt; this.y += this.vy * G.dt;
+            this.back = Math.max(0, this.back - 0.04 * G.dt);
+            this.pitch += (Math.max(-0.35, Math.min(0.5, -this.vy * 0.04)) - this.pitch) * Math.min(1, 0.2 * G.dt);
+            if (this.y >= this.ground - drop * this.back) {
+                this.y = this.ground - drop * this.back; this.mode = 'land';
+                G.shake(6); sfx.thwack();
+                spawnParticles(m(), SCREEN_HEIGHT - 20, ['#E8D3A8', '#D9B583', '#CF9579'], 22);
+            }
+        } else {
+            this.x -= sp;
+            this.back = Math.max(0, this.back - 0.04 * G.dt); this.y = this.ground - drop * this.back;
+            this.pitch *= Math.pow(0.7, G.dt);
+        }
+    }
+    draw(dtSec) {
+        super.draw(dtSec);
+        const k = 1 + (TRUCK_K - 1) * this.back, p = this.pivot;
+        p.position.x *= k; p.position.y *= k; p.position.z = this.track - (TRUCK_Z + this.track) * this.back;
+        p.scale.set(k, k, k * 0.4);
+        p.rotation.z = -this.pitch;
+        if (this.mode === 'road') this.shadow.visible = false;
     }
 }
 

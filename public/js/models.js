@@ -214,7 +214,7 @@ export function buildCorgi(opts) {
         tag.rotation.x = Math.sin(t * 8) * 0.3;
         if (!lane) updateCape(t);
     };
-    root.userData.head = head; root.userData.body = body;
+    root.userData.head = head; root.userData.body = body; root.userData.cape = cape;
     if (!lane && dressDog('corgi', root, rig, 150, 106, { body, head, legs, ears, keep: [cape] })) neck = [30, 24, 27];
     const own = opts.who || (opts.lane ? 'lane' : null);
     if (own) root.userData.made = dressDog(own, root, rig, 150, 122, { body, head, legs, ears, rate: 1 });
@@ -1456,8 +1456,13 @@ function meshyChariot(idx, lizardIdx) {
     const rider = egyptRider(idx, lizardIdx, idx % 2 ? 'guard' : 'pharaoh', 'stand'), floor = 74;
     rider.position.set(-88, 0, 0); car.add(rider);
     const { arms, torso } = rider.userData.parts;
-    rider.userData.tweak = () => { torso.rotation.z = -0.1 + Math.sin(st.t * 12) * 0.03; for (const { sh, el } of arms) { sh.rotation.set(0, 0, 0.95 + Math.sin(st.t * 12) * 0.07); el.rotation.z = 0.6; } };
-    const st = { t: 0 };
+    rider.userData.tweak = () => {
+        torso.rotation.z = -0.1 + Math.sin(st.t * 12) * 0.03 + st.arm * 0.22;
+        for (const { sh, el } of arms) { sh.rotation.set(0, 0, 0.95 + Math.sin(st.t * 12) * 0.07); el.rotation.z = 0.6; }
+        if (st.arm > 0) { arms[0].sh.rotation.z += st.arm * 2; arms[0].el.rotation.z += st.arm * 0.5; }      // drawn back to throw
+    };
+    const st = { t: 0, arm: 0 };
+    root.userData.draw = (k) => { st.arm = k; };
     // the reins, back to his hands
     for (const z of [-1, 1]) Rod(all, 0x5E3B24, 1.5, [-62, 196, z * 24], [184, 146, z * 14]).userData.noHull = true;
     all.scale.setScalar(182 / 196);
@@ -1496,12 +1501,14 @@ function meshyCamel(idx, lizardIdx) {
 
 // ---------------------------------------------------------------- THE DESERT CATS
 // kind: 'catblack', 'catspot' or 'catginger'. Poses: idle, run (then, for a
-// leap), leap, fly, land. About 130 long, facing +x.
+// leap), leap, fly, land, stalk, sit, pounce. About 130 long, facing +x.
+// userData.look(x, y, z): turns the head and the eyes to that spot (in the world); look()
+// lets them go again.
 export const CAT_KINDS = ['catblack', 'catspot', 'catginger'];
 function rigged4(id, h, plain) {
     const root = new THREE.Group();
     if (!hasRig(id)) { const g = plain(); root.add(g); root.userData.update = () => {}; addOutlines(root); return root; }
-    const r = beast(id, root, h), once = { leap: 1, fly: 0, land: 1, whip: 1, dead: 1 };
+    const r = beast(id, root, h), once = { leap: 1, fly: 0, land: 1, pounce: 1, whip: 1, dead: 1 };
     root.userData.rigged = r;
     root.userData.update = (dt, state, rate) => r.pose(dt, [], state || 'idle', rate || 1, null, null, !!once[state || 'idle']);
     return root;
@@ -1514,7 +1521,91 @@ function plainCat(coat, h) {        // a stand-in, for when the model didn't loa
     Cap(g, coat, 4, 44, -52, 66, 0).rotation.z = 0.7;
     return g;
 }
-export const buildCat = (kind) => rigged4(kind, 100, () => plainCat({ catblack: 0x3B3133, catspot: 0xC9B28C, catginger: 0xD9752E }[kind], 100));
+export function buildCat(kind) {
+    const root = rigged4(kind, 100, () => plainCat({ catblack: 0x3B3133, catspot: 0xC9B28C, catginger: 0xD9752E }[kind], 100));
+    root.userData.look = () => {};
+    if (root.userData.rigged) watchful(root, kind);
+    return root;
+}
+// Their faces, seen from straight in front (yaw: which way that is on the resting model),
+// in thousandths of the model's units from the head bone: the inside of each eye.
+const CAT_EYES = {
+    catblack: { yaw: -0.5, white: '#B3BE5C', pupil: '#2A0A08', pw: 17, ph: 34, eyes: [
+        [[-96, 32], [-74, 35], [-54, 33], [-42, 15], [-36, 1], [-58, -3], [-82, 0], [-93, 14]],
+        [[91, 35], [62, 35], [47, 29], [37, 11], [33, 3], [58, -2], [82, 4], [90, 20]]] },
+    catspot: { yaw: -0.6, white: '#A3C577', pupil: '#2A0E10', pw: 20, ph: 36, eyes: [
+        [[-66, 3], [-52, 14], [-36, 15], [-22, 5], [-16, -9], [-15, -24], [-36, -25], [-54, -18]],
+        [[79, 4], [68, 14], [52, 14], [38, 4], [32, -10], [31, -24], [48, -25], [66, -17]]] },
+    catginger: { yaw: -0.15, up: 0.1, white: '#F4F1EE', pupil: '#4E2A34', pw: 22, ph: 44, eyes: [
+        [[-104, 40], [-90, 41], [-75, 30], [-65, 10], [-64, -14], [-80, -18], [-100, -13], [-114, 8], [-112, 28]],
+        [[4, 10], [10, 25], [25, 33], [42, 37], [58, 32], [73, 16], [66, 2], [50, -12], [28, -18], [5, -14]]] },
+};
+const LOOKS = 5, LEVELS = 3, eyeMats = {};       // how many ways the eyes can point: across, and up and down
+// one eye, drawn looking every way there is, for the patch to slide about on
+function eyeMaterial(key, d, poly, box) {
+    if (eyeMats[key]) return eyeMats[key];
+    const CW = 96, CH = 96, [x0, y0, w, h] = box;
+    const c = document.createElement('canvas'); c.width = CW * LOOKS; c.height = CH * LEVELS;
+    {
+        const g = c.getContext('2d');
+        const px = (x) => (x - x0) / w * CW, py = (y) => CH - (y - y0) / h * CH;
+        const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+        const rx = (Math.max(...xs) - Math.min(...xs)) / 2 - d.pw * 0.45, ry = (Math.max(...ys) - Math.min(...ys)) * 0.2;
+        for (let i = 0; i < LOOKS; i++) for (let j = 0; j < LEVELS; j++) {
+            g.save(); g.translate(i * CW, (LEVELS - 1 - j) * CH);
+            g.beginPath(); poly.forEach((p, q) => g[q ? 'lineTo' : 'moveTo'](px(p[0]), py(p[1]))); g.closePath(); g.clip();
+            g.fillStyle = d.white; g.fillRect(0, 0, CW, CH);
+            const ex = mx + (i / (LOOKS - 1) * 2 - 1) * rx, ey = my + (j / (LEVELS - 1) * 2 - 1) * ry;
+            g.fillStyle = d.pupil; g.beginPath(); g.ellipse(px(ex), py(ey), d.pw / 2 / w * CW, d.ph / 2 / h * CH, 0, 0, 7); g.fill();
+            g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(px(ex - d.pw * 0.15), py(ey + d.ph * 0.25), d.pw * 0.2 / w * CW, 0, 7); g.fill();
+            g.restore();
+        }
+    }
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+    map.repeat.set(1 / LOOKS, 1 / LEVELS); map.minFilter = THREE.LinearFilter; map.generateMipmaps = false;
+    return (eyeMats[key] = patchMaterial(map));
+}
+function watchful(root, kind) {
+    const r = root.userData.rigged, d = CAT_EYES[kind], head = r.bone('head'), neck = r.bone('neck2'), NONE = new THREE.Quaternion();
+    const face = new THREE.Vector3(Math.cos(d.yaw), 0, -Math.sin(d.yaw)), up = new THREE.Vector3(0, 1, 0), right = up.clone().cross(face);
+    const mid = r.at('head').addScaledVector(up, d.up || 0), mats = [];
+    d.eyes.forEach((poly, i) => {
+        const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]), x0 = Math.min(...xs) - 3, y0 = Math.min(...ys) - 3, w = Math.max(...xs) + 3 - x0, h = Math.max(...ys) + 3 - y0;
+        const at = mid.clone().addScaledVector(right, (x0 + w / 2) / 1000).addScaledVector(up, (y0 + h / 2) / 1000);
+        const m = eyeMaterial(kind + i, d, poly, [x0, y0, w, h]);
+        r.wear(patch(kind, 'eye' + i, at.toArray(), face.clone().negate().toArray(), w / 1000, h / 1000, 0.003), m);
+        mats.push(m);
+    });
+    // the same three ways as the head bone itself sees them
+    const inv = r.rest('head').invert(), fL = face.clone().applyQuaternion(inv), rL = right.clone().applyQuaternion(inv), uL = up.clone().applyQuaternion(inv);
+    const goal = new THREE.Vector3(), dir = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Quaternion(), turn = new THREE.Quaternion(), par = new THREE.Quaternion();
+    const pos = new THREE.Vector3(), sc = new THREE.Vector3(), slow = new THREE.Quaternion(), MOST = 1.35;
+    let on = false, w = 0;
+    root.userData.look = (x, y, z) => { on = x !== undefined; if (on) goal.set(x, y, z); };
+    // turns a bone by `turn`, as seen in the world
+    const swing = (b, by) => { b.parent.matrixWorld.decompose(pos, par, sc); b.quaternion.copy(par.invert().multiply(by).multiply(b.getWorldQuaternion(q))); b.updateWorldMatrix(false, true); };
+    const base = root.userData.update;
+    root.userData.update = (dt, state, rate) => {
+        base(dt, state, rate);
+        w += ((on ? 1 : 0) - w) * Math.min(1, dt * 7);
+        let ex = 0, ey = 0;
+        if (w > 0.01) {
+            neck.updateWorldMatrix(true, true);
+            head.getWorldPosition(dir).sub(goal).negate().normalize();
+            v.copy(fL).applyQuaternion(head.getWorldQuaternion(q));
+            turn.setFromUnitVectors(v, dir);
+            const ang = 2 * Math.acos(Math.min(1, Math.abs(turn.w)));
+            if (ang > MOST) turn.slerp(NONE, 1 - MOST / ang);
+            slow.slerp(turn, Math.min(1, dt * 9));       // the head follows a moment after the eyes
+            swing(neck, turn.copy(NONE).slerp(slow, 0.35 * w));
+            swing(head, turn.copy(NONE).slerp(slow, 0.65 * w));
+            head.getWorldQuaternion(q);
+            ex = v.copy(rL).applyQuaternion(q).dot(dir); ey = v.copy(uL).applyQuaternion(q).dot(dir);
+        } else slow.identity();
+        const i = Math.round((Math.max(-1, Math.min(1, ex * 2.2)) + 1) / 2 * (LOOKS - 1)), j = Math.round((Math.max(-1, Math.min(1, ey * 2.2)) + 1) / 2 * (LEVELS - 1));
+        for (const m of mats) m.map.offset.set(i / LOOKS, j / LEVELS);
+    };
+}
 // Cleocatra, the Great Sphynx (sphynx.js): 330 tall. Also walks, roars, whips her tail,
 // sits and (once) lies down.
 export const buildSphynx = () => rigged4('sphynx', 330, () => plainCat(0xE0A890, 330));

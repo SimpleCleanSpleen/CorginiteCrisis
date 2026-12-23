@@ -12,7 +12,7 @@ import { recordRun, submitScore, fetchLeaderboard, bestFor, mergeCloudRecords, f
 import { settings, setSetting, onSettingsChange, shakeScale } from './settings.js';
 import { reportCrash, fetchCrashes } from './crashlog.js';
 import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, makeShadow, placeShadow, groundBlast, updateBlasts } from './fx.js';
-import { Obstacle, Lizard, Truck, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
+import { Obstacle, Lizard, Truck, StoneRamp, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, truckSurface, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
 import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard, tutTabs } from './tutorials.js';
 import { BARK, BELLA, HERC, say, preLevel1Cutscene, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene, postLevel13Cutscene, postLevel14Cutscene } from './story.js';
@@ -1430,7 +1430,7 @@ addBtnListener('objective-btn', () => {
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
     const tips = playMode !== 'NORMAL' ? [] : cfg.galaxy ? ['NEW MOVE: hold SHIFT near a climber, a drone or a tennis ball to grab it. He hovers while you aim with the arrows; let go to throw.', 'Thrown tennis balls can be grabbed again before they fall away.', 'Anything you throw knocks enemies off the tower. Tennis balls ricochet into the next enemy: go for DOUBLES and TRIPLES!', 'Lane tosses tennis balls up to her left and right. Catch them before they fall off the tower!', 'Lizards climb three lanes. They see straight throws coming and hop to another lane, but ricochets catch them off guard.', 'A lizard that hops out past the wings falls... unless it lands on a drone, or grabs one.', 'Touching a lizard still hurts. Sploot drones to drop them down the wall.', 'Anything that reaches Corgi Lane costs her a heart before she butt-bumps it off. She only has 3!', 'Fly down the tower (all the way to the street, if you like) to catch climbers early, but watch for the alert: it means Lane needs you.', 'The Weekly Galaxy News chopper is covering the fight. Give Chief Furry White a front page!', 'Bones turn up every 20 seconds, high on the left and right of the tower.', 'Reaching KING KOMODZILLA is a checkpoint, and it refills your hearts.', 'Once Lane is safe, KING KOMODZILLA throws lizards at you. Grab one out of the air and throw it back!', 'Land on her roof, or hold DOWN to drop through it.', 'KING KOMODZILLA is too big to grab, and he dodges anything he sees coming. Get him with ricochets!', 'KING KOMODZILLA rides drones up the tower. They wear out under him... knock his drone out first!'] : cfg.bridge ? ['Keep going until you reach the far side.', 'The holes are too wide to jump, even with a double jump. Hop on a drone in the middle, or...', 'On a drone in a hole, ride it until you can see the far side, then jump for it.', 'Press E (or LB / L1, or tap his picture) and Squiggly stretches across the next hole.', 'Squiggly needs 15 seconds to catch his breath between holes.', 'Fall in and you lose a heart. Lizards can fall in too, and bikes jump them.', 'Grab bones to heal.']
         : cfg.boss === 'sphynx' ? ['Land on her head or her back to stomp her.', 'She hops away if she sees you coming. Wait until she sits down to catch her breath.', 'A red ring shows where she\'ll pounce. Move, then jump the shockwave.', 'When she turns her back, her tail is about to sweep the ground: jump!', 'Sploot a drone into her, or bite her with Hercules, and that counts too.']
-        : cfg.desert ? ['Chariots are fast and long. Jump early, or ride a drone over them.', 'Cats crouch just before they leap: that\'s your cue to move.', 'Cats like to sit on drones. Bring the drone down and the cat goes too.', 'Grab bones to heal.']
+        : cfg.desert ? ['Chariots are fast and long. Jump early, or ride a drone over them.', 'A chariot that slows down is about to throw. Get moving before the javelin does!', 'Cats hunt from up on the drones. When one crouches and wiggles, it\'s about to pounce.', 'Bring a cat\'s drone down and the cat loses its perch.', 'You can stand on the stone ramps, but so can the chariots.', 'Grab bones to heal.']
         : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
         : cfg.hero === 'allie' ? ['Press SHIFT to ghost: nothing can touch you for a moment, then it needs a breather.', 'Sorting Beams and Express Vans can\'t be dodged. Ghost through them.', 'Jump twice for a double jump.']
         : cfg.hero === 'hercules' ? ['Jump twice for a double jump.', 'Chupacabra Bite carriers, lizards and low drones.', 'Every bite kill gives you a heart back.', 'Stay out of the lantern light!']
@@ -1780,6 +1780,7 @@ function spawnWave(t) {
     if (avail.includes(3)) {
         const truckOnScreen = obstacles.some(o => o.type === 'truck' && !o.markedForDeletion);
         if (cfg.trucks && !truckOnScreen && Math.random() < 0.4) obstacles.push(new Truck());
+        else if (cfg.ramps && !truckOnScreen && score > 0 && Math.random() < 0.2) obstacles.push(new StoneRamp());
         else if (canSpawnBike && Math.random() < 0.20) obstacles.push(new Obstacle('bike'));
         else if ((!cfg.lizards || cfg.walkers) && obstacles.filter(o => o.type === 'mailman' && !o.isLizard && !o.markedForDeletion).length < 4) {
             obstacles.push(new Obstacle('mailman')); // max 4 walkers - they share the one bottom lane
@@ -1829,12 +1830,14 @@ function spawnLizards(frameTime) {
         obstacles.push(new Lizard(fromLeft, undefined, { watch }));
     }
 }
-// The desert's cats: one bounds in every few seconds, from either side
+// The desert's cats: one at a time, from either side, and only once in a while a second
 let catTimer = 0;
 function spawnCats(frameTime) {
     catTimer -= frameTime;
-    if (catTimer > 0 || obstacles.filter(o => o.isCat && !o.isFalling).length >= levelCfg().cats) return;
-    catTimer = 4500 + Math.random() * 3500;
+    if (catTimer > 0) return;
+    const n = obstacles.filter(o => o.isCat && !o.isFalling).length;
+    catTimer = 3500 + Math.random() * 3000;
+    if (n >= levelCfg().cats || n && Math.random() > 0.02) return;
     obstacles.push(new Cat(corg.x > SCREEN_WIDTH * 0.6 ? true : corg.x < SCREEN_WIDTH * 0.3 ? false : Math.random() < 0.5));
 }
 // Allie's levels: a Sorting Beam or an Express Van every so often, one at a time
@@ -2209,6 +2212,7 @@ function frame(t, render) {
                     const minL = window.isPortraitDevice ? 1 : 0;
                     if (currentDevEnemy === 'stalker') obstacles.push(new Lizard(false), new Lizard(true), new Lizard(false, SCREEN_WIDTH - 300));
                     else if (currentDevEnemy === 'truck') obstacles.push(new Truck());
+                    else if (currentDevEnemy === 'stoneramp') obstacles.push(new StoneRamp());
                     else if (currentDevEnemy === 'beam') obstacles.push(new SortingBeam());
                     else if (currentDevEnemy === 'van') obstacles.push(new ExpressVan());
                     else if (currentDevEnemy === 'watch') obstacles.push(new Lizard(false, undefined, { watch: true }), new Lizard(true));

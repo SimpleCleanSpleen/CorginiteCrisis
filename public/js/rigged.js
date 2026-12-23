@@ -29,7 +29,7 @@ export const RIGGED = {
     postmaster: { later: true }, komodzilla: { later: true },
     // the desert's: Egyptian lizards, what they ride, the cats and their queen
     pharaoh: { later: true }, priest: { later: true }, guard: { later: true }, scribe: { later: true }, porter: { later: true }, horse: { later: true }, camel: { later: true },
-    catblack: { later: true }, catspot: { later: true }, catginger: { later: true }, sphynx: { later: true },
+    catblack: { v: 2, later: true }, catspot: { v: 2, later: true }, catginger: { v: 2, later: true }, sphynx: { later: true },
 };
 const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);   // the files face +z, the game's cast +x
 const protos = new Map();
@@ -258,6 +258,7 @@ export function rig(id, look) {
     const st = { w: 0, clip: null, t: 0, mix: 0, was: null };
     return {
         obj, box: proto.box, I,
+        bone: (name) => bones[I(name)] || null,
         find: (...names) => names.find(n => proto.index.has(n)),
         at: (name) => proto.bones[I(name)].pos.clone(),
         rest: (name) => proto.bones[I(name)].world.clone(),        // which way it's turned, standing at rest

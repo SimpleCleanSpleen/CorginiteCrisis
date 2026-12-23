@@ -34,8 +34,8 @@ export const LEVELS = {
     // three waves of climbers and drones, then KING KOMODZILLA
     12: { name: 'Stop the Presses', theme: 'night', galaxy: true, noMail: true, par: 170, track: 'forces' },
     // desert: the city makes way for the desert (desert3d.js) and everyone in it dresses for it.
-    // pick 'all': Super Corg can go too. walkers: carriers on foot as well as the stalking lizards. cats: how many at once
-    13: { name: 'Pyramid Scheme', theme: 'day', desert: true, pick: 'all', lizards: true, lizardCap: 2, watch: 0, walkers: true, cats: 2, goal: 12, par: 95, track: 'desert' },
+    // pick 'all': Super Corg can go too. walkers: carriers on foot as well as the stalking lizards. cats: how many at once (a second one is rare). ramps: a stone ramp for the chariots now and then
+    13: { name: 'Pyramid Scheme', theme: 'day', desert: true, pick: 'all', lizards: true, lizardCap: 2, watch: 0, walkers: true, cats: 2, ramps: true, goal: 12, par: 95, track: 'desert' },
     14: { name: 'Queen of the Nile', theme: 'dusk', desert: true, pick: 'all', boss: 'sphynx', par: 150, track: 'sphynx' },
 };
 // mail needed to clear a level (0 = survival / boss)
