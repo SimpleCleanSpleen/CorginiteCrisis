@@ -400,6 +400,7 @@ canvas {
     font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 22px; text-align: center;
 }
 #homescreen-tip.show { display: block; }
+#ui-root[data-size="phone"] #homescreen-tip { margin-top: 8px; }
 /* keep NEXT clear of the objective box in the bottom-right */
 #next-btn.raised { bottom: 118px; }
 
@@ -423,16 +424,14 @@ canvas {
 .panel-title { font-family: 'Lilita One', sans-serif; font-size: 58px; letter-spacing: 3px; color: #8D4645; margin-bottom: 10px; line-height: 1; text-shadow: 3px 3px 0 #EBC98A; }
 @keyframes panel-in { from { transform: translateY(18px) scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }
 .reduce-motion .panel { animation: none; }
-.menu-grid { display: grid; gap: 12px 16px; margin: 8px 0; }
-.menu-grid.three { grid-template-columns: repeat(3, 250px); }
-.menu-grid.two { grid-template-columns: repeat(2, 280px); }
-.menu-grid .menu-btn { margin: 0; width: 100%; }
+.menu-stack { display: flex; flex-direction: column; gap: 14px; width: 400px; }
+.menu-stack .menu-btn { margin: 0; padding-left: 12px; padding-right: 12px; white-space: nowrap; }
 .menu-row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 .menu-foot { margin-top: 10px; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 20px; color: #F7E3A9; text-shadow: 2px 2px 0 #8D4645; min-height: 24px; }
 
 /* title screen */
 #start-menu { background: linear-gradient(rgba(94,44,44,0.10), rgba(94,44,44,0.45)); }
-.play-btn { font-size: 54px; padding: 10px 70px 12px; margin: 4px 0 14px; letter-spacing: 4px; animation: play-pulse 2.4s ease-in-out infinite; }
+.play-btn { font-size: 54px; padding: 10px 70px 12px; letter-spacing: 4px; animation: play-pulse 2.4s ease-in-out infinite; }
 .play-btn .btn-sub { font-family: 'Fredoka', sans-serif; font-size: 18px; letter-spacing: 0; font-weight: 700; color: #F7E3A9; opacity: 0.9; margin-top: -2px; }
 @keyframes play-pulse { 0%, 100% { box-shadow: 5px 5px 0 #8D4645; } 50% { box-shadow: 5px 5px 0 #8D4645, 0 0 0 8px rgba(247,227,169,0.35); } }
 .reduce-motion .play-btn { animation: none; }
@@ -569,9 +568,9 @@ canvas {
 .load-tip { font-family: 'Fredoka', sans-serif; font-weight: 500; font-size: 22px; color: #F7E3A9; max-width: 760px; text-align: center; min-height: 60px; }
 
 /* phones: bigger touch targets */
-#ui-root[data-size="phone"] .menu-grid.three { grid-template-columns: repeat(3, 300px); }
-#ui-root[data-size="phone"] .menu-grid.two { grid-template-columns: repeat(2, 340px); }
-#ui-root[data-size="phone"] .play-btn { font-size: 60px; }
+#ui-root[data-size="phone"] .menu-stack { width: 460px; gap: 12px; }
+#ui-root[data-size="phone"] .menu-stack .menu-btn { margin: 0; font-size: 34px; padding: 9px 12px; }
+#ui-root[data-size="phone"] .menu-stack .play-btn { font-size: 56px; padding: 6px 12px 8px; }
 #ui-root[data-size="phone"] .panel-title { font-size: 52px; }
 #ui-root[data-size="phone"] .level-card.menu-btn { min-height: 0; padding: 6px 10px; }
 #ui-root[data-size="phone"] .level-card .lc-name { font-size: 20px; }
