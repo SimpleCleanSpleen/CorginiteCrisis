@@ -7,7 +7,7 @@ import { buildDrone, buildWalker, buildBiker, buildChariot, buildCamelRider, bui
 import { disposeModel, noOutline, toon, B as TB, addOutlines } from './toon.js';
 import { meshy } from './meshy.js';
 import { sfx } from './sfx.js';
-import { spawnParticles, makeShadow, placeShadow, roadLift, groundBlast } from './fx.js';
+import { spawnParticles, makeShadow, placeShadow, roadLift, groundBlast, overGround } from './fx.js';
 
 // ------------------------------------------------------------------ OBSTACLES
 export const DRONE_KEYS = ['a', 'b', 'c', 'd', 'e', 3, 4, 'f', 'g', 'h', 'i', 'j', ...FLIERS];
@@ -162,7 +162,7 @@ export class Obstacle {
             this.variant = v;
             if (camel) {
                 inner = buildCamelRider(v); this.rides = 'camel';
-                if (this.speedMult) { this.speedMult = 0.6; this.x += 90; }
+                if (this.speedMult) { this.speedMult = 0.7; this.x += 90; }
             } else if (inDesert()) inner = buildWalker(v, skin(), 'egypt');
             else inner = buildWalker(v, this.lizard ? this.look.v : null);
             inner.scale.setScalar(this.h / 187);
@@ -244,6 +244,7 @@ export class Obstacle {
         } else if (!this.isFalling) {
             let mult = 1;
             if (this.fixedSpeed != null) mult = 1;
+            else if (this.type !== 'drone') mult = 1;          // (on foot or on wheels they keep up with the road)
             else if (G.gameState === 'MENU' || G.gameState === 'SCORE_MENU' || G.gameState === 'WALK_IN') mult = this.movingRight ? 0.4 : 0.3;
             else if (G.gameState === 'ZOOM_OUT') mult = 3;
             this.x += (this.movingRight ? 1 : -1) * speed * mult * G.dt;
@@ -309,7 +310,14 @@ export class Obstacle {
             this.inner.rotation.z = this.isFalling ? 0 : (this.isGuidedDescending ? -0.15 : 0.06) * (this.movingRight ? -1 : 1);
             this.inner.rotation.y = this.movingRight ? -this.yaw : this.yaw;
         }
-        this.inner.userData.update(dtSec, this.isFalling ? 'falling' : 'walk');
+        let pose = 'walk';
+        if (this.type === 'drone') pose = this.isFalling ? 'falling' : 'walk';
+        else {
+            const over = overGround(this, this.pivot.position.x);
+            if (this.ahead) { this.inner.rotation.y = -0.3; if (!G.scroll) pose = 'stand'; }
+            this.inner.userData.stepped = this.ahead ? over : -over;
+        }
+        this.inner.userData.update(dtSec, pose);
         placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.type === 'drone' ? this.w * 0.8 : this.w * 1.1);
     }
 
@@ -341,6 +349,8 @@ export class Obstacle {
             }
         }
     }
+    // staying put on the screen (in the drills), he's walking along with the hero
+    get ahead() { return this.type === 'mailman' && !this.speedMult; }
     // how far a mount reaches to either side of its middle
     get tail() { return this.rides ? 150 : 0; }
     // the mail cart in front of whoever's pushing one (or whoever's up on a chariot or a camel)
@@ -352,7 +362,7 @@ export class Obstacle {
         const c = this.inner.userData.cart;
         if (this.type !== 'mailman' || !c) return null;
         const k = this.h / 187;
-        return () => ({ x: this.x + this.w / 2 - (c.x1 - 8) * k, y: this.y + this.h - 10 - c.top * k, w: (c.x1 - c.x0) * k, h: c.top * k });
+        return () => ({ x: this.x + this.w / 2 + (this.ahead ? c.x0 : 8 - c.x1) * k, y: this.y + this.h - 10 - c.top * k, w: (c.x1 - c.x0) * k, h: c.top * k });
     }
     getRect() {
         const hitY = this.y + this.currentWobble;
@@ -446,9 +456,11 @@ export class Lizard {
         if (this.alarmT > 0) this.alarmT -= frameTime / 1000;
         if (this.turnT > 0) {                       // stops, looks around, turns back
             this.turnT -= frameTime;
-            if (this.turnT <= 0) { this.turnT = 0; this.face = -this.face; this.patrolT = 2200 + Math.random() * 2400; }
+            if (this.state === 'ground') this.x -= G.scroll * G.dt;
+            // (with the road going by he gets along faster to the left, so he goes that way for less long)
+            if (this.turnT <= 0) { this.turnT = 0; this.face = -this.face; this.patrolT = (2200 + Math.random() * 2400) * (G.scroll && this.face < 0 ? 0.55 : 1); }
         } else {
-            this.x += this.face * 1.1 * G.dt;
+            this.x += (!G.scroll ? this.face * 1.1 : this.face > 0 ? 2.1 : -G.scroll - 0.8) * G.dt;
             this.patrolT -= frameTime;
             const atEdge = this.entered && (this.face > 0 ? this.x > G.SCREEN_WIDTH - this.w * 1.1 : this.x < this.w * 0.1);
             if (this.patrolT <= 0 || atEdge) this.turnT = 650;
@@ -634,13 +646,18 @@ export class Lizard {
                 }
             }
         } else if (this.state === 'ground') {
-            if (this.freezeT > 0) this.freezeT -= frameTime;
+            // the road carries whoever stands still on it; at the edge of the screen they have to walk to stay on
+            const S = G.scroll, atEdge = S && (!this.entered || this.x <= -this.w * 0.28);
+            if (atEdge) this.freezeT = 0;
+            if (this.freezeT > 0) { this.freezeT -= frameTime; this.x -= S * G.dt; }
             else {
                 if (this.dartT > 0) this.dartT -= frameTime;
                 else if (Math.random() < 0.004 * G.dt) this.dartT = 380;
                 if (Math.random() < 0.003 * G.dt) this.freezeT = 500 + Math.random() * 600;
-                const sp = (this.dartT > 0 ? 4.6 : 1.7) * G.dt;
-                if (this.turnT === 0 && Math.abs(dx) > 30) this.x += this.face * sp;
+                // to the left they have to outpace the road, or they'd be walking backwards on it
+                const dart = this.dartT > 0, sp = this.face > 0 || !S ? (dart ? 4.6 : 1.7) : S + (dart ? 2.6 : 1);
+                if (this.turnT === 0 && Math.abs(dx) > 30) this.x += this.face * sp * G.dt;
+                else this.x -= S * G.dt;
             }
             // bumped into another lizard? climb straight up its back
             if (!this.above && this.entered) {
@@ -716,15 +733,17 @@ export class Lizard {
         // turning sweeps through facing the camera - an unsettling stare
         this.yaw += (target - this.yaw) * Math.min(1, dtSec * 5);
         this.inner.rotation.y = this.yaw;
+        const over = overGround(this, this.pivot.position.x), still = Math.abs(over) < 0.5 * G.dt;
         let pose = 'stalk';
         if (this.tumbling) pose = 'look';
         else if (this.state === 'dangle') pose = 'hang';
         else if (this.throwT > 0) pose = 'reach';
-        else if (this.watch) pose = this.turnT > 0 ? 'look' : 'walk';
+        else if (this.watch) pose = still ? 'look' : Math.abs(over) > 3 * G.dt ? 'stalk' : 'walk';      // (some of them only know how to stroll)
         else if (this.state === 'air') pose = 'leap';
         else if (this.state === 'climb') pose = 'climb';
         else if (this.state === 'stack') pose = this.above ? 'look' : 'reach';
-        else if (this.turnT > 0 || this.freezeT > 0) pose = 'look';
+        else if (still) pose = 'look';
+        this.inner.userData.stepped = over * this.face;
         this.inner.userData.update(dtSec, pose);
         if (this.lamp) {
             this.lamp.scale.x = this.face;
@@ -866,7 +885,7 @@ export class ExpressVan {
     draw(dtSec) {
         this.pivot.position.set(wx(this.x + this.w / 2) * TRUCK_K, wy(this.y + this.h / 2) * TRUCK_K, -TRUCK_Z);
         this.pivot.scale.setScalar(TRUCK_K);
-        this.inner.userData.update(dtSec, G.currentObsSpeed * this.speedMult);
+        this.inner.userData.update(dtSec, G.dt ? -overGround(this, this.pivot.position.x) / G.dt / TRUCK_S / TRUCK_K : 0);
         for (const m of this.riders) m.userData.update(dtSec, m.userData.pose);
         placeShadow(this.shadow, this.x + this.w / 2, SCREEN_HEIGHT - 30, this.w * 1.2 * TRUCK_K);
         this.shadow.position.x *= TRUCK_K; this.shadow.position.z = -TRUCK_Z + 10;

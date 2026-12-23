@@ -35,7 +35,7 @@ import { Obstacle, Pickup, spawnWord } from './entities.js';
 import { disposeModel, toon, noOutline, addOutlines, G as Grp, S, B, Cy, Co, Tor, Rod } from './toon.js';
 import { sfx } from './sfx.js';
 import { setItem } from './storage.js';
-import { spawnParticles } from './fx.js';
+import { spawnParticles, overGround } from './fx.js';
 
 export const LANE_HP = 3;
 export const ROOF_Y = 360;                  // px: the crown roof Corgi Lane stands on
@@ -454,7 +454,9 @@ class Climber {
         const target = this.state === 'climb' ? FACE_WALL : this.state === 'side' ? (this.lane < 0 ? 0 : -Math.PI) : this.face > 0 ? FACE_RIGHT : FACE_LEFT;
         this.yaw += (target - this.yaw) * Math.min(1, dtSec * 10);
         this.inner.rotation.y = this.yaw;
-        const pose = this.held || this.state === 'hang' ? 'hang' : ({ approach: 'walk', walk: 'stalk', climb: 'wallclimb', side: 'wallclimb', mount: 'leap', drop: 'leap', charge: 'reach', fling: 'leap', thrown: 'leap', leap: 'leap', fall: 'leap', ride: 'stalk' }[this.state] || 'walk');
+        const pose = this.held || this.state === 'hang' ? 'hang' : ({ approach: 'walk', walk: 'stalk', climb: 'wallclimb', side: 'wallclimb', mount: 'leap', drop: 'leap', charge: 'stalk', fling: 'leap', thrown: 'leap', leap: 'leap', fall: 'leap', ride: 'stalk' }[this.state] || 'walk');
+        const over = overGround(this, this.pivot.position.x);
+        if (this.state === 'approach' || this.state === 'walk' || this.state === 'charge') this.inner.userData.stepped = over * this.face;
         this.inner.userData.update(dtSec, pose);
     }
     getRect() {
@@ -2184,6 +2186,7 @@ export class GalaxyRun {
         L.position.set(wx(this.laneX + (this.bumpOff || 0)), wy(ROOF_Y), LANE_Z);
         L.rotation.set(0, this.laneYaw, this.bump ? -this.bump.dir * 0.25 * Math.sin(Math.min(1, this.bump.t / 0.4) * Math.PI) : 0);
         L.visible = this.laneHP <= 0 || !(this.hurtT > 0 && Math.floor(performance.now() / 90) % 2 === 0);
+        L.userData.stepped = (this.laneX - x0) * this.laneFace;
         L.userData.update(dt, pose);
     }
 

@@ -544,6 +544,8 @@ const KING_SKIN = { model: 'komodzilla', skin: 0x8E9B4E, belly: 0xEADFA0, eye: 0
 
 // the parcel one of them carries: front to back, high, wide
 const BOX = { x: 34, y: 28, z: 46 };
+// how far these legs go for each radian of their swing: walking, and creeping along bent low
+const STEP = 40, CREEP = 30;
 export function buildHuman(o, opts) {
     opts = opts || {};
     const lz = opts.lizard || null;
@@ -700,14 +702,17 @@ export function buildHuman(o, opts) {
     }
 
     root.userData.parts = { hips, torso, head, legs, arms, jaw, tail, propObj, pupils };
-    const st = { t: Math.random() * 10, phase: Math.random() * 6 };
+    const st = { t: Math.random() * 10, phase: Math.random() * 6, step: Math.random() * 6 };
     const pose = opts.pose || 'walk';
     root.userData.update = function (dt, state) {
         st.t += dt;
         const t = st.t;
         state = state || pose;
         let bob = 0, lean = 0;
-        const walkSp = 9;
+        // his steps: by the ground he covers, if that's known
+        const over = stepped(root), sp = state === 'stalk' ? 5.5 : 9;
+        st.step += over == null ? sp * dt : Math.max(-sp * 3 * dt, Math.min(sp * 3 * dt, over / root.getWorldScale(_ws).y / (state === 'stalk' ? CREEP : STEP)));
+        const ws = st.step;
         // wall climbing: a full cycle is two moves. In each, one arm reaches up and
         // out to grab a hold (fast) while the opposite leg lifts to a foothold,
         // then that arm pulls down and the leg pushes, hauling the body up (slow).
@@ -725,7 +730,7 @@ export function buildHuman(o, opts) {
             root.userData.climbSurge = (0.3 + 1.4 * pull) / 1.4;
         }
         legs.forEach(({ hip, knee, s }, i) => {
-            const ph = t * walkSp + (i ? Math.PI : 0);
+            const ph = ws + (i ? Math.PI : 0);
             if (state === 'walk') {
                 hip.rotation.z = Math.sin(ph) * 0.55;
                 knee.rotation.z = -Math.max(0, Math.sin(ph + 1.7)) * 0.9;
@@ -745,9 +750,8 @@ export function buildHuman(o, opts) {
                 knee.rotation.z = -0.7 - Math.sin(kp + 1.2) * 0.55;
             } else if (state === 'stalk') {
                 // slow, crouched creeping walk
-                const sp = t * 5.5 + (i ? Math.PI : 0);
-                hip.rotation.z = 0.35 + Math.sin(sp) * 0.45;
-                knee.rotation.z = -0.75 - Math.max(0, Math.sin(sp + 1.7)) * 0.7;
+                hip.rotation.z = 0.35 + Math.sin(ph) * 0.45;
+                knee.rotation.z = -0.75 - Math.max(0, Math.sin(ph + 1.7)) * 0.7;
             } else if (state === 'leap') {
                 hip.rotation.z = 1.1 + (i ? 0.25 : -0.1); knee.rotation.z = -1.6;
             } else if (state === 'wallclimb') {
@@ -768,9 +772,9 @@ export function buildHuman(o, opts) {
                 hip.rotation.z = lerp(hip.rotation.z, 0, 0.2); knee.rotation.z = lerp(knee.rotation.z, 0, 0.2);
             }
         });
-        if (state === 'walk') { bob = Math.abs(Math.cos(t * walkSp)) * 3; lean = -0.06; }
+        if (state === 'walk') { bob = Math.abs(Math.cos(ws)) * 3; lean = -0.06; }
         if (state === 'sit') lean = -0.18;
-        if (state === 'stalk') { bob = -12 + Math.abs(Math.cos(t * 5.5)) * 3; lean = -0.42; }
+        if (state === 'stalk') { bob = -12 + Math.abs(Math.cos(ws)) * 3; lean = -0.42; }
         if (state === 'reach' || state === 'look') { bob = -8; lean = state === 'reach' ? 0.05 : -0.2; }
         if (state === 'leap') { bob = -6; lean = -0.5; }
         if (state === 'climb') { bob = -10; lean = -0.55 + Math.sin(t * 9) * 0.06; }
@@ -811,7 +815,7 @@ export function buildHuman(o, opts) {
             if (o.prop === 'clipboard' || o.prop === 'parcel') { sh.rotation.z = 0.7; el.rotation.z = 1.2; sh.rotation.x = s * 0.25; return; }
             if (o.prop === 'push') { sh.rotation.z = 0.95; el.rotation.z = 0.5; return; }      // hands on the cart's handle
             if (o.belly && s < 0 && o.bag) { sh.rotation.z = 0.25; el.rotation.z = 0.9; return; } // holds bag strap
-            sh.rotation.z = state === 'walk' ? -Math.sin(t * walkSp + (i ? Math.PI : 0)) * 0.5 : 0;
+            sh.rotation.z = state === 'walk' ? -Math.sin(ws + (i ? Math.PI : 0)) * 0.5 : 0;
             el.rotation.z = state === 'walk' ? 0.35 : 0.1;
         });
         if (propObj) propObj.visible = !['hang', 'hiss', 'stalk', 'reach', 'leap', 'look', 'climb', 'wallclimb'].includes(state);
@@ -848,13 +852,19 @@ export function buildHuman(o, opts) {
             const tw = state === 'wallclimb' ? 0.5 : 0.25;
             tail.userData.segs.forEach((sg, i) => { sg.rotation.y = Math.sin(t * 4 - i * 0.8) * tw; sg.rotation.z = (i ? 0.15 : 0) + Math.sin(t * 3 - i) * 0.05; });
         }
-        if (torso.userData.bag) torso.userData.bag.rotation.z = state === 'walk' ? Math.sin(t * walkSp) * 0.08 : 0;
+        if (torso.userData.bag) torso.userData.bag.rotation.z = state === 'walk' ? Math.sin(ws) * 0.08 : 0;
     };
     if (o.model) dressCarrier(root, o, lz, pose);
     root.userData.update(0.016, pose);
     return root;
 }
 
+// userData.stepped: how far something is moving over the ground this frame, forwards (backwards
+// if it's less than 0), in the world's units. Whoever moves it sets it before each update, and
+// its feet or wheels turn by just that much. Not set: they go at a speed of their own.
+const _ws = new THREE.Vector3();
+export function stepped(o) { const d = o.userData.stepped; o.userData.stepped = null; return d == null ? null : d; }
+const TROT = 2.6, WALK = 5;           // the fastest a run and a walk are ever played
 // ---------------------------------------------------------------- the Meshy cast on these joints (rigged.js)
 // Each carrier's animation speed; what stays put while it plays (hold: 'arms'); where the
 // logo goes on the cap (y up it, w x h, in the model's units) and, for the two whose bag
@@ -955,8 +965,8 @@ function dressCarrier(root, o, lz, usual) {
     const pose = root.userData.update, turns = [];
     root.userData.climbTravel = r.travel * k;
     root.userData.update = function (dt, state) {
+        const walking = (state || usual) === 'walk', over = walking ? stepped(root) : null;
         pose(dt, state);
-        const walking = (state || usual) === 'walk';
         if (tongue) tongue.scale.x *= inner;
         if (def.arms && walking) for (const { sh, el, s } of arms) { const c = def.arms[s > 0 ? 'F' : 'N']; if (c) { sh.rotation.set(0, 0, c[0]); el.rotation.z = c[1]; } }
         if (root.userData.tweak) root.userData.tweak();
@@ -970,7 +980,7 @@ function dressCarrier(root, o, lz, usual) {
             hips.position.y = 84;
             r.pose(dt, turns, 'climb', (u.climbRate == null ? 0.7 : u.climbRate) * r.length('climb'));
             u.climbSurge = r.surge(); u.climbSway = 0;      // (it sways by itself)
-        } else r.pose(dt, turns, walking ? 'walk' : null, def.rate, held);
+        } else r.pose(dt, turns, walking ? 'walk' : null, over == null ? def.rate : r.stride('walk', over, dt, WALK), held);
     };
 }
 // the lizard's scales in another colour: only the light teal of the skin changes
@@ -1030,11 +1040,12 @@ function dressDog(id, root, rig, W, H, { body, head, legs, ears, tail, keep, rat
     const pose = root.userData.update, turns = [], shift = [], headX = head.position.x, HEAD = r.I('head'), talker = new Set([HEAD]);
     shift[HEAD] = new THREE.Vector3();
     root.userData.update = function (dt, state) {
+        const over = stepped(root);
         pose(dt, state);
         for (const d of drive) { turned(d.q, d.chain); if (d.ease) d.q.slerp(still, 1 - d.ease); turns[d.i] = d.q; }
         shift[HEAD].x = (head.position.x - headX) / k;
         const clip = state === 'walk' ? 'run' : root.userData.still ? null : !state || state === 'stand' || state === 'idle' || state === 'talk' ? 'idle' : null;
-        r.pose(dt, turns, clip, clip === 'run' ? rate || 0.85 : 1, state === 'talk' ? talker : null, shift);
+        r.pose(dt, turns, clip, clip !== 'run' ? 1 : over == null ? rate || 0.85 : r.stride('run', over, dt, TROT), state === 'talk' ? talker : null, shift);
     };
     // (userData.still: only the head moves, for tight spots like the chopper's door)
     // something to hang on one of its bones, in the game's units: at x, y, z in the model's own
@@ -1152,7 +1163,7 @@ function giveCart(root) {
     wheels.forEach(w => mergeStill(w)); mergeStill(c, wheels);
     for (const s of [-1, 1]) Decal(c, lizardLogoTex(), 48, 34, 0, 46, s * (CART.d / 2 + 0.6)).rotation.y = s < 0 ? Math.PI : 0;
     root.userData.cart = { x0: CART.x + back, x1: CART.x - back, top: CART.rim };
-    return (dt) => { for (const w of wheels) w.rotation.z -= dt * 11; };
+    return (dt, over) => { for (const w of wheels) w.rotation.z -= over == null ? dt * 11 : over / root.getWorldScale(_ws).y / CART.wheel; };
 }
 
 export function buildWalker(idx, lizardIdx, costume) {
@@ -1186,7 +1197,7 @@ export function buildWalker(idx, lizardIdx, costume) {
     // climbing: climbRate in (rounds a second), climbSurge / climbSway out; climbTravel: how far a round goes
     const u = root.userData, hu = human.userData;
     u.climbTravel = (hu.climbTravel || 0) * holder.scale.x;
-    u.update = (dt, state) => { hu.climbRate = u.climbRate; hu.update(dt, state || 'walk'); u.climbSurge = hu.climbSurge; u.climbSway = hu.climbSway; if (roll && (!state || state === 'walk')) { roll(dt); if (grab) unsquashed(root, grab); } if (carry) unsquashed(root, carry); };
+    u.update = (dt, state) => { const over = hu.stepped = stepped(root); hu.climbRate = u.climbRate; hu.update(dt, state || 'walk'); u.climbSurge = hu.climbSurge; u.climbSway = hu.climbSway; if (roll && (!state || state === 'walk')) { roll(dt, over); if (grab) unsquashed(root, grab); } if (carry) unsquashed(root, carry); };
     addOutlines(root);
     return root;
 }
@@ -1535,8 +1546,10 @@ export function buildBiker(idx, lizardIdx) {
     else fitBottom(root, holder, 210, 172);
     root.userData.update = function (dt) {
         const t = (root.userData.t = (root.userData.t || 0) + dt);
-        for (const w of wheels) w.rotation.z -= dt * 14;
-        crank.rotation.z -= dt * 10;
+        // (any faster and the spokes would seem to turn backwards)
+        const over = stepped(root), roll = over == null ? dt * 14 : Math.max(-dt * 18, Math.min(dt * 18, over / bike.getWorldScale(_ws).y / 25));
+        for (const w of wheels) w.rotation.z -= roll;
+        crank.rotation.z -= roll * 0.7;
         bike.position.y = Math.abs(Math.sin(t * 18)) * 1.2;
         rider.userData.update(dt, 'sit');
     };
@@ -1588,8 +1601,9 @@ function meshyChariot(idx, lizardIdx) {
     root.userData.wide = 1;
     root.userData.update = (dt) => {
         st.t += dt;
-        horse.pose(dt, [], 'run', 1.15);
-        for (const w of wheels) w.rotation.z -= dt * 9;
+        const over = stepped(root);
+        horse.pose(dt, [], 'run', over == null ? 1.15 : horse.stride('run', over, dt, TROT));
+        for (const w of wheels) w.rotation.z -= over == null ? dt * 9 : over / all.getWorldScale(_ws).y / WH;
         car.position.y = Math.abs(Math.sin(st.t * 17)) * 1.6;
         rider.position.y = floor;
         rider.userData.update(dt, 'stand');
@@ -1610,7 +1624,8 @@ function meshyCamel(idx, lizardIdx) {
     all.scale.setScalar(182 / 196);
     root.userData.update = (dt) => {
         st.t += dt;
-        camel.pose(dt, [], 'walk', 1.1);
+        const over = stepped(root);
+        camel.pose(dt, [], 'walk', over == null ? 1.1 : camel.stride('walk', over, dt, WALK));
         rider.position.set(-14, 104 + Math.abs(Math.sin(st.t * 3)) * 3, 0);
         rider.userData.update(dt, 'stand');
     };
@@ -1629,7 +1644,10 @@ function rigged4(id, h, plain) {
     if (!hasRig(id)) { const g = plain(); root.add(g); root.userData.update = () => {}; addOutlines(root); return root; }
     const r = beast(id, root, h), once = { leap: 1, fly: 0, land: 1, pounce: 1, whip: 1, dead: 1 };
     root.userData.rigged = r;
-    root.userData.update = (dt, state, rate) => r.pose(dt, [], state || 'idle', rate || 1, null, null, !!once[state || 'idle']);
+    root.userData.update = (dt, state, rate) => {
+        const over = stepped(root), goes = over != null && (state === 'walk' || state === 'run' || state === 'stalk');
+        r.pose(dt, [], state || 'idle', goes ? r.stride(state, over, dt, state === 'run' ? TROT : 3.2) : rate || 1, null, null, !!once[state || 'idle']);
+    };
     return root;
 }
 function plainCat(coat, h) {        // a stand-in, for when the model didn't load

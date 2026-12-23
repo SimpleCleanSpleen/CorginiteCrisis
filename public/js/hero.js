@@ -13,7 +13,7 @@ import { buildCorgi, buildBella, buildHercules, buildAllie } from './models.js';
 import { noOutline } from './toon.js';
 import { clone as cloneModel } from '../vendor/addons/utils/SkeletonUtils.js';   // (copies a model with bones properly)
 import { sfx } from './sfx.js';
-import { makeShadow, placeShadow, roadLift, spawnParticles } from './fx.js';
+import { makeShadow, placeShadow, roadLift, spawnParticles, SIDE_ON } from './fx.js';
 import { truckSurface, spawnBubble, spawnGrumble } from './entities.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3; // turning sweeps past the camera, not away from it
@@ -76,6 +76,7 @@ export class Hero {
         this.shoutT = 0;
         this.shootCooldown = 0;
         this.x = -200;
+        this.drawnX = null; this.over = 0; this.idleT = 0;     // see footing()
         this.y = SCREEN_HEIGHT - this.h - 30;
         this.velocity = 0;
         this.ridingDrone = null;
@@ -125,6 +126,8 @@ export class Hero {
     }
     update(frameTime) {
         const keys = G.keys, dt = G.dt, playing = G.gameState === 'PLAY';
+        this.over = 0;
+        let carried = 0;        // how far what he's standing on takes him this frame
         if (G.invulnTimer > 0) G.invulnTimer -= frameTime;
         // fell through a hole in the bridge: just drop (the level puts us back)
         if (this.pit) { this.velocity += GRAVITY * dt; this.y += this.velocity * dt; this.pose = 'fall'; this.ridingDrone = null; this.isDashing = false; return; }
@@ -145,7 +148,7 @@ export class Hero {
         }
         // standing on a mail truck: it carries you along
         const carrier = this.onTruck;
-        if (carrier && !carrier.markedForDeletion && !this.ridingDrone && !this.isDashing && playing) this.x -= G.currentObsSpeed * carrier.speedMult * dt;
+        if (carrier && !carrier.markedForDeletion && !this.ridingDrone && !this.isDashing && playing) { carried = -G.currentObsSpeed * carrier.speedMult * dt; this.x += carried; }
         const prevBottom = this.y + this.h;
         if (this.shootCooldown > 0) this.shootCooldown -= frameTime;
         if (this.hero === 'bella') {
@@ -206,7 +209,7 @@ export class Hero {
                 dSpeedX = d.movingRight ? speed : -speed;
             }
             if (d.speedMult === 0 && !d.isGuidedDescending) dSpeedX = 0;
-            this.x += dSpeedX;
+            this.x += dSpeedX; carried = dSpeedX;
             if (playing) {
                 if (keys.left) this.x -= 7.2 * dt;
                 if (keys.right) this.x += 7.2 * dt;
@@ -258,23 +261,31 @@ export class Hero {
         if (playing && !this.isDashing && !this.ridingDrone) {
             // in the air every dog (but flying Super Corg) moves at Lady Allie's speed, so they all jump the same distance
             const moveSpeed = (!isGrounded && this.hero !== 'corgi' ? heroStats('allie').speed : this.stats.speed) * dt;
-            const driftSpeed = BACKGROUND_SCROLL_SPEED * 0.2 * dt;
+            // falls back a little with the ground going by, but only if it is (and a parked truck takes him along by itself)
+            const driftSpeed = G.scroll && !this.onTruck ? BACKGROUND_SCROLL_SPEED * 0.2 * dt : 0;
             if (keys.left) this.x -= moveSpeed;
             else if (keys.right) this.x += moveSpeed;
-            else if ((G.playMode === 'NORMAL' && !G.levelCfg().galaxy) || G.playMode === 'DEV') this.x -= driftSpeed;
+            else if (G.playMode === 'NORMAL' || G.playMode === 'DEV') this.x -= driftSpeed;
             if (keys.down) this.velocity += GRAVITY * 4 * dt;
             this.x = Math.max(0, Math.min(G.SCREEN_WIDTH - this.w, this.x));
         } else if (playing) {
             this.x = Math.max(0, Math.min(G.SCREEN_WIDTH - this.w, this.x));
         }
         if (isGrounded || this.ridingDrone) this.airJumps = 1;
-        const isMoving = keys.left || keys.right || G.gameState === 'WALK_IN' || (G.gameState === 'COUNTDOWN' && this.x < 100);
+        // his footing: how far he moved over the ground, or over whatever he's standing on
+        if (!this.ridingDrone && !this.onTruck) carried = -G.groundDx;
+        const moved = this.drawnX == null ? 0 : this.x - this.drawnX - carried;
+        this.over = Math.abs(moved) > 150 ? 0 : moved;
+        const isMoving = Math.abs(this.over) > 0.3 * dt;
+        // left facing left, he'd be going backwards as the ground takes him: after a moment he turns round
+        this.idleT = playing && isGrounded && !this.onTruck && G.scroll && !keys.left && !keys.right && !keys.shift ? this.idleT + frameTime : 0;
+        if (this.idleT > 600) this.facing = 1;
         const isJumpingUp = this.velocity < 0 && !this.ridingDrone && !this.isDashing;
         const isDiving = keys.down && this.velocity > 0 && !isGrounded && !this.ridingDrone && !this.isDashing && G.gameState !== 'WALK_IN';
         if (this.isDashing) this.pose = this.hero === 'hercules' ? 'bite' : 'dash';
         else if (isDiving) this.pose = 'dive';
         else if (isJumpingUp) this.pose = 'jump';
-        else if (isGrounded || this.ridingDrone) this.pose = !isMoving && (this.ridingDrone || G.surfaceAt) ? 'stand' : 'walk';   // (level 12's ground doesn't scroll by, so there he can stand still)
+        else if (isGrounded || this.ridingDrone) this.pose = isMoving ? 'walk' : 'stand';
         else this.pose = 'fall';
         if (this.ghosting && !isGrounded && !this.ridingDrone) this.pose = 'ghost';
         if (this.grabT > 0) this.pose = 'bite';   // snapping at something to grab (or letting go)
@@ -298,6 +309,8 @@ export class Hero {
         const lean = G.groundLift && Math.abs(off) < 4 && !G.overHole(cx) ? Math.atan((roadLift(cx + 20, off) - roadLift(cx - 20, off)) / 40) : 0;
         m.rotation.set(0, this.yaw, (flip + this.pitch) * (this.facing > 0 ? 1 : -1) + lean);
         if (flip) m.position.y += this.h * 0.4 * Math.sin(-flip / 2);
+        m.userData.stepped = this.over * this.facing / SIDE_ON;
+        this.drawnX = this.x;
         m.userData.update(dtSec, this.pose);
         for (const ai of this.afterImages) {
             if (!ai.ghost) {

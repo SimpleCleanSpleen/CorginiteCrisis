@@ -7,6 +7,17 @@ import { noOutline, GEO } from './toon.js';
 import { blobShadowTex } from './textures.js';
 import { sfx } from './sfx.js';
 
+// ------------------------------------------------------------------ footing
+// How far something went over the ground (which may be going by under it) since it was last
+// drawn: to the right, or less than 0 to the left. x: where it is now, in the world.
+// For userData.stepped (models.js), so that nobody's feet slide.
+export function overGround(o, x) {
+    const d = o.drawnX == null ? 0 : x - o.drawnX + G.groundDx;
+    o.drawnX = x;
+    return Math.abs(d) > 150 ? 0 : d / SIDE_ON;      // (put somewhere else, not walked there)
+}
+export const SIDE_ON = Math.cos(0.3);     // everyone is turned a little toward the camera, so their steps look that much shorter
+
 // ------------------------------------------------------------------ particles (3D)
 const particleMats = new Map();
 function pMat(color) {

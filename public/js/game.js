@@ -111,6 +111,10 @@ const setters = {
     currentHealth: (v) => { currentHealth = v; }, gameState: (v) => { gameState = v; },
 };
 for (const k of Object.keys(shared)) Object.defineProperty(G, k, { get: shared[k], set: setters[k] || (() => { throw new Error('G.' + k + ' is read-only'); }), enumerable: true });
+// scroll: how fast the ground goes by, px a frame (it stays put on the tower and in Cleocatra's
+// temple). groundDx: how far it has gone by since the last frame.
+Object.defineProperty(G, 'scroll', { get: () => galaxy || (desert && boss) ? 0 : BACKGROUND_SCROLL_SPEED * 1.15 });
+G.groundDx = 0;
 Object.assign(G, { actors, cam, scene, camera, levelCfg: () => levelCfg(), lizardsActive: () => lizardsActive(), tutorialProgressHUD });
 // camera shake and hit-pause both honour the player's settings
 let hitStopT = 0;
@@ -2175,10 +2179,12 @@ function frame(t, render) {
         }
         if (galaxy) galaxy.showHUD(gameState === 'PLAY' || gameState === 'GAMEOVER' || gameState === 'COUNTDOWN' || gameState === 'PAUSE');
 
+        G.groundDx = 0;
         if (gameState !== 'CUTSCENE' && gameState !== 'VIEWER') {
-            world.update(galaxy ? 0 : BACKGROUND_SCROLL_SPEED * 1.15, dt, dtSec);
-            if (desert) desert.update(boss ? 0 : BACKGROUND_SCROLL_SPEED * 1.15 * dt);      // (the temple stays put for the queen)
-            if (bridge) bridge.update(BACKGROUND_SCROLL_SPEED * 1.15 * dt, dtSec, corg);
+            const dx = G.groundDx = G.scroll * dt;
+            world.update(G.scroll, dt, dtSec);
+            if (desert) desert.update(dx);
+            if (bridge) bridge.update(dx, dtSec, corg);
             if (galaxy) galaxy.update(dtSec, gameState === 'PLAY');
         }
         else if (action) world.update(0, dt, dtSec);
