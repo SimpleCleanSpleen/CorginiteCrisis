@@ -563,7 +563,7 @@ function showHeroPick(level) {
         ...(all ? [['corgi', 'Super Corg', 'Flies. Hold DOWN over a drone to sploot-bomb what\'s below.']] : []),
         ['bella', 'Barky Bella', 'Flipping double jump. SHIFT to shout things out of the sky.'],
         ['hercules', 'Hercules', 'Tiny and fast. Chupacabra Bite gives hearts back.'],
-        ['allie', 'Lady Allie', 'Double jump. SHIFT to ghost straight through trouble.'],
+        ['allie', 'Lady Allie', 'Double jump. SHIFT to ghost through trouble, SHIFT again to BOO! whatever\'s close.'],
     ];
     for (const [h, name, what] of dogs) {
         const b = document.createElement('button');
@@ -795,13 +795,13 @@ function startNextTutorial(isInitial) {
     const intro = first && trainingMode === 'basic' ? '<div class="tut-banner">TRAINING: clear all 4 drills to start your first mission</div>'
         : first && trainingMode === 'bella' ? '<div class="tut-banner">BELLA\'S DRILLS: she moves differently! Clear 2 drills to start level 4</div>'
         : first && trainingMode === 'herc' ? '<div class="tut-banner">HERCULES\' DRILLS: small, fast, grumpy. Clear the drill to start level 7</div>'
-        : first && trainingMode === 'allie' ? '<div class="tut-banner">LADY ALLIE\'S DRILLS: some things can\'t be dodged. Clear 2 drills to start level 9</div>'
+        : first && trainingMode === 'allie' ? '<div class="tut-banner">LADY ALLIE\'S DRILLS: some things can\'t be dodged. Clear 3 drills to start level 9</div>'
         : first && trainingMode === 'throw' ? '<div class="tut-banner">SUPER CORG\'S NEW MOVE: Corgi Lane is teaching him to grab and throw. Clear 2 drills to start level 12</div>' : '';
     clearEntities();
     updateHealthHUD();
     tutorialProgressHUD.style.display = 'none';
     tutIntro = intro; tutDev = lastDevice(); tutDevPicked = false;
-    if (currentTutType === 'sploot' || currentTutType === 'groundbomb' || currentTutType === 'bellashout' || currentTutType === 'hercbite' || currentTutType === 'allieghost') tutGoal = 3;
+    if (currentTutType === 'sploot' || currentTutType === 'groundbomb' || currentTutType === 'bellashout' || currentTutType === 'hercbite' || currentTutType === 'allieghost' || currentTutType === 'allieboo') tutGoal = 3;
     if (currentTutType === 'allievan') tutGoal = 2;
     if (currentTutType === 'health') { currentHealth = 1; updateHealthHUD(); }
     showTutorialMsg(tutCardHTML());
@@ -831,6 +831,7 @@ function tutObjective() {
         case 'bellashout': return 'SHOUT: ' + tutProgress + '/' + tutGoal;
         case 'hercbite': return 'BITE: ' + tutProgress + '/' + tutGoal;
         case 'allieghost': return 'BEAMS: ' + tutProgress + '/' + tutGoal;
+        case 'allieboo': return 'BOO: ' + Math.min(tutProgress, tutGoal) + '/' + tutGoal;
         case 'allievan': return 'VANS: ' + tutProgress + '/' + tutGoal;
         case 'throwball': case 'throwenemy': return galaxy ? galaxy.drillText() : '';
         default: return '';
@@ -862,7 +863,7 @@ function dismissTutorialMsg() {
         if (tutPhase === 0) { spawnShoutTarget(); tutPhase = 1; }
     } else if (currentTutType === 'allieghost' || currentTutType === 'allievan') {
         if (tutPhase === 0) { spawnAllieHazard(); tutPhase = 1; }
-    } else if (currentTutType === 'hercbite') {
+    } else if (currentTutType === 'hercbite' || currentTutType === 'allieboo') {
         tutorialProgressHUD.style.display = 'block';
         tutorialProgressHUD.innerText = tutProgress + '/' + tutGoal;
         if (tutPhase === 0) { spawnBiteTarget(); tutPhase = 1; }
@@ -891,7 +892,7 @@ function spawnShoutTarget() {
 }
 // Allie's drills: a Sorting Beam (or an Express Van) she has to ghost through
 function spawnAllieHazard() { obstacles.push(currentTutType === 'allievan' ? new ExpressVan() : new SortingBeam()); }
-// Hercules' bite drill: a carrier, then a lizard, then a low drone
+// Hercules' bite drill (and Allie's BOO!): a carrier, then a lizard, then a low drone
 function spawnBiteTarget() {
     const k = tutProgress % 3;
     if (k === 0) { const o = new Obstacle('mailman', 3, false, false, 'walker' + Math.floor(Math.random() * 5), true); o.x = SCREEN_WIDTH - 360; obstacles.push(o); }
@@ -1320,7 +1321,7 @@ const addBtnListener = (id, fn, el, fn2) => {
 function startTraining() { trainingMode = 'basic'; startGame('TUTORIAL', null, ['movement', 'sploot', 'groundbomb', 'health']); }
 function startBellaTraining() { trainingMode = 'bella'; startGame('TUTORIAL', null, ['bellajump', 'bellashout']); }
 function startHercTraining() { trainingMode = 'herc'; startGame('TUTORIAL', null, ['hercbite']); }
-function startAllieTraining() { trainingMode = 'allie'; startGame('TUTORIAL', null, ['allieghost', 'allievan']); }
+function startAllieTraining() { trainingMode = 'allie'; startGame('TUTORIAL', null, ['allieghost', 'allievan', 'allieboo']); }
 function startThrowTraining() { trainingMode = 'throw'; startGame('TUTORIAL', null, ['throwball', 'throwenemy']); }
 // PLAY: training first if it hasn't been cleared yet
 addBtnListener('start-btn', playMain);
@@ -1363,7 +1364,7 @@ document.querySelectorAll('.tut-btn').forEach(btn => {
     const fn = () => {
         const t = btn.getAttribute('data-tut');
         trainingMode = null;
-        startGame('TUTORIAL', null, t === 'all' ? ['movement', 'sploot', 'groundbomb', 'health'] : t === 'bellaall' ? ['bellajump', 'bellashout'] : t === 'hercall' ? ['hercbite'] : t === 'allieall' ? ['allieghost', 'allievan'] : [t]);
+        startGame('TUTORIAL', null, t === 'all' ? ['movement', 'sploot', 'groundbomb', 'health'] : t === 'bellaall' ? ['bellajump', 'bellashout'] : t === 'hercall' ? ['hercbite'] : t === 'allieall' ? ['allieghost', 'allievan', 'allieboo'] : [t]);
     };
     btn.addEventListener('click', fn);
     btn.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false });
@@ -1474,10 +1475,10 @@ addBtnListener('objective-btn', () => {
         : cfg.cross ? 'CROSS THE BRIDGE'
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
     const tips = playMode !== 'NORMAL' ? [] : cfg.galaxy ? ['NEW MOVE: hold SHIFT near a climber, a drone or a tennis ball to grab it. He hovers while you aim with the arrows; let go to throw.', 'Thrown tennis balls can be grabbed again before they fall away.', 'Anything you throw knocks enemies off the tower. Tennis balls ricochet into the next enemy: go for DOUBLES and TRIPLES!', 'Lane tosses tennis balls up to her left and right. Catch them before they fall off the tower!', 'Lizards climb three lanes. They see straight throws coming and hop to another lane, but ricochets catch them off guard.', 'A lizard that hops out past the wings falls... unless it lands on a drone, or grabs one.', 'Touching a lizard still hurts. Sploot drones to drop them down the wall.', 'Anything that reaches Corgi Lane costs her a heart before she butt-bumps it off. She only has 3!', 'Fly down the tower (all the way to the street, if you like) to catch climbers early, but watch for the alert: it means Lane needs you.', 'The Weekly Galaxy News chopper is covering the fight. Give Chief Furry White a front page!', 'Bones turn up every 20 seconds, high on the left and right of the tower.', 'Reaching KING KOMODZILLA is a checkpoint, and it refills your hearts.', 'Once Lane is safe, KING KOMODZILLA throws lizards at you. Grab one out of the air and throw it back!', 'Land on her roof, or hold DOWN to drop through it.', 'KING KOMODZILLA is too big to grab, and he dodges anything he sees coming. Get him with ricochets!', 'KING KOMODZILLA rides drones up the tower. They wear out under him... knock his drone out first!'] : cfg.bridge ? ['Keep going until you reach the far side.', 'The holes are too wide to jump, even with a double jump. Hop on a drone in the middle, or...', 'On a drone in a hole, ride it until you can see the far side, then jump for it.', 'Press E (or LB / L1, or tap his picture) and Squiggly stretches across the next hole.', 'Squiggly needs 15 seconds to catch his breath between holes.', 'Fall in and you lose a heart. Lizards can fall in too, and bikes jump them.', 'Grab bones to heal.']
-        : cfg.boss === 'sphynx' ? ['Jump at her too soon and she rears up and swats you. Make her dizzy first, then land on her head or back.', 'Sploot a bird or a scarab down on top of her to bonk her.', 'Hairballs go right back at her: land on one, dash into it, or shout at it.', 'One bonk makes her dizzy at first. Later on it takes two.', 'A red ring shows where she\'ll pounce. Move, then jump the shockwave.', 'When she turns her back, her tail is about to sweep the ground: jump!', 'Hercules can bite her while she\'s dizzy, too.']
+        : cfg.boss === 'sphynx' ? ['Jump at her too soon and she rears up and swats you. Make her dizzy first, then land on her head or back.', 'Sploot a bird or a scarab down on top of her to bonk her.', 'Hairballs go right back at her: land on one, dash into it, shout at it, or BOO! it.', 'One bonk makes her dizzy at first. Later on it takes two.', 'A red ring shows where she\'ll pounce. Move, then jump the shockwave.', 'When she turns her back, her tail is about to sweep the ground: jump!', 'Hercules can bite her while she\'s dizzy, too.']
         : cfg.desert ? ['Chariots are fast and long. Jump early, or ride a drone over them.', 'A chariot that slows down is about to throw. Get moving before the javelin does!', 'Cats hunt from up on the drones. When one crouches and wiggles, it\'s about to pounce.', 'Bring a cat\'s drone down and the cat loses its perch.', 'You can stand on the stone ramps, but so can the chariots.', 'Grab bones to heal.']
         : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
-        : cfg.hero === 'allie' ? ['Press SHIFT to ghost: nothing can touch you for a moment, then it needs a breather.', 'Sorting Beams and Express Vans can\'t be dodged. Ghost through them.', 'Jump twice for a double jump.']
+        : cfg.hero === 'allie' ? ['Press SHIFT to ghost: nothing can touch you for a moment, then it needs a breather.', 'She comes back with a BOO! that knocks out everything close by. Press SHIFT again to do it early.', 'Sorting Beams and Express Vans can\'t be dodged. Ghost through them.', 'Jump twice for a double jump.']
         : cfg.hero === 'hercules' ? ['Jump twice for a double jump.', 'Chupacabra Bite carriers, lizards and low drones.', 'Every bite kill gives you a heart back.', 'Stay out of the lantern light!']
         : cfg.hero === 'bella' ? ['Jump twice for a flipping double jump.', 'Shout to knock things out, left or right.'] : cfg.survive ? ['Sploot drones onto the lizards below.', 'Grab bones to heal.'] : ['Sploot drones or ride them down to clear the way.', 'Grab bones to heal.'];
     $('objective-tips').innerHTML = tips.length ? '<ul>' + tips.map(t => '<li>' + t + '</li>').join('') + '</ul>' : '';
@@ -2318,12 +2319,12 @@ function frame(t, render) {
                 } else if (currentTutType === 'health') {
                     if (currentHealth >= maxHP() && tutPhase !== 'congrats') { tutPhase = 'congrats'; showTutorialMsg(doneCard('NICE!')); }
                     else if (tutPhase === 1 && !bones.some(b => !b.collected)) spawnHealthBone();
-                } else if (currentTutType === 'hercbite') {
+                } else if (currentTutType === 'hercbite' || currentTutType === 'allieboo') {
                     if (tutProgress >= tutGoal && tutPhase !== 'congrats') {
                         tutPhase = 'congrats';
                         tutorialProgressHUD.style.display = 'none';
                         obstacles.forEach(o => o.remove()); obstacles = [];
-                        showTutorialMsg(doneCard('CHOMP!'));
+                        showTutorialMsg(doneCard(currentTutType === 'allieboo' ? 'FRIGHTFULLY GOOD!' : 'CHOMP!'));
                     } else if (tutPhase === 1 && !obstacles.some(o => !o.markedForDeletion && !o.isFalling)) {
                         if (!obstacles.length) spawnBiteTarget();
                     }
@@ -2489,6 +2490,7 @@ const LOAD_TIPS = [
     'Every enemy Hercules takes out with his Chupacabra Bite gives him a heart back.',
     'Stay out of the Night Watch lanterns, or the drones come for you.',
     'Lady Allie can ghost through things that can\'t be dodged. Mind her breather afterwards.',
+    'Slip in among the lizards as a ghost, then SHIFT again: BOO!',
     'Screen shake, hit pause and volume are all in SETTINGS.',
 ];
 function setLoad(pct) { const f = $('load-fill'); if (f) f.style.width = pct + '%'; }

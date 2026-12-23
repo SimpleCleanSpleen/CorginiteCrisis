@@ -8,7 +8,7 @@
 // she's DIZZY (once in phase 1, twice after that), and then there's time for two stomps.
 // What bonks her:
 //   - a bird or a scarab splooted down on top of her
-//   - her own hairballs, sent back: land on one, dash into it, or shout at it
+//   - her own hairballs, sent back: land on one, dash into it, shout at it, or BOO! it
 // (Hercules' bite counts as a stomp, so that has to be earned too.)
 // Her attacks, each with a tell:
 //   pounce - crouches (a shadow marks the spot), leaps at you, lands with a shockwave
@@ -24,7 +24,7 @@ import { toon, disposeModel, noOutline, S, Tor, addOutlines } from './toon.js';
 import { buildSphynx } from './models.js';
 import { sfx } from './sfx.js';
 import { spawnParticles, makeShadow, placeShadow, groundBlast, overGround } from './fx.js';
-import { Obstacle, popBubbleAt, spawnWord } from './entities.js';
+import { Obstacle, popBubbleAt, booHits, spawnWord } from './entities.js';
 import { Cat } from './cats.js';
 
 export const SPHYNX_NAME = 'CLEOCATRA, THE GREAT SPHYNX';
@@ -333,7 +333,7 @@ export class SphynxBoss {
             if (G.gameState === 'PLAY' && !gone && !this.dead) {
                 const cr = c.getRect(), box = { x: b.x - 6, y: b.y - 4, w: 60, h: 56 };
                 const onTop = c.velocity > 0 && cr.y + cr.h < b.y + 40;
-                if (popBubbleAt(b)) this.sendBack(b);
+                if (popBubbleAt(b) || booHits(b)) this.sendBack(b);
                 else if (!c.ghosting && colliderect(cr, box)) {
                     if (onTop || c.isDashing) { this.sendBack(b); if (onTop) { c.velocity = -12; c.airJumps = 1; } }
                     else if (colliderect(cr, { x: b.x + 7, y: b.y + 7, w: 34, h: 34 })) { gone = true; if (this.canHurt()) this.hooks.hurt(-6); }

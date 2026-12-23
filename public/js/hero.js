@@ -5,7 +5,9 @@
 //  hercules - tiny and fast: double jump, SHIFT lunges into the Chupacabra
 //             Bite that takes enemies out (and heals a heart per kill)
 //  allie    - Lady Allie: double jump, SHIFT ghosts - see-through, blue and
-//             untouchable for GHOST_MS, then a GHOST_MS cooldown
+//             untouchable for GHOST_MS, then a GHOST_MS cooldown. She comes
+//             back with a BOO! that knocks out whatever's close (SHIFT again
+//             to do it early)
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GRAVITY, FLAP_STRENGTH, BACKGROUND_SCROLL_SPEED, heroStats } from './config.js';
@@ -14,7 +16,7 @@ import { noOutline } from './toon.js';
 import { clone as cloneModel } from '../vendor/addons/utils/SkeletonUtils.js';   // (copies a model with bones properly)
 import { sfx } from './sfx.js';
 import { makeShadow, placeShadow, roadLift, spawnParticles, SIDE_ON } from './fx.js';
-import { truckSurface, spawnBubble, spawnGrumble } from './entities.js';
+import { truckSurface, spawnBubble, spawnGrumble, spawnBoo } from './entities.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3; // turning sweeps past the camera, not away from it
 // a roof that stands still (see G.surfaceAt): ground that doesn't carry you anywhere
@@ -89,7 +91,7 @@ export class Hero {
         this.facing = 1;
         this.yaw = FACE_RIGHT;
         this.pitch = 0; this.aimPitch = 0;   // nose up / down while aiming a throw (level 12)
-        this.ghostT = 0; this.ghostCD = 0;
+        this.ghostT = 0; this.ghostCD = 0; this.shiftWas = false;
         setGhostLook(this.model, false);
     }
     get maxHP() { return this.stats.maxHP; }
@@ -158,9 +160,15 @@ export class Hero {
                 spawnBubble(this);
             }
         } else if (this.hero === 'allie') {
+            const pressed = keys.shift && !this.shiftWas;
+            this.shiftWas = !!keys.shift;
             if (this.ghostT > 0) {
                 this.ghostT -= frameTime;
-                if (this.ghostT <= 0) { this.ghostT = 0; this.ghostCD = GHOST_MS; setGhostLook(this.model, false); sfx.unghost(); }
+                if (this.ghostT <= 0 || (pressed && playing)) {
+                    this.ghostT = 0; this.ghostCD = GHOST_MS;
+                    setGhostLook(this.model, false);
+                    if (playing) spawnBoo(this); else sfx.unghost();
+                }
             } else if (this.ghostCD > 0) {
                 this.ghostCD -= frameTime;
                 // a little sparkle when she's ready to ghost again

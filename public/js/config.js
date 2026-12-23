@@ -48,7 +48,7 @@ export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v])
 //  hercules - a grumpy old chihuahua: tiny and fast; double jump, and the
 //             Chupacabra Bite lunge (every kill gives a heart back)
 //  allie    - Lady Alison Fair Paw, a ghostly springer spaniel: double jump, and
-//             SHIFT to ghost (intangible and untouchable for a moment)
+//             SHIFT to ghost (intangible and untouchable for a moment), then BOO!
 // size scales the hero's hitbox and model alike (Bella biggest, Hercules
 // smallest); modelW is the model width that maps to size 1.
 export const HEROES = {

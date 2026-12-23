@@ -7,7 +7,7 @@ import { buildDrone, buildWalker, buildBiker, buildChariot, buildCamelRider, bui
 import { disposeModel, noOutline, toon, B as TB, addOutlines } from './toon.js';
 import { meshy } from './meshy.js';
 import { sfx } from './sfx.js';
-import { spawnParticles, makeShadow, placeShadow, roadLift, groundBlast, overGround } from './fx.js';
+import { booBlast, spawnParticles, makeShadow, placeShadow, roadLift, groundBlast, overGround } from './fx.js';
 
 // ------------------------------------------------------------------ OBSTACLES
 export const DRONE_KEYS = ['a', 'b', 'c', 'd', 'e', 3, 4, 'f', 'g', 'h', 'i', 'j', ...FLIERS];
@@ -1361,6 +1361,7 @@ export function spawnWord(word, x, y, style) {
     bubbles.push({ sp, x, y, w: 120, h: 75, vx: 0, vy: -1.2, life: 1.3, t: 0, harmless: true, sx: 130, sy: 82 });
 }
 export function updateBubbles(dtSec) {
+    if (boo) boo.t -= dtSec;
     for (const b of bubbles) {
         b.t += dtSec;
         b.x += b.vx * G.dt;
@@ -1389,7 +1390,29 @@ export function updateBubbles(dtSec) {
         G.actors.remove(b.sp); b.sp.material.dispose(); return false;
     });
 }
-export function clearBubbles() { bubbles.forEach(b => { G.actors.remove(b.sp); b.sp.material.dispose(); }); bubbles = []; }
+// Lady Allie's BOO!: everything within BOO_REACH of her (in her own widths) is
+// knocked out the moment she reappears. Vans, beams and trucks don't scare.
+const BOO_REACH = 2.1;
+let boo = null;          // the last one: { x, y, R, t }, open for a moment so a boss can check it
+const inBoo = (b, r) => Math.hypot(Math.max(r.x - b.x, 0, b.x - r.x - r.w), Math.max(r.y - b.y, 0, b.y - r.y - r.h)) < b.R;
+export function spawnBoo(hero) {
+    boo = { x: hero.x + hero.w / 2, y: hero.y + hero.h / 2, R: hero.w * BOO_REACH, t: 0.12 };
+    let hits = 0;
+    for (const o of [...G.obstacles]) {
+        if (o.markedForDeletion || o.isFalling || o.pit || o.step || o === hero.ridingDrone || ['truck', 'van', 'beam'].includes(o.type)) continue;
+        if (!inBoo(boo, o.getRect())) continue;
+        o.kill();
+        hits++;
+    }
+    if (hits && G.playMode === 'TUTORIAL' && G.currentTutType === 'allieboo') { G.tutProgress += hits; G.tutorialProgressHUD.innerText = Math.min(G.tutProgress, G.tutGoal) + '/' + G.tutGoal; }
+    booBlast(boo.x, boo.y, boo.R);
+    spawnWord('BOO!', boo.x - 60, hero.y - 100, 'allie');
+    sfx.boo();
+    if (hits) { G.shake(6); G.hitStop(60); }
+}
+// Did a BOO! just go off over this rectangle? (Cleocatra's hairballs ask.)
+export function booHits(rect) { return !!boo && boo.t > 0 && inBoo(boo, rect); }
+export function clearBubbles() { boo = null; bubbles.forEach(b => { G.actors.remove(b.sp); b.sp.material.dispose(); }); bubbles = []; }
 
 export class Pickup {
     constructor(kind, lane, stationary, fixedX, fixedY) {

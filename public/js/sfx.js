@@ -153,6 +153,8 @@ export const sfx = {
     // Lady Allie: a soft rising "ooOOoo" as she ghosts, and a little sigh back
     ghost() { tone('sine', 420, 880, 0.35, 0.07); tone('triangle', 640, 1280, 0.3, 0.04, 0.05); noise(0.3, 'highpass', 5000, 0.04, 1, 0, 1500); },
     unghost() { tone('sine', 700, 380, 0.18, 0.05); },
+    // BOO!: a gasp, then a big spooky "boo" that slides down
+    boo() { noise(0.1, 'highpass', 3500, 0.08); voice(640, 760, 0.07, 0.12, 1400); voice(760, 260, 0.42, 0.15, 900, 0.07); tone('sine', 1100, 300, 0.45, 0.05, 0.07); },
     // Express Van horn, Night Watch alarm, Sorting Beam zap, a parcel thrown
     honk() { tone('square', 330, 320, 0.22, 0.07); tone('square', 415, 400, 0.22, 0.05); tone('square', 330, 320, 0.22, 0.07, 0.3); tone('square', 415, 400, 0.22, 0.05, 0.3); },
     alarm() { [0, 0.18, 0.36].forEach(t => tone('square', 1046, 784, 0.15, 0.05, t)); },
