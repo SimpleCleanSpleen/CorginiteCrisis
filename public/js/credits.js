@@ -329,7 +329,7 @@ export class Credits {
         let jumped = false;
         act.update = (dt, t) => {
             if (!jumped) {
-                c.x = ride.x; c.y = deck();
+                c.x = ride.x - 47; c.y = deck();      // (his paws reach out behind his middle)
                 c.state = 'stand';
                 if (ride.x < -380) {
                     jumped = true; c.riding = false; c.z = 30;
