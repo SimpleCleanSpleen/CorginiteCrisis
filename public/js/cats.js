@@ -10,7 +10,7 @@ import { SCREEN_HEIGHT, GRAVITY } from './config.js';
 import { buildCat, CAT_KINDS } from './models.js';
 import { disposeModel } from './toon.js';
 import { sfx } from './sfx.js';
-import { spawnParticles, makeShadow, placeShadow } from './fx.js';
+import { spawnParticles, makeShadow, placeShadow, overGround } from './fx.js';
 import { spawnWord } from './entities.js';
 
 const FLOOR = SCREEN_HEIGHT - 24;       // where their paws are
@@ -45,7 +45,7 @@ export class Cat {
         this.pivot.add(this.inner);
         G.actors.add(this.pivot);
         this.shadow = makeShadow();
-        this.yaw = this.face > 0 ? -0.3 : -Math.PI + 0.3; this.pitch = 0;
+        this.yaw = this.face > 0 ? -0.3 : -Math.PI + 0.3; this.pitch = 0; this.speed = 0;
     }
     get movingRight() { return this.face > 0; }
     get cx() { return this.x + this.w / 2; }
@@ -110,8 +110,10 @@ export class Cat {
             this.waited += frameTime;
             this.face = Math.sign(dx) || 1;
             const off = Math.abs(dx) - 430, room = this.face > 0 ? this.x > 30 : this.x + this.w < SW - 30;
-            this.pace = off > 50 ? 1 : off < -50 && room ? -1 : 0;
-            this.x += this.face * this.pace * 2.3 * dt;
+            // (once it's off, it goes on till it's where it wants to be)
+            this.pace = off > 50 ? 1 : off < -50 && room ? -1 : this.pace > 0 && off > 0 || this.pace < 0 && off < 0 && room ? this.pace : 0;
+            const way = this.face * this.pace, S = G.scroll;
+            this.x += (way > 0 ? 2.3 : way < 0 ? -Math.max(2.3, S + 1.3) : -S) * dt;       // sitting still, the road takes it along
             this.x = Math.max(10, Math.min(SW - this.w - 10, this.x));
             if (playing && this.t > 450) {
                 const d = this.vantage();
@@ -120,6 +122,7 @@ export class Cat {
             }
         } else if (this.state === 'crouch') {
             const d = this.want;
+            this.x = Math.max(10, this.x - G.scroll * dt);
             this.face = Math.sign(d ? d.x + d.w / 2 - this.cx : dx) || 1;
             if (d && (d.markedForDeletion || d.isFalling || d.isGuidedDescending || d.passenger || d.cat || d.x < 30)) { this.want = null; this.go('stalk'); }
             else if (this.t > CROUCH) { if (d) this.hopTo(d); else this.pounce(); }
@@ -138,6 +141,7 @@ export class Cat {
                 else { this.offDrone(); this.goal = null; this.diving = false; this.leap(this.cx + (Math.sign(SW / 2 - this.cx) || 1) * 160, FLOOR, 40); }
             }
         } else if (this.state === 'land') {
+            this.x -= G.scroll * dt;
             if (this.t > (this.diving ? 420 : 170)) {
                 this.diving = false;
                 if (done) { this.face = Math.sign(this.cx - SW / 2) || 1; this.go('run'); }
@@ -181,12 +185,16 @@ export class Cat {
     draw(dtSec) {
         this.pivot.position.set(wx(this.cx), wy(this.y + this.h), 4);
         const up = this.state === 'perch' || this.state === 'ready', side = up ? 0.6 : 0.3;      // up there it sits half turned to us
-        this.yaw += ((this.face > 0 ? -side : -Math.PI + side) - this.yaw) * Math.min(1, dtSec * (up ? 7 : 14));
+        // how it's getting along: a trot if it's quick, and then it faces the way it's going (it can look back)
+        const over = overGround(this, this.pivot.position.x), v = dtSec > 0 ? over / dtSec : 0;
+        this.speed += (v - this.speed) * Math.min(1, dtSec * 14);
+        const trot = this.state === 'stalk' && Math.abs(this.speed) > 95, faces = trot ? Math.sign(this.speed) : this.face;
+        this.yaw += ((faces > 0 ? -side : -Math.PI + side) - this.yaw) * Math.min(1, dtSec * (up ? 7 : 14));
         this.inner.rotation.y = this.yaw;
         let pose = 'idle', rate = 1, lean = 0;
         if (this.isFalling) { pose = 'fly'; this.pivot.rotation.z -= dtSec * 9 * -this.face; }
-        else if (this.state === 'run') { pose = 'run'; rate = this.leaps <= 0 ? 1.5 : 1.15; }
-        else if (this.state === 'stalk') { pose = this.pace ? 'stalk' : 'idle'; rate = this.pace < 0 ? -0.8 : 0.8; }
+        else if (this.state === 'run') pose = 'run';
+        else if (this.state === 'stalk') pose = trot ? 'run' : Math.abs(this.speed) > 15 ? 'stalk' : 'idle';
         else if (this.state === 'crouch') { pose = 'leap'; rate = 0.55 / (CROUCH / 1000); }
         else if (this.state === 'perch') pose = this.t < 160 ? 'land' : 'sit';
         else if (this.state === 'ready') {      // gathers itself, with a wiggle of the hips
@@ -205,6 +213,7 @@ export class Cat {
         if (this.isFalling || !c || this.state === 'run' && this.leaps <= 0) this.inner.userData.look();
         else if (d) this.inner.userData.look(wx(d.x + d.w / 2), wy(d.y + d.h * 0.4), 40);
         else this.inner.userData.look(wx(c.x + c.w / 2), wy(c.y + c.h * 0.4), up ? 190 : 70);
+        this.inner.userData.stepped = over * faces;
         this.inner.userData.update(dtSec, pose, rate);
         placeShadow(this.shadow, this.cx, this.y + this.h, this.w * 0.8);
         if (this.isFalling || up) this.shadow.visible = false;

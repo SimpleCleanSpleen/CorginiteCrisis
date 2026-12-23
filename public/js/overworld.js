@@ -1252,6 +1252,7 @@ export class Overworld {
             }
             dog.w.position.copy(p);
             dog.prev.copy(p);
+            dog.m.userData.stepped = walking ? Math.hypot(dx, dz) : null;
             if (dog.m.userData.update) dog.m.userData.update(dt, walking ? 'walk' : 'stand');
         });
     }
