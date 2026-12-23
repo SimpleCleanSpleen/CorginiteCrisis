@@ -3,7 +3,9 @@
 // that it likes the look of. Up it goes, sits there and rides, its head and its eyes
 // following the hero the whole way; and once they're close enough below it gathers itself
 // (that wiggle is the warning) and pounces. If they never come close it hops to another
-// drone, or down again. After a pounce or two it slinks off.
+// drone, or down again. A hero who's higher up than it is (flying, or riding a drone) and
+// in reach gets the same: the wiggle, then a pounce up at them, from the ground or from a
+// drone. After a pounce or two it slinks off.
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT, GRAVITY } from './config.js';
@@ -16,6 +18,8 @@ import { spawnWord } from './entities.js';
 const FLOOR = SCREEN_HEIGHT - 24;       // where their paws are
 const CROUCH = 380, WIGGLE = 520;       // ms of warning: before a leap, and before a pounce from above
 const HOP = 38;                         // frames it takes to jump up onto a drone
+const REACH_UP = 430, REACH_ACROSS = 540;      // how far up, and to the side, it can pounce at a hero above it
+const HIGH = 110, HIGH_FOR = 1000;      // from the ground: how high up they have to be, and for how many ms (longer than a single jump lasts)
 const LANDS = 0.42;                     // seconds into the pounce when the front paws touch down
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const DUST = ['#E8D3A8', '#D9B583', '#CF9579'];
@@ -37,7 +41,7 @@ export class Cat {
         this.state = 'run'; this.t = 0; this.wait = 300 + Math.random() * 700;
         this.leaps = opts.leaps || 2 + Math.floor(Math.random() * 2);       // pounces, before it has had enough
         this.patience = opts.leaps ? 1600 : 9000;      // ms it will prowl about waiting for a drone
-        this.kicked = false; this.diving = false; this.hops = 0;
+        this.kicked = false; this.diving = false; this.hops = 0; this.high = 0;
         this.isFalling = false; this.markedForDeletion = false; this.currentWobble = 0;
         this.pivot = new THREE.Group();
         this.inner = buildCat(this.kind);
@@ -79,6 +83,26 @@ export class Cat {
         sfx.pounce();
         spawnParticles(this.cx, this.y + this.h, DUST, 6);
     }
+    // how far up its paws have to go to be right at the hero (less than 0: they're lower than that)
+    rise() { const c = G.corg; return this.y + this.h - (c.y + c.h / 2 + this.h * 0.45); }
+    // (slack: once it's getting ready it isn't put off by a few steps more)
+    inReachAbove(least, slack = 0) {
+        const c = G.corg, up = this.rise();
+        return up > least && up < REACH_UP + slack * 0.2 && Math.abs(c.x + c.w / 2 - this.cx) < REACH_ACROSS + slack;
+    }
+    // up at the hero: it gets to them at the top of its jump, and comes down again
+    pounceUp() {
+        const c = G.corg, d = c.ridingDrone, up = Math.max(0, this.rise());
+        const T = Math.max(26, Math.sqrt(2 * up / GRAVITY), Math.abs(c.x + c.w / 2 - this.cx) / 14);
+        const lead = d && !d.isGuidedDescending ? droneSpeed(d) * T : 0;     // riding a drone, they'll be further on by then
+        const tx = Math.max(this.w / 2, Math.min(G.SCREEN_WIDTH - this.w / 2, c.x + c.w / 2 + lead + (Math.random() - 0.5) * 40));
+        this.offDrone();
+        this.goal = null; this.kicked = this.diving = false; this.high = 0;
+        this.leap(tx, this.y + this.h - up, T);
+        this.leaps--; this.hops = 0;
+        sfx.pounce();
+        spawnParticles(this.cx, this.y + this.h, DUST, 8);
+    }
     // at the hero, a little ahead of where they're going. From a drone, or from the ground.
     pounce() {
         const c = G.corg, hx = c.x + c.w / 2, up = !!this.drone, far = Math.abs(hx - this.cx);
@@ -101,6 +125,7 @@ export class Cat {
         if (!c) return;
         const hx = c.x + c.w / 2, dx = hx - this.cx, done = this.leaps <= 0, playing = G.gameState === 'PLAY';
         if (this.x > 0 && this.x + this.w < SW) this.entered = true;
+        this.high = playing && !this.drone && this.inReachAbove(HIGH) ? this.high + frameTime : 0;
         if (this.state === 'run') {     // in from the side, or away
             this.x += this.face * (done ? 9 : 6.4) * dt;
             if (done) { if (this.x < -this.w - 60 || this.x > SW + 60) this.markedForDeletion = true; return; }
@@ -115,7 +140,8 @@ export class Cat {
             const way = this.face * this.pace, S = G.scroll;
             this.x += (way > 0 ? 2.3 : way < 0 ? -Math.max(2.3, S + 1.3) : -S) * dt;       // sitting still, the road takes it along
             this.x = Math.max(10, Math.min(SW - this.w - 10, this.x));
-            if (playing && this.t > 450) {
+            if (playing && this.t > 450 && this.high > HIGH_FOR) this.go('gather');
+            else if (playing && this.t > 450) {
                 const d = this.vantage();
                 if (d) { this.want = d; this.go('crouch'); }
                 else if (this.waited > this.patience && Math.abs(dx) < 620) { this.want = null; this.go('crouch'); }     // no drone: from here, then
@@ -126,14 +152,20 @@ export class Cat {
             this.face = Math.sign(d ? d.x + d.w / 2 - this.cx : dx) || 1;
             if (d && (d.markedForDeletion || d.isFalling || d.isGuidedDescending || d.passenger || d.cat || d.x < 30)) { this.want = null; this.go('stalk'); }
             else if (this.t > CROUCH) { if (d) this.hopTo(d); else this.pounce(); }
+        } else if (this.state === 'gather') {       // about to pounce up at them, unless they come down first
+            this.x = Math.max(10, this.x - G.scroll * dt);
+            this.face = Math.sign(dx) || 1;
+            if (!playing || !this.inReachAbove(HIGH * 0.5, 150)) this.go('stalk');
+            else if (this.t > WIGGLE) this.pounceUp();
         } else if (this.state === 'perch' || this.state === 'ready') {
             const d = this.drone;
             if (!d || d.markedForDeletion || d.isFalling || d.isGuidedDescending) { this.offDrone(); this.diving = false; this.go('air'); this.vx = 0; this.vy = -5; return; }
             this.x = d.x + d.w / 2 - this.w / 2; this.y = d.y + d.currentWobble + d.h * 0.42 - this.h;
             if (Math.abs(dx) > 30) this.face = Math.sign(dx);
             const over = c.y + c.h * 0.5 - (this.y + this.h), leaving = d.x < 30 || d.x + d.w > SW - 10 && this.t > 600;
-            if (this.state === 'ready') { if (this.t > WIGGLE) this.pounce(); }
+            if (this.state === 'ready') { if (this.t > WIGGLE) { if (over > 30) this.pounce(); else if (this.inReachAbove(-Infinity, 150)) this.pounceUp(); else this.go('perch'); } }
             else if (playing && this.t > 750 && over > 30 && Math.abs(dx) < Math.min(420, 120 + over * 1.1)) this.go('ready');
+            else if (playing && this.t > 750 && over <= 30 && this.inReachAbove(-Infinity)) this.go('ready');       // level with it, or above
             else if (leaving || (playing && this.t > 1500 && dx * (d.movingRight ? 1 : -1) < -150)) {
                 // carried past them: on to another drone, or down
                 const n = this.hops < 2 && this.vantage();
@@ -197,7 +229,7 @@ export class Cat {
         else if (this.state === 'stalk') pose = trot ? 'run' : Math.abs(this.speed) > 15 ? 'stalk' : 'idle';
         else if (this.state === 'crouch') { pose = 'leap'; rate = 0.55 / (CROUCH / 1000); }
         else if (this.state === 'perch') pose = this.t < 160 ? 'land' : 'sit';
-        else if (this.state === 'ready') {      // gathers itself, with a wiggle of the hips
+        else if (this.state === 'ready' || this.state === 'gather') {      // gathers itself, with a wiggle of the hips
             pose = 'leap'; rate = 0.45 / (WIGGLE / 1000);
             this.inner.rotation.y += Math.sin(this.t * 0.045) * 0.1 * Math.min(1, this.t / 150);
         }
