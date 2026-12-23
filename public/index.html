@@ -32,6 +32,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Monofett&family=VT323&family=Fredoka:wght@500;700&family=Lilita+One&family=Rubik:wght@800&family=Bungee&family=Patrick+Hand&display=swap" rel="stylesheet">
+    <link rel="preload" as="image" href="assets/corgi-flying.webp">
     <link rel="stylesheet" href="styles.css">
     <script type="importmap">
         { "imports": { "three": "./vendor/three.module.js" } }
@@ -43,29 +44,11 @@
     <!-- every menu / HUD element lives in this layer, which is scaled to the screen -->
     <div id="ui-root">
 
-    <!-- loading: a little corgi runs while the city loads -->
+    <!-- loading: Super Corg flies (the six drawings from the original 2D game) while the city loads -->
     <div id="loading" class="menu-overlay">
         <div class="load-run">
-            <svg viewBox="0 0 200 120" class="load-corgi" aria-hidden="true">
-                <g class="lc-body">
-                    <path class="lc-cape" d="M70 44 Q40 30 18 52 Q36 52 44 64 Q56 50 74 56 Z" fill="#6F9C87" stroke="#5E2C2C" stroke-width="4"/>
-                    <ellipse cx="96" cy="62" rx="44" ry="22" fill="#DB8E5E" stroke="#5E2C2C" stroke-width="4"/>
-                    <ellipse cx="102" cy="72" rx="30" ry="12" fill="#F6E0AE"/>
-                    <circle cx="144" cy="44" r="18" fill="#DB8E5E" stroke="#5E2C2C" stroke-width="4"/>
-                    <path d="M134 30 L132 8 L146 26 Z M150 28 L158 8 L160 32 Z" fill="#DB8E5E" stroke="#5E2C2C" stroke-width="4" stroke-linejoin="round"/>
-                    <ellipse cx="158" cy="50" rx="10" ry="7" fill="#F6E0AE"/>
-                    <circle cx="167" cy="48" r="3.5" fill="#3A2222"/>
-                    <rect x="136" y="38" width="20" height="7" rx="3" fill="#6F9C87"/>
-                    <circle cx="150" cy="41" r="2.2" fill="#FFF8EA"/>
-                </g>
-                <g class="lc-legs" stroke="#5E2C2C" stroke-width="4" fill="#F6E0AE">
-                    <rect class="lc-leg l1" x="68" y="76" width="11" height="24" rx="5"/>
-                    <rect class="lc-leg l2" x="82" y="76" width="11" height="24" rx="5"/>
-                    <rect class="lc-leg l3" x="116" y="76" width="11" height="24" rx="5"/>
-                    <rect class="lc-leg l4" x="128" y="76" width="11" height="24" rx="5"/>
-                </g>
-            </svg>
-            <div class="load-ground"></div>
+            <div class="load-wind"><i></i><i></i><i></i></div>
+            <div class="load-corgi"><img src="assets/corgi-flying.webp" alt=""></div>
         </div>
         <div class="load-title">LOADING THE CITY<span class="dots"></span></div>
         <div class="load-bar"><div id="load-fill"></div></div>

@@ -550,16 +550,17 @@ canvas {
 
 /* loading screen */
 #loading { z-index: 90; background: radial-gradient(ellipse at center, #9C5150, #6E3434); }
-.load-run { position: relative; width: 360px; height: 190px; }
-.load-corgi { width: 300px; position: absolute; left: 30px; top: 10px; animation: lc-bob 0.32s ease-in-out infinite alternate; }
-.lc-cape { transform-origin: 74px 52px; animation: lc-cape 0.24s ease-in-out infinite alternate; }
-.lc-leg { transform-box: fill-box; transform-origin: 50% 10%; animation: lc-leg 0.32s ease-in-out infinite alternate; }
-.lc-leg.l2, .lc-leg.l3 { animation-direction: alternate-reverse; }
-.load-ground { position: absolute; left: 0; right: 0; bottom: 8px; height: 8px; border-radius: 4px; background: repeating-linear-gradient(90deg, #F7E3A9 0 40px, transparent 40px 70px); animation: lc-ground 0.5s linear infinite; opacity: 0.7; }
-@keyframes lc-bob { from { transform: translateY(0); } to { transform: translateY(-8px); } }
-@keyframes lc-leg { from { transform: rotate(-32deg); } to { transform: rotate(32deg); } }
-@keyframes lc-cape { from { transform: rotate(-6deg); } to { transform: rotate(10deg); } }
-@keyframes lc-ground { from { background-position: 0 0; } to { background-position: -70px 0; } }
+.load-run { position: relative; width: 520px; height: 240px; }
+/* one strip of six drawings, slid along a drawing at a time. Only transforms move, so it keeps running smoothly while the game loads. */
+.load-corgi { position: absolute; left: 95px; top: 8px; width: 330px; height: 222px; overflow: hidden; animation: load-bob 0.9s ease-in-out infinite alternate; }
+.load-corgi img { display: block; width: 600%; max-width: none; height: 100%; animation: load-fly 0.75s steps(6) infinite; will-change: transform; }
+.load-wind i { position: absolute; right: 0; width: 80px; height: 6px; border-radius: 3px; background: #F7E3A9; opacity: 0; animation: load-wind 0.9s linear infinite; }
+.load-wind i:nth-child(1) { top: 40px; }
+.load-wind i:nth-child(2) { top: 128px; width: 120px; animation-delay: -0.35s; }
+.load-wind i:nth-child(3) { top: 212px; width: 60px; animation-delay: -0.6s; }
+@keyframes load-fly { to { transform: translateX(-100%); } }
+@keyframes load-bob { from { transform: translateY(6px); } to { transform: translateY(-8px); } }
+@keyframes load-wind { 0% { transform: translateX(0); opacity: 0; } 20%, 70% { opacity: 0.55; } 100% { transform: translateX(-440px); opacity: 0; } }
 .load-title { font-family: 'Lilita One', 'Fredoka', sans-serif; font-size: 44px; letter-spacing: 4px; color: #F7E3A9; margin-top: 6px; }
 .load-title .dots::after { content: ''; animation: dots 1.2s steps(4) infinite; }
 @keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
