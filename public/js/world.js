@@ -1,10 +1,11 @@
 // The endless scrolling city: street, sidewalk props, the hand-drawn feature
 // buildings (randomly shuffled), and several rows of generic 3D buildings behind
-// them so the perspective camera gives real parallax.
+// them so the perspective camera gives real parallax. The clouds (clouds.js) scroll by the same way.
 import * as THREE from 'three';
 import { toon, noOutline, G, S, B, Cy, Co, shade, addOutlines, mergeStill, disposeModel } from './toon.js';
 import { skyTex, roadTex, sidewalkTex, facadeTex, releaseFacade, FACADE_COUNT, glowTex } from './textures.js';
 import { buildClimbingKid, buildStreetLamp, buildMailbox, buildHydrant, buildTree, buildBench } from './models.js';
+import { Clouds } from './clouds.js';
 import { buildBannerPlane, pickBannerLine } from './vehicles3d.js';
 import { LANDMARKS, FONTS, glowMats, animated, preloadImages, nightOnly, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, MESHY_FRONT, MESHY_MID } from './buildings3d.js';
 
@@ -106,17 +107,7 @@ export class World {
     buildSky() {
         this.scene.background = skyTex('day');
         this.scene.fog = new THREE.Fog(0xEDE3C0, 2600, 9500);
-        // clouds
-        this.clouds = G(this.root);
-        const cm = toon(0xF4ECCE);
-        this.themeMats.push({ mat: cm, day: 0xF4ECCE, night: 0x4A4E78 });
-        for (let i = 0; i < 9; i++) {
-            const c = G(this.clouds, rand(-5000, 5000), rand(500, 1300), rand(-5200, -4200));
-            const n = 3 + Math.floor(Math.random() * 3);
-            for (let j = 0; j < n; j++) S(c, cm, rand(90, 160), rand(60, 90), 60, j * 120 - n * 60, rand(-10, 30), 0);
-            c.userData.speed = rand(0.15, 0.4);
-            mergeStill(addOutlines(c));
-        }
+        this.clouds = new Clouds(this.root, this.camera, (z) => this.halfWidthAt(z), this.themeMats);
         // night sky
         this.nightSky = G(this.root);
         const starGeo = new THREE.BufferGeometry();
@@ -399,7 +390,6 @@ export class World {
         this.scene.background = skyTex(theme);
         this.scene.fog.color.setHex(dusk ? 0xC98A7A : night ? 0x2A2A50 : 0xEDE3C0);
         this.nightSky.visible = theme === 'night';
-        this.clouds.visible = true;
         this.amb.color.setHex(dusk ? 0xE0A090 : night ? 0x8090D0 : 0xffffff);
         this.amb.intensity = dusk ? 0.95 : night ? 0.8 : 1.0;
         this.hemi.intensity = dusk ? 0.6 : night ? 0.4 : 0.8;
@@ -444,10 +434,7 @@ export class World {
         this.updateClimber(dtSec || 0.016);
         const tt = (this.animT = (this.animT || 0) + (dtSec || 0.016));
         for (const fn of animated) fn(tt);
-        for (const c of this.clouds.children) {
-            c.position.x -= c.userData.speed * dtFrames;
-            if (c.position.x < -6000) c.position.x = 6000;
-        }
+        this.clouds.update(dx, dtSec || 0.016);
         this.updatePlane(dtSec || 0.016);
     }
 

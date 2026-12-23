@@ -43,6 +43,7 @@ Then open http://localhost:8000.
 | `public/js/game.js` | Game rules, states, input, HUD, level flow (ported from the 2D `game.js`) |
 | `public/js/models.js` | Procedural 3D models + their animations |
 | `public/js/world.js` | Street, props, building rows, day/dusk/night themes |
+| `public/js/clouds.js` | The clouds: puffy models at three depths that scroll by with the street and drift on the wind |
 | `public/js/buildings3d.js` | The 3D landmark buildings and their signs |
 | `public/js/props3d.js` | Truck, cat, dog, vans, plants, cafe tables |
 | `public/js/meshy.js` | Loads the Meshy-made models in `public/assets/models/` (the desert's sixteen monuments and town buildings, hydrant, mailbox, tree, bench, diner truck, mail truck body, the map's house and depot, the drone body, and the gym, church and parking garage) and, in the background after boot, 16 city buildings; the code-built versions and plain blocks are the fallback. Shop signs for them are drawn in `buildings3d.js` (`MESHY_SHOPS`) |
