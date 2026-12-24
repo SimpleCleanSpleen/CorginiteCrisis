@@ -16,6 +16,7 @@
 //   "Mischievous"           - the queen of the cats (level 14)
 //   "Old Memories"          - the mummies' night (level 15)
 //   "He's Right Behind Me, Isn't He?" - the long desert night (level 17)
+//   "Dog Powerrrr"          - Sobek Snaps (level 18)
 // Each loops on its exact musical length (the files carry a few ms of encoder
 // padding at the end that would cause a hiccup).
 //
@@ -137,10 +138,11 @@ const SONGS = {
     mischievous: { url: 'assets/Mischievous.m4a', len: 72 },
     oldMemories: { url: 'assets/Old memories.m4a', len: 64 },
     behindMe: { url: 'assets/Hes right behind me.m4a', len: 49.92 },       // 26 bars at 125 bpm
+    dogPower: { url: 'assets/Dog powerrrr.m4a', len: 32 },
     // in the game's files but not played anywhere yet, so not preloaded
     limbo: { url: 'assets/Limbo.m4a', len: 64, later: true },              // Luna: "for somewhere in hell"
 };
-const SONG_FOR = { menu: 'hope', levelComplete: 'levelComplete', limbo: 'limbo', corgiDay: 'evil', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces', desert: 'gardens', sphynx: 'mischievous', memories: 'oldMemories', behind: 'behindMe' };
+const SONG_FOR = { menu: 'hope', levelComplete: 'levelComplete', limbo: 'limbo', corgiDay: 'evil', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces', desert: 'gardens', sphynx: 'mischievous', memories: 'oldMemories', behind: 'behindMe', sobek: 'dogPower' };
 const SONG_GAIN = 0.9;
 
 class Music {

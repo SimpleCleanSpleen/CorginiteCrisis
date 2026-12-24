@@ -7,6 +7,7 @@ import { G, wx, wy } from './state.js';
 import { GAME_W, GAME_H, SCREEN_HEIGHT, TOTAL_LEVELS, levelGoals, LEVELS, HEROES, heroStats, GRAVITY, FLAP_STRENGTH, BASE_OBSTACLE_SPEED, BASE_OBSTACLE_FREQUENCY, BACKGROUND_SCROLL_SPEED, MAX_HEALTH, colliderect } from './config.js';
 import { Boss, BOSS_NAME, buildMothership } from './boss.js';
 import { SphynxBoss, SPHYNX_NAME } from './sphynx.js';
+import { SobekBoss, SOBEK_NAME } from './sobek.js';
 import { Cat } from './cats.js';
 import { Mummy } from './mummies.js';
 import { recordRun, submitScore, fetchLeaderboard, bestFor, mergeCloudRecords, fmtTime, canSubmit, medalFor } from './records.js';
@@ -646,10 +647,10 @@ const bossHooks = {
 };
 function spawnBoss() {
     if (boss) boss.remove();
-    const sphynx = levelCfg().boss === 'sphynx';
-    boss = sphynx ? new SphynxBoss(bossHooks) : new Boss(bossHooks);
+    const [Who, name] = { sphynx: [SphynxBoss, SPHYNX_NAME], sobek: [SobekBoss, SOBEK_NAME] }[levelCfg().boss] || [Boss, BOSS_NAME];
+    boss = new Who(bossHooks);
     G.boss = boss;
-    $('boss-name').textContent = sphynx ? SPHYNX_NAME : BOSS_NAME;
+    $('boss-name').textContent = name;
     bossHud.style.display = 'block';
 }
 let bannerTimer = null;
@@ -1241,7 +1242,7 @@ const BIOMES = [
         { name: 'LADY ALLIE', sub: 'The long night', items: ['allie', 9, 10] },
     ] },
     { id: 'bridge', name: 'BRIDGE', rows: [{ name: 'THE RIVER', sub: 'Pick your dog', items: [11] }, { name: 'THE WEEKLY GALAXY', sub: 'Meanwhile, at the tower', items: ['throw', 12] }] },
-    { id: 'desert', name: 'DESERT', rows: [{ name: 'THE PYRAMIDS', sub: 'Pick your dog', items: [13, 14] }, { name: 'THE TOMBS', sub: 'Pick your dog', items: [15, 16, 17] }] },
+    { id: 'desert', name: 'DESERT', rows: [{ name: 'THE PYRAMIDS', sub: 'Pick your dog', items: [13, 14] }, { name: 'THE TOMBS', sub: 'Pick your dog', items: [15, 16, 17, 18] }] },
     { id: 'cave', name: 'CAVE', rows: [] },
     { id: 'hell', name: 'HELL', rows: [] },
 ];

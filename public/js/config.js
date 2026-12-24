@@ -1,6 +1,6 @@
 // Game-wide constants, level definitions and hero stats.
 export const GAME_W = 1600, GAME_H = 900, SCREEN_HEIGHT = GAME_H;
-export const TOTAL_LEVELS = 17;
+export const TOTAL_LEVELS = 18;
 // Level 1: collect mail. Level 2: night-time lizard attack - just survive.
 // Level 3: ramp trucks launch bikes; ends with rescuing Barky Bella.
 // Level 4: play as Bella in a level like 3.
@@ -18,6 +18,7 @@ export const TOTAL_LEVELS = 17;
 // Level 15: Under Wraps - the desert by night: mummy lizards (mummies.js), lantern lizards, javelins.
 // Level 16: Snakes on a Lane - holes in the road and the snakes in them (snakes.js). Get to the other end.
 // Level 17: Dead Letter Night - all of it at once, by night, while Squiggly picks the lock of the tomb.
+// Level 18: BOSS - Sobek Snaps, god of the river (sobek.js). Any dog.
 // Levels get harder through new enemy types, not by getting faster.
 export const LEVELS = {
     1: { name: 'Special Delivery', theme: 'day', goal: 10, par: 75 },
@@ -46,6 +47,7 @@ export const LEVELS = {
     15: { name: 'Under Wraps', theme: 'night', desert: true, pick: 'all', lizards: true, lizardCap: 1, watch: 1, walkers: true, chariots: 0.2, javelins: true, mummies: 2, calm: { wait: 1.4, walkers: 2, most: 7 }, goal: 12, par: 100, track: 'memories' },
     16: { name: 'Snakes on a Lane', theme: 'day', desert: true, pick: 'all', holes: [900, 1500], snakes: ['viper', 'asp', 'cobra'], walkers: true, chariots: 0, cats: 1, calm: { wait: 1.45, walkers: 1, most: 7 }, cross: 'ROAD', survive: 80, noMail: true, par: 85, track: 'desert' },
     17: { name: 'Dead Letter Night', theme: 'night', desert: true, pick: 'all', holes: [1300, 2100], alone: true, snakes: ['cobra', 'viper', 'asp'], walkers: true, chariots: 0.25, javelins: true, ramps: true, cats: 1, mummies: 1, calm: { wait: 1.25, walkers: 2, most: 8 }, survive: 90, noMail: true, par: 95, track: 'behind' },
+    18: { name: 'In a While, Crocodile', theme: 'dusk', desert: true, pick: 'all', boss: 'sobek', par: 170, track: 'sobek' },
 };
 // mail needed to clear a level (0 = survival / boss)
 export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v.goal || 0]));

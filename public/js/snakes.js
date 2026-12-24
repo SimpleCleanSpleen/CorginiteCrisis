@@ -11,6 +11,7 @@ import { G, wx, wy } from './state.js';
 import { SCREEN_HEIGHT } from './config.js';
 import { HoleRun } from './holes.js';
 import { meshy } from './meshy.js';
+import { Bendy } from './bendy.js';
 import { toon, noOutline, addOutlines, outlineMaterial, disposeModel, GEO } from './toon.js';
 import { GROUND_Y } from './world.js';
 import { sfx } from './sfx.js';
@@ -103,52 +104,7 @@ export class SnakeRoad extends HoleRun {
     }
 }
 
-// ------------------------------------------------------------------ a model that can bend
-// A straight model lying along x, its head at the right. Its corners are laid along a line:
-// at(s) gives the place { x, y } and the way { tx, ty } it goes, s back from the tip of its nose.
-class Bendy {
-    constructor(model) {
-        this.root = new THREE.Group();
-        const L = this.length = model.userData.size[0], mid = model.userData.size[1] / 2;
-        this.parts = [];
-        const own = (geo) => {
-            const g = new THREE.BufferGeometry(), p = geo.attributes.position, n = geo.attributes.normal, N = p.count;
-            for (const [k, v] of Object.entries(geo.attributes)) g.setAttribute(k, k === 'position' || k === 'normal' ? new THREE.BufferAttribute(new Float32Array(N * 3), 3) : v);
-            g.setIndex(geo.index);
-            const s = new Float32Array(N), ix = new Uint8Array(N), u = new Float32Array(N), z = new Float32Array(N);
-            for (let i = 0; i < N; i++) { s[i] = L / 2 - p.getX(i); ix[i] = Math.max(0, Math.min(BONES, Math.round(s[i] / L * BONES))); u[i] = p.getY(i) - mid; z[i] = p.getZ(i); }
-            this.parts.push({ g, n, s, ix, u, z });
-            return g;
-        };
-        model.traverse(o => {
-            if (!o.isMesh || o.userData.isHull) return;
-            const m = new THREE.Mesh(own(o.geometry), o.material);
-            m.frustumCulled = false; m.userData.hasHull = true;
-            const h = o.children.find(c => c.userData.isHull);
-            if (h) { const hm = new THREE.Mesh(own(h.geometry), h.material); hm.userData.isHull = true; hm.frustumCulled = false; m.add(hm); }
-            this.root.add(m);
-        });
-        this.bones = Array.from({ length: BONES + 1 }, () => ({ x: 0, y: 0, tx: 1, ty: 0 }));
-    }
-    // flip: which way its back is: 1 if it's going to the right, -1 to the left
-    bend(at, flip, fat = 1) {
-        const L = this.length;
-        for (let i = 0; i <= BONES; i++) at(i / BONES * L, this.bones[i]);
-        for (const { g, n, s, ix, u, z } of this.parts) {
-            const P = g.attributes.position.array, Q = g.attributes.normal.array;
-            for (let i = 0; i < s.length; i++) {
-                const b = this.bones[ix[i]], along = ix[i] / BONES * L - s[i], nx = -b.ty * flip, ny = b.tx * flip, a = u[i] * fat;
-                P[i * 3] = b.x + b.tx * along + nx * a; P[i * 3 + 1] = b.y + b.ty * along + ny * a; P[i * 3 + 2] = z[i] * flip * fat;
-                const X = n.getX(i), Y = n.getY(i);
-                Q[i * 3] = b.tx * X + nx * Y; Q[i * 3 + 1] = b.ty * X + ny * Y; Q[i * 3 + 2] = n.getZ(i) * flip;
-            }
-            g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
-        }
-    }
-    dispose() { for (const { g } of this.parts) g.dispose(); }
-}
-const BONES = 40;
-
+// ------------------------------------------------------------------ the cobra's parts
 // The cobra's file has it reared up over a long tail. Only its head, its hood and a bit of neck are
 // kept; the rest of the neck is made here, down into the hole, so that it can sway.
 let cobraHead = null;

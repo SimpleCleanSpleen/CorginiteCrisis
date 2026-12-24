@@ -117,6 +117,11 @@ export const sfx = {
     // a mummy spinning up his bandages: a flutter that quickens; and a snake down its hole
     wraps() { for (let i = 0; i < 9; i++) noise(0.07, 'bandpass', 900 + i * 160, 0.09, 1.6, i * 0.085 - i * i * 0.0015); },
     rattle() { noise(0.9, 'highpass', 7000, 0.07, 0.7, 0, 3800); for (let i = 0; i < 12; i++) noise(0.03, 'bandpass', 5200, 0.06, 5, i * 0.06); },
+    // Sobek Snaps: something big under the road, his jaws going shut, the river, and a long breath in
+    rumble() { noise(1.0, 'lowpass', 160, 0.34, 1, 0, 90); tone('sine', 46, 38, 0.9, 0.2); },
+    snap() { noise(0.05, 'bandpass', 2400, 0.3, 1.4); tone('square', 190, 70, 0.07, 0.12); noise(0.09, 'lowpass', 700, 0.24, 1, 0.02); },
+    splash() { noise(0.9, 'bandpass', 1100, 0.22, 0.6, 0, 380); noise(0.5, 'highpass', 3600, 0.07, 0.7, 0.08); },
+    gulp() { noise(3.0, 'bandpass', 420, 0.2, 1.1, 0, 1500); },
     // the desert cats: a soft whoosh as they spring, and a yowl (k: deeper for the queen)
     pounce(k) { noise(0.16, 'bandpass', 900 * (k || 1), 0.09, 1.2, 0, 2600 * (k || 1)); },
     yowl(k) { k = k || 1; voice(520 * k, 860 * k, 0.12, 0.09, 1500 * k); voice(860 * k, 400 * k, 0.3, 0.1, 1200 * k, 0.11); },
