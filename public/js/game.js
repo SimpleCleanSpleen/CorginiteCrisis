@@ -669,6 +669,7 @@ const captionEl = $('cine-caption'), letterboxEl = $('letterbox'), staticEl = $(
 
 const actionApi = {
     scene: actors, D,       // (and the four dogs: castHeroes)
+    get camera() { return camera; },
     stageLandmark: (id, x) => world.stageLandmark(id, x),
     stageBuilt: (g, x, w) => world.stageBuilt(g, x, w),
     setTheme: (th) => world.setTheme(th),

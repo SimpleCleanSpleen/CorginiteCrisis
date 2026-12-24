@@ -218,7 +218,7 @@ export class Credits {
 
     act_chase() {
         const act = {};
-        const liz = [0, 1, 2, 3].map(i => Object.assign(this.lizard(i, { x: 1950 + i * 150, vx: left(190), face: -1 }), { act }));
+        const liz = [0, 1, 2, 3].map(i => Object.assign(this.lizard(i, { x: 1950 + i * 195, vx: left(190), face: -1 }), { act }));
         const h = Object.assign(this.hero('herc', { x: -1050, vx: right(380), face: 1, z: 60 }), { act });
         let phase = 0;
         act.update = (dt, t) => {
@@ -262,7 +262,7 @@ export class Credits {
         const crew = this.troop(act, [2, 3, 4].map(i => buildWalker(i)), { v: 150, gap: 230, start: 880, dir: -1, z: 10 });
         // the other two come by on their scooters, one after the other
         this.troop(act, [2, 1].map(i => buildBiker(i)), { v: 540, gap: 1900, start: 1100, z: 90 });
-        this.add(buildMailTruck(false), { act, x: 1700, vx: left(290), z: -70, yaw: 0.12, truck: true });
+        this.add(buildMailTruck(false), { act, x: 1700, vx: left(290), z: -160, yaw: 0.12, truck: true });
         this.drone(act, 'j', { x: -1300, y: 190, vx: 300, yaw: -0.35 });
         let said = false;
         act.update = () => {
@@ -289,8 +289,8 @@ export class Credits {
     act_desert() {
         const act = { brisk: true };
         const crew = this.troop(act, [1, 2, 4].map(i => buildWalker(i, i, 'egypt')), { v: 150, gap: 215, start: 880, dir: -1 });
-        this.add(buildCamelRider(0, 3), { act, x: 1600, vx: left(165), face: -1, z: -30 });
-        this.add(buildChariot(0, 0), { act, x: -1500, vx: right(480), face: 1, z: 90 });
+        this.add(buildCamelRider(0, 3), { act, x: 1600, vx: left(165), face: -1, z: -110 });
+        this.add(buildChariot(0, 0), { act, x: -1500, vx: right(480), face: 1, z: 135 });
         let said = false;
         act.update = () => {
             if (!said && crew[1].x < 160) { said = true; this.say('WHICH WAY TO THE NILE?', crew[1].x - 40, GROUND_Y + 260); }
@@ -423,8 +423,8 @@ export class Credits {
         const act = {};
         const n = 5;
         const line = [];
-        for (let i = 0; i < n; i++) line.push(Object.assign(this.lizard(i, { x: 950 + i * 110, vx: left(200), face: -1, z: 0, state: i === 2 ? 'stalk' : 'walk' }), { act }));
-        const c = Object.assign(this.hero('corg', { x: 950 + n * 110 + 60, vx: left(200), face: -1 }), { act });
+        for (let i = 0; i < n; i++) line.push(Object.assign(this.lizard(i, { x: 950 + i * 165, vx: left(200), face: -1, z: 0, state: i === 2 ? 'stalk' : 'walk' }), { act }));
+        const c = Object.assign(this.hero('corg', { x: 950 + n * 165 + 20, vx: left(200), face: -1 }), { act });
         let beat = 0, said = false;
         act.update = (dt, t) => {
             // everybody hops on the beat, one after another down the line
