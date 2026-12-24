@@ -323,31 +323,41 @@ export class Obstacle {
         placeShadow(this.shadow, this.x + this.w / 2, this.y + this.h, this.type === 'drone' ? this.w * 0.8 : this.w * 1.1);
     }
 
-    // A chariot on its way in slows down, its rider draws back his arm and lets fly; then he
+    // A chariot that means trouble comes in and drops to a trot, so there's time to see who it is.
+    // Then its rider picks up a javelin, leans right back with it, holds it there and lets fly, and
     // whips the horse on. One throw each, and one javelin in the air at a time.
     takeAim(frameTime) {
-        const c = G.corg;
+        const c = G.corg, draw = this.inner.userData.draw;
         if (this.aim == null) {
-            this.aim = -1;
+            this.aim = -1; this.seen = 0;
             this.throws = !this.ramp && !!G.levelCfg().javelins && Math.random() < 0.75;
         }
+        const pace = (to) => { this.speedMult += (to - this.speedMult) * Math.min(1, 0.09 * G.dt); };
+        const trot = (BACKGROUND_SCROLL_SPEED + 1.7) / G.currentObsSpeed;
         if (this.throws && this.aim < 0 && G.gameState === 'PLAY' && c) {
             const m = this.x + this.w / 2, far = m - (c.x + c.w / 2);
-            if (far < 420) this.throws = false;        // too late now
-            else if (m < G.SCREEN_WIDTH - 90 && !G.obstacles.some(o => o.type === 'javelin' && !o.stuck && !o.markedForDeletion)) {
-                this.throws = false; this.aim = 0;
-                this.javelin = new Javelin(this);
-                G.obstacles.push(this.javelin);
+            if (m < G.SCREEN_WIDTH - 60) {
+                // (not with somebody in front of him: he goes on by first)
+                const hidden = G.obstacles.some(o => (o.type === 'mailman' || o.isMummy || o.isLizard) && !o.markedForDeletion && !o.isFalling && o.y + o.h > SCREEN_HEIGHT - 80
+                    && Math.abs(o.x + o.w / 2 - m - 40) < (o.rides ? 230 : 130));
+                this.seen += frameTime; pace(hidden ? 2 : trot);
+                if (far < 380) this.throws = false;        // too late now
+                else if (this.seen > LOOK_MS && !hidden && !G.obstacles.some(o => o.type === 'javelin' && !o.stuck && !o.markedForDeletion)) {
+                    this.throws = false; this.aim = 0;
+                    this.javelin = new Javelin(this);
+                    G.obstacles.push(this.javelin);
+                    sfx.neigh && sfx.neigh();
+                }
             }
-        }
+        } else if (this.aim < 0 && this.seen) pace(2);
         if (this.aim >= 0) {
             this.aim += frameTime;
-            this.speedMult = 1;
-            if (this.aim < THROW_MS) this.inner.userData.draw && this.inner.userData.draw(Math.min(1, this.aim / 260));
+            if (this.aim < THROW_MS) { pace(trot); draw && draw(Math.min(1, this.aim / DRAW_MS), 0); }
             else {
                 if (this.javelin) { this.javelin.fly(); this.javelin = null; }
-                this.inner.userData.draw && this.inner.userData.draw(Math.max(0, 1 - (this.aim - THROW_MS) / 130));
-                if (this.aim > THROW_MS + 850) { this.aim = -2; this.speedMult = 2; }
+                const t = this.aim - THROW_MS;             // the arm whips over, and comes back to the reins
+                draw && draw(Math.max(0, 1 - t / 110), t < 110 ? t / 110 : Math.max(0, 1 - (t - 260) / 300));
+                if (t > 600) { this.aim = -2; draw && draw(0, 0); }
             }
         }
     }
@@ -1003,7 +1013,8 @@ export class SortingBeam {
 // ------------------------------------------------------------------ CHARIOT JAVELINS (level 13)
 // Special delivery: a javelin with a letter pinned to it. It's held up until the rider
 // throws, flies in an arc at where the hero is, and stands quivering in the sand after.
-const THROW_MS = 560;
+const LOOK_MS = 1400, DRAW_MS = 550, THROW_MS = 1050;       // how long he's looked at, draws back, and has it back before it flies
+const _hand = new THREE.Vector3();
 export class Javelin {
     constructor(thrower) {
         this.type = 'javelin'; this.harmful = false;
@@ -1025,9 +1036,10 @@ export class Javelin {
         this.hold();
     }
     get movingRight() { return this.vx > 0; }
-    hold() {        // up by the rider's ear
-        const o = this.thrower, k = o.h / 187, m = o.x + o.w / 2, c = G.corg;
-        this.x = m + 22 * k; this.y = o.y + o.h - 10 - 236 * k;
+    hold() {        // in the rider's hand, or up by his ear if he can't say where that is
+        const o = this.thrower, k = o.h / 187, m = o.x + o.w / 2, c = G.corg, hand = o.inner.userData.hand;
+        if (hand) { hand(_hand); this.x = _hand.x + G.SCREEN_WIDTH / 2 - 60; this.y = wy(0) - _hand.y; }
+        else { this.x = m + 22 * k; this.y = o.y + o.h - 10 - 236 * k; }
         if (c) this.ang = Math.max(-0.5, Math.min(0.5, Math.atan2(c.y + c.h / 2 - this.y, this.x - c.x - c.w / 2)));
     }
     fly() {
