@@ -38,6 +38,9 @@ canvas {
     z-index: 10;
 }
 
+/* menus opened in the middle of a level go over the score, the boss's bar and the banners */
+#pause-menu, #objective-menu, #settings-menu, #controls-menu { z-index: 24; }
+
 .menu-title {
     font-family: 'Monofett', monospace;
     font-size: 80px;

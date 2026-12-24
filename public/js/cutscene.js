@@ -13,8 +13,12 @@
 //                       Galaxy, and Super Corg flies off to save her.
 //  K  (after level 12): across the river, the team waits where the road runs
 //                       into the desert, and Super Corg flies in to join them.
+//  S  (after level 17): Squiggly gets the last tomb open, and something under the
+//                       sand opens its eyes.
+//  T  (after level 18): what was in the tomb: a hole in the floor, and all the mail
+//                       in the world going down it.
 import * as THREE from 'three';
-import { buildWalker, buildTennisBall, buildMailTruck, bubbleTexture, LIZARD_SKINS, buildCorgi, buildDrone } from './models.js';
+import { buildWalker, buildTennisBall, buildMailTruck, bubbleTexture, LIZARD_SKINS, buildCorgi, buildDrone, buildSobek, buildMail } from './models.js';
 import { buildWeeklyGalaxy } from './buildings3d.js';
 import { GROUND_Y } from './world.js';
 import { PAL, noOutline, disposeModel, G, B, Cy, Tor, addOutlines, toon } from './toon.js';
@@ -24,7 +28,7 @@ import { heroModelScale } from './config.js';
 import { setGhostLook, ghostFlicker } from './hero.js';
 import { buildBridgeSpan, buildFerret, BRIDGE } from './bridge3d.js';
 import { buildNewsroom, buildPhoneBooth, buildStreetlight, buildEyePanel, buildGlasses, buildTie, buildJacket } from './newsroom3d.js';
-import { buildGiza, buildPyramid, buildSphinx, buildPalm, buildObelisk, buildDune, buildTempleRuin } from './desert3d.js';
+import { buildGiza, buildPyramid, buildSphinx, buildPalm, buildObelisk, buildDune, buildTempleRuin, buildColumn, buildBrazier, buildMonument } from './desert3d.js';
 
 const FACE_RIGHT = -0.3, FACE_LEFT = -Math.PI + 0.3;
 
@@ -62,6 +66,8 @@ export class ActionScene {
         else if (this.part === 'E') this.setupE();
         else if (this.part === 'F') this.setupF();
         else if (this.part === 'K') this.setupK();
+        else if (this.part === 'S') this.setupS();
+        else if (this.part === 'T') this.setupT();
         else this.setupD();
     }
 
@@ -565,6 +571,164 @@ export class ActionScene {
             s.m.userData.update(dt, s.run ? 'run' : 'idle');
         }];
         a.setCameraTarget(new THREE.Vector3(380, -150, a.D * 0.8), new THREE.Vector3(380, -250, 0));
+    }
+
+    // sand as far as you can see, and a stone road through it
+    desertFloor() {
+        const g = this.group, flat = (color, w, d, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), noOutline(toon(color))); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); g.add(m); };
+        flat(0xE8C98A, 16000, 12000, 0, GROUND_Y - 2, -5400);
+        flat(0xD6B07A, 16000, 560, 0, GROUND_Y + 1, 30);
+        B(g, 0xC79A62, 16000, 12, 14, 0, GROUND_Y + 5, -255);
+        return (m, x, z, ry) => { m.position.set(x, GROUND_Y, z); if (ry) m.rotation.y = ry; g.add(m); return m; };
+    }
+    // all four dogs and Squiggly, standing at these places (x) and looking one way
+    pack(at, face) {
+        const a = this.api;
+        a.bellaModel.visible = a.hercModel.visible = a.allieModel.visible = true;
+        Object.assign(this.corg, { x: at.corg, face });
+        this.bella = { x: at.bella, y: GROUND_Y, vx: 0, vy: 0, air: false, state: 'stand', flip: 0, caged: false, faceLeft: face < 0 };
+        this.herc = { x: at.herc, y: GROUND_Y, vx: 0, vy: 0, air: false, state: 'stand', face, hidden: false };
+        this.allie = { x: at.allie, y: GROUND_Y, z: 0, face, state: 'stand', hidden: false };
+        const m = buildFerret(), s = this.squig = { m, x: at.squig, z: 90, face, to: null };
+        m.scale.setScalar(0.7); this.group.add(m);
+        this.ticks.push((dt) => {
+            const al = this.allie, d = s.to == null ? 0 : s.to - s.x, run = Math.abs(d) > 5;
+            if (al.walk != null) { const k = al.walk - al.x; if (Math.abs(k) > 4) { al.x += Math.sign(k) * 300 * dt; al.state = 'walk'; } else { al.walk = null; al.state = 'stand'; } }
+            if (run) { s.x += Math.sign(d) * Math.min(Math.abs(d), 420 * dt); s.face = Math.sign(d); }
+            m.position.set(s.x, GROUND_Y, s.z); m.rotation.y = s.face > 0 ? 0 : Math.PI;
+            m.userData.update(dt, run ? 'run' : 'idle');
+        });
+    }
+    packFaces(face) { this.corg.face = face; this.bella.faceLeft = face < 0; this.herc.face = face; this.allie.face = face; this.squig.face = face; }
+
+    // ---------------------------------------------------------------- part S: the last tomb opens, and he wakes up
+    setupS() {
+        const a = this.api, g = this.group, DOOR = 470;
+        this.length = 18;
+        a.setTheme('night');
+        if (a.showCity) { a.showCity(false); this.cityHidden = true; }
+        this.captions = [
+            [0.2, 'The last tomb. Nobody has opened it in five thousand years.'],
+            [2.8, '[SFX: SCRAAAAAPE!]'],
+            [5.6, 'Nobody ever sent a ferret.'],
+            [9.6, 'Behind them, the sand begins to move.'],
+            [13.6, 'Something under the road is awake.'],
+        ];
+        this.ticks = [];
+        const place = this.desertFloor();
+        const gate = buildMonument('pylon', 1.15);
+        place(gate || buildTempleRuin(), DOOR, -300);
+        // the tomb behind it: a great block of a building, with the doorway let into the front
+        B(g, 0xCFA56C, 1300, 420, 500, DOOR + 60, GROUND_Y + 210, -640); B(g, 0xE8B84A, 1340, 26, 540, DOOR + 60, GROUND_Y + 428, -640); B(g, 0x2F5DA8, 1304, 14, 504, DOOR + 60, GROUND_Y + 396, -640);
+        B(g, 0xCFA56C, 300, 170, 20, DOOR, GROUND_Y + 360, -366);
+        place(buildPyramid(900), -1500, -4600); place(buildPyramid(1300, { gold: true }), 1500, -6200);
+        place(buildDune(2200, 240), -300, -3600);
+        place(buildObelisk(460), -420, -520); place(buildPalm(300, 25), -900, -460); place(buildPalm(330, -20), 1150, -430);
+        const fires = [DOOR - 330, DOOR + 330].map(x => place(buildBrazier(), x, -170));
+        // the doorway: the dark, and the slab in front of it
+        const dark = new THREE.Mesh(new THREE.PlaneGeometry(200, 270), noOutline(new THREE.MeshBasicMaterial({ color: 0x120C14 })));
+        dark.position.set(DOOR, GROUND_Y + 135, -388); g.add(dark);
+        const slab = G(g, DOOR, GROUND_Y, -379);
+        B(slab, 0xC79A62, 210, 280, 16, 0, 140, 0); B(slab, 0xE8B84A, 210, 14, 20, 0, 225, 0); B(slab, 0x2F5DA8, 210, 10, 20, 0, 60, 0); Cy(slab, 0xE8B84A, 38, 38, 20, 0, 145, 4, 20).rotation.x = Math.PI / 2;
+        this.pack({ corg: 60, bella: -90, herc: -230, allie: -370, squig: DOOR }, 1);
+        this.squig.z = -330; this.squig.m.visible = false;
+        const him = buildSobek(); him.visible = false; him.rotation.y = -0.45; g.add(him);
+        const S = { open: 0, opening: false, wet: false, up: 0, want: 0, x: -1250 };
+        this.ticks.push((dt) => {
+            const t = this.t, c = this.corg;
+            for (const f of fires) f.userData.flicker(t);
+            if (S.opening && S.open < 1) {
+                S.open = Math.min(1, S.open + dt / 2.6);
+                slab.position.set(DOOR + Math.sin(t * 60) * 2, GROUND_Y + 262 * S.open, -379);
+                slab.scale.y = Math.min(1, (432 - 262 * S.open) / 280);      // (up behind the stone over the door)
+                if (Math.random() < 0.5) a.spawnParticles(DOOR + (Math.random() - 0.5) * 220, GROUND_Y + 8, -330, [0xE8C98A, 0xC79A62], 1, 3);
+            }
+            const q = this.squig;
+            if (S.wet) { q.z = Math.min(90, q.z + 300 * dt); if (Math.random() < 0.35) a.spawnParticles(q.x, GROUND_Y + 40, q.z, [0x7CC8C4, 0xE9FBF6], 1, 2); }
+            // his crown and his eyes, along the road
+            S.up += (S.want - S.up) * Math.min(1, dt * 2.2);
+            him.visible = S.up > 0.02;
+            if (him.visible) {
+                if (S.want) S.x += Math.max(0, -640 - S.x) * dt * 0.75;
+                him.position.set(S.x, GROUND_Y - 620 + S.up * 262, 40);
+                him.userData.update(dt, 'idle', 0.5);
+                if (S.want && S.x < -680 && Math.random() < 0.7) a.spawnParticles(S.x - 40, GROUND_Y + 6, 60, [0xE8D3A8, 0xCFA56C], 1, 3);
+            }
+        });
+        this.beats = [
+            [1.2, () => this.say('Any time now, Squiggly!', -90, 230)],
+            [2.8, () => { S.opening = true; sfx.rumble(); a.shake(7); }],
+            [4.2, () => { sfx.rumble(); a.shake(6); }],
+            [5.5, () => { this.squig.m.visible = true; S.wet = true; this.squig.to = 230; sfx.squiggly('happy'); }],
+            [6.5, () => { this.say("That's my BESTIE!", -90, 230); const b = this.bella; b.air = true; b.vy = 850; b.vx = 1; b.flip = 0.5; }],
+            [8.0, () => this.say("Why's he WET?", -230, 160, 'grump')],
+            [9.5, () => { sfx.rumble(); a.shake(9); }],
+            [10.2, () => { this.packFaces(-1); S.want = 1; a.setCameraTarget(new THREE.Vector3(-420, -190, a.D * 0.72), new THREE.Vector3(-440, -280, 0)); }],
+            [13.4, () => { sfx.bossWarn(); }],
+            [15.0, () => { S.want = 0; sfx.rumble(); }],
+            [16.0, () => this.say('Was that a hat?', -370, 230, 'allie')],
+        ];
+        a.setCameraTarget(new THREE.Vector3(170, -170, a.D * 0.78), new THREE.Vector3(170, -250, 0));
+    }
+
+    // ---------------------------------------------------------------- part T: what was in the tomb
+    setupT() {
+        const a = this.api, g = this.group, HOLE = 330;
+        this.length = 18.5;
+        a.setTheme('night');
+        if (a.showCity) { a.showCity(false); this.cityHidden = true; }
+        this.captions = [
+            [0.2, 'Inside the tomb there is no gold. No mummy, either.'],
+            [3.2, 'Just a hole in the floor, and every letter that ever went missing.'],
+            [8.4, 'They listen for the bottom.'],
+            [12.6, 'They are still listening.'],
+            [15.6, 'Far, far below, something glows.'],
+        ];
+        this.ticks = [];
+        // a room of stone: a floor, a back wall, columns and fires
+        const slab = (w, h, d, c, x, y, z) => B(g, c, w, h, d, x, y, z);
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(5200, 1500), noOutline(toon(0x8A6B52))); floor.rotation.x = -Math.PI / 2; floor.position.set(0, GROUND_Y, 100); g.add(floor);
+        const wall = new THREE.Mesh(new THREE.PlaneGeometry(5200, 2400), noOutline(toon(0x6A4F45))); wall.position.set(0, GROUND_Y + 1200, -600); g.add(wall);
+        for (let i = 0; i < 7; i++) slab(5200, 5, 6, 0x543C38, 0, GROUND_Y + 130 + i * 130, -598);
+        slab(5200, 60, 30, 0xE8B84A, 0, GROUND_Y + 660, -590); slab(5200, 26, 34, 0x2F5DA8, 0, GROUND_Y + 610, -590);
+        for (const x of [-900, -480, 850, 1270]) { const c = buildColumn(760); c.position.set(x, GROUND_Y, -440); g.add(c); }
+        const fires = [-690, 1060].map(x => { const f = buildBrazier(); f.position.set(x, GROUND_Y, -330); g.add(f); return f; });
+        // the hole, a ring of stones round it, and the light from under it
+        const disc = (r, c, y, o) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), noOutline(new THREE.MeshBasicMaterial({ color: c, transparent: o != null, opacity: o != null ? o : 1, depthWrite: o == null }))); m.rotation.x = -Math.PI / 2; m.scale.y = 0.62; m.position.set(HOLE, GROUND_Y + y, 0); g.add(m); return m; };
+        disc(235, 0x140C18, 3); const glow = disc(228, 0xFFFFFF, 5, 0);
+        const pic = document.createElement('canvas'), px = pic.getContext('2d'); pic.width = pic.height = 128;
+        const fade = px.createRadialGradient(64, 64, 2, 64, 64, 60);
+        fade.addColorStop(0, '#D8FBFF'); fade.addColorStop(0.18, '#6FE0F0'); fade.addColorStop(0.5, 'rgba(122,92,220,0.6)'); fade.addColorStop(1, 'rgba(40,20,70,0)');
+        px.fillStyle = fade; px.fillRect(0, 0, 128, 128);
+        glow.material.map = new THREE.CanvasTexture(pic);
+        for (let i = 0; i < 20; i++) { const t = i / 20 * Math.PI * 2, b = slab(66, 24 + (i * 7) % 12, 44, i % 2 ? 0xB89878 : 0xC9A884, HOLE + Math.cos(t) * 258, GROUND_Y + 12, Math.sin(t) * 162); b.rotation.y = -t + Math.PI / 2; }
+        // the mail, pouring out of a chute in the wall, over and down
+        slab(230, 40, 240, 0x543C38, HOLE, GROUND_Y + 520, -500); slab(170, 120, 40, 0x140C18, HOLE, GROUND_Y + 600, -585);
+        const mail = Array.from({ length: 26 }, (_, i) => { const m = buildMail(); m.scale.setScalar(0.8); g.add(m); return { m, t: i / 26, x: (Math.random() - 0.5) * 120, s: Math.random() * 6 }; });
+        this.pack({ corg: -900, bella: -1060, herc: -1200, allie: -1340, squig: -780 }, 1);
+        const S = { glow: 0 };
+        this.ticks.push((dt) => {
+            for (const f of fires) f.userData.flicker(this.t);
+            glow.material.opacity += (S.glow * (0.8 + 0.2 * Math.sin(this.t * 3)) - glow.material.opacity) * Math.min(1, dt * 2);
+            for (const l of mail) {
+                l.t = (l.t + dt / 2.4) % 1;
+                const k = l.t, z = -470 + 470 * Math.min(1, k * 1.25);
+                l.m.position.set(HOLE + l.x * (1 + k * 0.6), GROUND_Y + 560 + 90 * k - 900 * k * k, z);
+                l.m.rotation.set(k * 5 + l.s, l.s, k * 4);
+                l.m.visible = l.m.position.y > GROUND_Y - 6;
+            }
+        });
+        this.beats = [
+            [0.4, () => { this.corg.walkTo = -90; this.bella.walking = true; this.bella.walkTo = -240; this.herc.walkTo = -380; this.allie.walk = -520; this.squig.to = 10; }],
+            [4.6, () => this.say('Is that ALL of it?!', -240, 230)],
+            [6.6, () => this.say('HEY! DOWN THERE!', -380, 160, 'grump')],
+            [9.6, () => { sfx.toss(); this.say('...down there...', HOLE, 70); }],
+            [11.0, () => { this.say('...there...', HOLE, 40); }],
+            [13.2, () => this.say('Oh, dear.', -520, 230, 'allie')],
+            [15.0, () => { S.glow = 1; sfx.rumble(); a.shake(5); a.setCameraTarget(new THREE.Vector3(150, 20, a.D * 0.62), new THREE.Vector3(240, -330, 0)); }],
+            [16.6, () => this.say('Bork?', -90, 190)],
+        ];
+        a.setCameraTarget(new THREE.Vector3(20, -110, a.D * 0.8), new THREE.Vector3(20, -230, 0));
     }
 
     // ---------------------------------------------------------------- part D: meeting Hercules

@@ -7,7 +7,9 @@ import { G, wx, wy } from './state.js';
 import { GAME_W, GAME_H, SCREEN_HEIGHT, TOTAL_LEVELS, levelGoals, LEVELS, HEROES, heroStats, GRAVITY, FLAP_STRENGTH, BASE_OBSTACLE_SPEED, BASE_OBSTACLE_FREQUENCY, BACKGROUND_SCROLL_SPEED, MAX_HEALTH, colliderect } from './config.js';
 import { Boss, BOSS_NAME, buildMothership } from './boss.js';
 import { SphynxBoss, SPHYNX_NAME } from './sphynx.js';
+import { SobekBoss, SOBEK_NAME } from './sobek.js';
 import { Cat } from './cats.js';
+import { Mummy } from './mummies.js';
 import { recordRun, submitScore, fetchLeaderboard, bestFor, mergeCloudRecords, fmtTime, canSubmit, medalFor } from './records.js';
 import { settings, setSetting, onSettingsChange, shakeScale } from './settings.js';
 import { reportCrash, fetchCrashes } from './crashlog.js';
@@ -15,12 +17,13 @@ import { spawnParticlesWorld, spawnParticles, updateParticles, clearParticles, m
 import { Obstacle, Lizard, Truck, StoneRamp, RampBike, Pickup, ExpressVan, SortingBeam, TennisDummy, updateBubbles, clearBubbles, DRONE_KEYS } from './entities.js';
 import { Hero, initHeroes, heroModels } from './hero.js';
 import { tutCard, doneCard, tutTabs } from './tutorials.js';
-import { BARK, BELLA, HERC, say, preLevel1Cutscene, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene, postLevel13Cutscene, postLevel14Cutscene } from './story.js';
+import { BARK, BELLA, HERC, say, preLevel1Cutscene, preLevel2Cutscene, postLevel2Cutscene, postLevel3Cutscene, postLevel4Cutscene, postLevel5Cutscene, postLevel6Cutscene, postLevel7Cutscene, postLevel8Cutscene, postLevel9Cutscene, postLevel10Cutscene, postLevel11Cutscene, postLevel12Cutscene, postLevel13Cutscene, postLevel14Cutscene, postLevel15Cutscene, postLevel16Cutscene, postLevel17Cutscene, postLevel18Cutscene } from './story.js';
 import { BridgeRun } from './bridgeplay.js';
+import { SnakeRoad, SNAKES } from './snakes.js';
 import { LIP } from './bridge3d.js';
 import { GalaxyRun } from './galaxyplay.js';
 import { getItem, setItem } from './storage.js';
-import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildBarklee, CAT_KINDS, FLIERS, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
+import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildSobek, buildBarklee, CAT_KINDS, FLIERS, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, MESHY_FRONT, MESHY_MID, buildWeeklyGalaxy } from './buildings3d.js';
 import { buildCruiseShip, buildContainerShip, buildBannerPlane, buildNewsChopper } from './vehicles3d.js';
@@ -31,7 +34,7 @@ import { DesertRun, buildDesertPreview, buildSphinx, buildTempleRuin, buildPyram
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, buildAnunnakiClassic } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
-import { loadMeshyModels, loadMeshyLater, loadMeshyBuildings, loadMeshyDesert, desertReady, loadMeshyUnder, underReady } from './meshy.js';
+import { meshy, loadMeshyModels, loadMeshyLater, loadMeshyBuildings, loadMeshyDesert, desertReady, loadMeshyUnder, underReady } from './meshy.js';
 import { loadRigged } from './rigged.js';
 import { clone as cloneModel } from '../vendor/addons/utils/SkeletonUtils.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
@@ -344,7 +347,7 @@ function quickRestart() {
     currentHealth = maxHP();
     updateHealthHUD();
     invulnTimer = 1200; // a moment's grace so nothing hits you on the first frame
-    hazardTimer = 4000;
+    hazardTimer = 4000; mummyTimer = 2500;
     lastOpenLanes = window.isPortraitDevice ? [1, 2] : [0, 1, 2];
     gameState = 'PLAY';
     lastTime = performance.now();
@@ -352,8 +355,8 @@ function quickRestart() {
 }
 
 // ------------------------------------------------------------------ the bridge (level 11)
-let bridge = null;
-let desert = null;      // levels 13 and 14: the desert, in place of the city (desert3d.js)
+let bridge = null;      // whatever has holes in it: the bridge, or the snakes' road (levels 16 and 17, snakes.js)
+let desert = null;      // levels 13 and up: the desert, in place of the city (desert3d.js)
 let galaxy = null;      // level 12: the roof of The Weekly Galaxy (galaxyplay.js)
 let galaxyCheckpoint = 0;  // the level whose checkpoint (KING KOMODZILLA) has been reached this run; a retry starts there
 function endBridge() {
@@ -394,12 +397,17 @@ function setupBridge() {
     }
     if (playMode === 'NORMAL' && levelCfg().desert) {
         world.showCity(false);
-        desert = new DesertRun(scene, { dusk: levelCfg().theme === 'dusk' });
+        desert = new DesertRun(scene, { theme: levelCfg().theme });
+        const cfg = levelCfg();
+        if (cfg.holes) setHoles(new SnakeRoad(scene, renderer, { spacing: cfg.holes, snakes: cfg.snakes, alone: cfg.alone }));
         return;
     }
     if (playMode !== 'NORMAL' || !levelCfg().bridge) return;
     world.showCity(false);
-    bridge = new BridgeRun(scene, renderer, { onGap: spawnStepDrones });
+    setHoles(new BridgeRun(scene, renderer, { onGap: spawnStepDrones }));
+}
+function setHoles(road) {
+    bridge = road;
     G.overHole = (x) => bridge && bridge.overHole(x);
     G.groundLift = (x) => bridge ? bridge.lift(x) : 0;
 }
@@ -428,6 +436,7 @@ function spawnStepDrones(a, b) {
 // one on top leaps for the far side. Bikes ride up the lip and jump it (bikeRamps).
 const SCROLL_PX = BACKGROUND_SCROLL_SPEED * 1.15;
 function pitLizard(o) {
+    if (desert) { o.baseY = null; }
     if (o.below) { o.below.above = null; o.below = null; }
     if (o.above) { o.above.below = null; o.above = null; }
     o.pit = true; o.state = 'air'; o.vx = 0; o.vy = 1; o.tumbling = true; o.spin = 4;
@@ -470,10 +479,45 @@ function bridgeHazards() {
                     break;
                 }
             }
+        } else if (desert) {
+            if (o.isCat) catHole(o);
+            else if (!o.isSnake && !o.isLizard && !o.wrapped && !o.isFalling && (o.type === 'mailman' || o.type === 'bike')) hopHole(o);
         } else if (o.type === 'bike' && !o.isFalling) {
             bikeRamps(o);
         }
     }
+}
+// The desert's holes are small enough to jump, and the locals know where they are: whoever is on
+// foot, on a camel or in a chariot hops over from one side to the other.
+function hopHole(o) {
+    if (o.mode && o.mode !== 'land') return;          // (going up a ramp, or off it)
+    if (o.baseY == null) { o.baseY = o.y; o.pitch = 0; }
+    const k = o.h / 187, front = o.rides === 'chariot' ? 165 * k : o.rides ? 85 * k : 25, back = o.rides === 'chariot' ? 110 * k : o.rides ? 80 * k : 25;
+    let cx = o.x + o.w / 2;
+    if (o.fly) {
+        const f = o.fly;
+        f.vy += GRAVITY * G.dt; o.x += f.vx * G.dt; o.y += f.vy * G.dt;
+        o.pitch = Math.max(-0.3, Math.min(0.3, -f.vy * 0.025)) * (o.rides ? 1 : 0.4);
+        if (o.y >= o.baseY) { o.fly = null; o.y = o.baseY; o.pitch = 0; o.speedMult = o.roadSpeed; spawnParticles(cx, SCREEN_HEIGHT - 20, ['#E8D3A8', '#D9B583', '#CF9579'], o.rides ? 14 : 6); }
+        return;
+    }
+    const h = bridge.gaps.find(g => cx > bridge.p0(g) - back && cx - front < bridge.p1(g) + 14);
+    if (!h || cx < bridge.p0(h)) return;
+    const vy = o.rides === 'chariot' ? -10.5 : -11.5, T = -2 * vy / GRAVITY;
+    o.fly = { vx: -((cx - (bridge.p0(h) - back - 24)) / T + SCROLL_PX), vy };
+    o.roadSpeed = o.speedMult; o.speedMult = 0;
+    if (o.rides) sfx.pounce(0.7);
+}
+// a cat at the edge springs over; one that finds nothing under it goes in
+function catHole(o) {
+    if (o.isFalling || o.drone || o.state === 'air') return;
+    const g = bridge.gaps.find(g => o.cx > bridge.p0(g) - 60 && o.cx < bridge.p1(g) + 60);
+    if (!g || o.leaps <= 0 && o.y < 0) return;
+    const T = 40, left = o.cx > (bridge.p0(g) + bridge.p1(g)) / 2;       // (it lets the road bring the far side to it, if that's nearer)
+    const to = (left ? bridge.p0(g) - 110 : bridge.p1(g) + 110) - SCROLL_PX * T;
+    o.goal = null; o.kicked = true; o.diving = false;
+    o.leap(Math.max(o.w, to), SCREEN_HEIGHT - 24, T);
+    sfx.pounce();
 }
 // A bike takes the far lip of a hole as a ramp and flies at the hero, like off the back of a mail truck.
 // It waits, out of sight, until that lip is on the screen, so you can see it coming.
@@ -532,7 +576,7 @@ function updatePit(frameTime) {
         corg.velocity = 3;
         corg.isDashing = false;
         invulnTimer = 99999;
-        sfx.squiggly('chat');
+        if (levelCfg().alone) sfx.toss(); else sfx.squiggly('chat');      // (level 17: he's busy)
         return;
     }
     corg.pit.t += frameTime;
@@ -604,10 +648,10 @@ const bossHooks = {
 };
 function spawnBoss() {
     if (boss) boss.remove();
-    const sphynx = levelCfg().boss === 'sphynx';
-    boss = sphynx ? new SphynxBoss(bossHooks) : new Boss(bossHooks);
+    const [Who, name] = { sphynx: [SphynxBoss, SPHYNX_NAME], sobek: [SobekBoss, SOBEK_NAME] }[levelCfg().boss] || [Boss, BOSS_NAME];
+    boss = new Who(bossHooks);
     G.boss = boss;
-    $('boss-name').textContent = sphynx ? SPHYNX_NAME : BOSS_NAME;
+    $('boss-name').textContent = name;
     bossHud.style.display = 'block';
 }
 let bannerTimer = null;
@@ -980,6 +1024,9 @@ function openViewer() {
             egypt: WALKERS.map((_, i) => () => buildWalker(i, i, 'egypt')),
             sphinx: [() => buildSphinx()],
             cats: [...CAT_KINDS.map(k => () => buildCat(k)), () => buildSphynx()],
+            sobek: [() => buildSobek()],
+            mummies: [0, 1, 0, 1, 0, 1].map((k, i) => () => { const m = buildWalker(k, k, 'mummy'); if (i > 1) m.userData.act = { clip: i > 3 ? 'fling' : 'cast', rate: 1 }; return m; }),
+            snakes: ['snakehole', 'cobra', 'viper', 'asp'].map(id => () => meshy(id)),
             barklee: [() => buildBarklee()],
             disguise: [5, 6, 7, 8].map(i => () => buildWalker(i, i)),
             chariot: [0, 1, 2].map(i => () => buildChariot(i, i)),
@@ -1217,7 +1264,7 @@ const BIOMES = [
         { name: 'LADY ALLIE', sub: 'The long night', items: ['allie', 9, 10] },
     ] },
     { id: 'bridge', name: 'BRIDGE', rows: [{ name: 'THE RIVER', sub: 'Pick your dog', items: [11] }, { name: 'THE WEEKLY GALAXY', sub: 'Meanwhile, at the tower', items: ['throw', 12] }] },
-    { id: 'desert', name: 'DESERT', rows: [{ name: 'THE PYRAMIDS', sub: 'Pick your dog', items: [13, 14] }] },
+    { id: 'desert', name: 'DESERT', rows: [{ name: 'THE PYRAMIDS', sub: 'Pick your dog', items: [13, 14] }, { name: 'THE TOMBS', sub: 'Pick your dog', items: [15, 16, 17, 18] }] },
     { id: 'cave', name: 'CAVE', rows: [] },
     { id: 'hell', name: 'HELL', rows: [] },
 ];
@@ -1361,7 +1408,7 @@ addBtnListener('dev-back-btn', () => {
 // dev page: play any story scene (or the credits), then come back here
 const backToDev = () => { initMenu(); startMenu.style.display = 'none'; devMenu.style.display = 'flex'; };
 const DEV_CUTS = { pre1: preLevel1Cutscene, pre2: preLevel2Cutscene, post2: postLevel2Cutscene, post3: postLevel3Cutscene, post4: postLevel4Cutscene,
-    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene, post8: postLevel8Cutscene, post9: postLevel9Cutscene, post10: postLevel10Cutscene, post11: postLevel11Cutscene, post12: postLevel12Cutscene, post13: postLevel13Cutscene, post14: postLevel14Cutscene };
+    post5: postLevel5Cutscene, post6: postLevel6Cutscene, post7: postLevel7Cutscene, post8: postLevel8Cutscene, post9: postLevel9Cutscene, post10: postLevel10Cutscene, post11: postLevel11Cutscene, post12: postLevel12Cutscene, post13: postLevel13Cutscene, post14: postLevel14Cutscene, post15: postLevel15Cutscene, post16: postLevel16Cutscene, post17: postLevel17Cutscene, post18: postLevel18Cutscene };
 document.querySelectorAll('.dev-cut-btn').forEach(btn => addBtnListener(null, null, btn, () => {
     devMenu.style.display = 'none';
     const which = btn.dataset.cut;
@@ -1484,20 +1531,38 @@ addBtnListener('settings-back-btn', () => {
     settingsMenu.style.display = 'none';
     if (settingsFrom === 'PAUSE') { pauseMenu.style.display = 'flex'; gameState = 'PAUSE'; } else { startMenu.style.display = 'flex'; gameState = 'MENU'; }
 });
+// what to watch for in the desert: only what's in this level
+function desertTips(cfg) {
+    return [
+        cfg.alone && 'Squiggly is busy with the door, so nobody\'s coming to bridge the holes. A double jump will get you over.',
+        cfg.holes && !cfg.alone && 'Jump the holes, or press E (or LB / L1, or tap his picture) and Squiggly will stretch across the next one.',
+        cfg.holes && 'Fall in and you lose a heart. Watch for eyes in the dark: that hole has a snake in it.',
+        cfg.snakes && 'The red viper springs at you, the fat asp loops from one side to the other, and the cobra rears up in the middle. Cross when it ducks.',
+        cfg.mummies && 'A mummy spins round before he shoots out his bandages. He\'ll fling anybody he catches at you, and if nobody\'s near he\'ll go for you.',
+        cfg.watch && 'Stay out of the lantern light!',
+        cfg.chariots && 'Chariots are fast and long. Jump early, or ride a bird over them.',
+        cfg.javelins && 'A chariot that slows down is about to throw. Get moving before the javelin does!',
+        cfg.cats && 'Cats hunt from up on the birds and scarabs. When one crouches and wiggles, it\'s about to pounce. Bring its ride down and it loses its perch.',
+        cfg.ramps && 'You can stand on the stone ramps, but the chariots jump off them.',
+        'Grab bones to heal.',
+    ].filter(Boolean);
+}
 addBtnListener('objective-btn', () => {
     pauseMenu.style.display = 'none'; objectiveMenu.style.display = 'flex';
     const cfg = levelCfg();
     $('objective-text').innerText = playMode !== 'NORMAL' ? 'PRACTICE: ' + (tutObjective() || 'have fun')
         : cfg.boss === 'sphynx' ? 'STOMP CLEOCATRA, THE GREAT SPHYNX'
+        : cfg.boss === 'sobek' ? 'BEAT SOBEK SNAPS, GOD OF THE RIVER'
         : cfg.boss ? 'TAKE DOWN THE POSTMASTER GENERAL\'S MOTHERSHIP'
         : cfg.galaxy ? 'KEEP THE LIZARDS OFF CORGI LANE\'S ROOF'
-        : cfg.cross ? 'CROSS THE BRIDGE'
+        : cfg.cross ? (cfg.bridge ? 'CROSS THE BRIDGE' : 'GET TO THE END OF THE SNAKES\' ROAD')
+        : cfg.alone ? 'HOLD THE ROAD FOR ' + cfg.survive + ' SECONDS WHILE SQUIGGLY OPENS THE TOMB'
         : cfg.survive ? 'SURVIVE THE LIZARD ATTACK FOR ' + cfg.survive + ' SECONDS'
-        : cfg.cross ? 'CROSS THE BRIDGE'
         : 'COLLECT ' + (levelGoals[currentLevel] || 999) + ' PIECES OF MAIL';
-    const tips = playMode !== 'NORMAL' ? [] : cfg.galaxy ? ['NEW MOVE: hold SHIFT near a climber, a drone or a tennis ball to grab it. He hovers while you aim with the arrows; let go to throw.', 'Thrown tennis balls can be grabbed again before they fall away.', 'Anything you throw knocks enemies off the tower. Tennis balls ricochet into the next enemy: go for DOUBLES and TRIPLES!', 'Lane tosses tennis balls up to her left and right. Catch them before they fall off the tower!', 'Lizards climb three lanes. They see straight throws coming and hop to another lane, but ricochets catch them off guard.', 'A lizard that hops out past the wings falls... unless it lands on a drone, or grabs one.', 'Touching a lizard still hurts. Sploot drones to drop them down the wall.', 'Anything that reaches Corgi Lane costs her a heart before she butt-bumps it off. She only has 3!', 'Fly down the tower (all the way to the street, if you like) to catch climbers early, but watch for the alert: it means Lane needs you.', 'The Weekly Galaxy News chopper is covering the fight. Give Chief Furry White a front page!', 'Bones turn up every 20 seconds, high on the left and right of the tower.', 'Reaching KING KOMODZILLA is a checkpoint, and it refills your hearts.', 'Once Lane is safe, KING KOMODZILLA throws lizards at you. Grab one out of the air and throw it back!', 'Land on her roof, or hold DOWN to drop through it.', 'KING KOMODZILLA is too big to grab, and he dodges anything he sees coming. Get him with ricochets!', 'KING KOMODZILLA rides drones up the tower. They wear out under him... knock his drone out first!'] : cfg.bridge ? ['Keep going until you reach the far side.', 'The holes are too wide to jump, even with a double jump. Hop on a drone in the middle, or...', 'On a drone in a hole, ride it until you can see the far side, then jump for it.', 'Press E (or LB / L1, or tap his picture) and Squiggly stretches across the next hole.', 'Squiggly needs 15 seconds to catch his breath between holes.', 'Fall in and you lose a heart. Lizards can fall in too, and bikes jump them.', 'Grab bones to heal.']
+    const tips = playMode !== 'NORMAL' ? [] : cfg.galaxy ? ['NEW MOVE: hold SHIFT near a climber, a drone or a tennis ball to grab it. He hovers while you aim with the arrows; let go to throw.', 'Thrown tennis balls can be grabbed again before they fall away.', 'Anything you throw knocks enemies off the tower. Tennis balls ricochet into the next enemy: go for DOUBLES and TRIPLES!', 'Lane tosses tennis balls up to her left and right. Catch them before they fall off the tower!', 'Lizards climb three lanes. They see straight throws coming and hop to another lane, but ricochets catch them off guard.', 'A lizard that hops out past the wings falls... unless it lands on a drone, or grabs one.', 'Touching a lizard still hurts. Sploot drones to drop them down the wall.', 'Anything that reaches Corgi Lane costs her a heart before she butt-bumps it off. She only has 3!', 'Fly down the tower (all the way to the street, if you like) to catch climbers early, but watch for the alert: it means Lane needs you.', 'The Weekly Galaxy News chopper is covering the fight. Give Chief Furry White a front page!', 'Bones turn up every 20 seconds, high on the left and right of the tower.', 'Reaching KING KOMODZILLA is a checkpoint, and it refills your hearts.', 'Once Lane is safe, KING KOMODZILLA throws lizards at you. Grab one out of the air and throw it back!', 'Land on her roof, or hold DOWN to drop through it.', 'KING KOMODZILLA is too big to grab, and he dodges anything he sees coming. Get him with ricochets!', 'KING KOMODZILLA rides drones up the tower. They wear out under him... knock his drone out first!'] : cfg.bridge ? ['Keep going until you reach the far side.', 'The holes are too wide to jump, even with a double jump. Hop on a drone in the middle, or...', 'On a drone in a hole, ride it until you can see the far side, then jump for it.', 'Press E (or LB / L1, or tap his picture) and Squiggly stretches across the next hole.', 'Squiggly needs a 45-second nap between holes.', 'Fall in and you lose a heart. Lizards can fall in too, and bikes jump them.', 'Grab bones to heal.']
         : cfg.boss === 'sphynx' ? ['Jump at her too soon and she rears up and swats you. Make her dizzy first, then land on her head or back.', 'Sploot a bird or a scarab down on top of her to bonk her.', 'Hairballs go right back at her: land on one, dash into it, shout at it, or BOO! it.', 'One bonk makes her dizzy at first. Later on it takes two.', 'A red ring shows where she\'ll pounce. Move, then jump the shockwave.', 'When she turns her back, her tail is about to sweep the ground: jump!', 'Hercules can bite her while she\'s dizzy, too.']
-        : cfg.desert ? ['Chariots are fast and long. Jump early, or ride a drone over them.', 'A chariot that slows down is about to throw. Get moving before the javelin does!', 'Cats hunt from up on the drones. When one crouches and wiggles, it\'s about to pounce.', 'Bring a cat\'s drone down and the cat loses its perch.', 'You can stand on the stone ramps, but so can the chariots.', 'Grab bones to heal.']
+        : cfg.boss === 'sobek' ? ['His hide is too tough to hurt while he\'s up and about. Wait for his mistake.', 'A red ring shows where he\'ll dive. Get out of it at the last moment and he\'ll be STUCK, head down in the road: stomp him twice before he gets loose.', 'When the sand boils under you, move! He comes straight up, jaws first.', 'Sploot a bird or a scarab down on top of him to hurt him any time.', 'He pounds the road to call the river: jump the wave. Wading is slow, so hop along.', 'When he swims across, jump over his jaws and ride on his back.', 'When he breathes in, run the other way. Or knock a bird into his mouth and see what happens.', 'Hercules can bite him while he\'s stuck.']
+        : cfg.desert ? desertTips(cfg)
         : cfg.boss ? ['The saucer flies too high to reach from the street. Jump onto a passing drone first.', 'Then jump off the drone and land on the saucer\'s roof to stomp it.', 'When it slams into the street, jump before it lands, then hop on it while it\'s dizzy.', 'Shout to knock its packages out of the air.']
         : cfg.hero === 'allie' ? ['Press SHIFT to ghost: nothing can touch you for a moment, then it needs a breather.', 'She comes back with a BOO! that knocks out everything close by. Press SHIFT again to do it early.', 'Sorting Beams and Express Vans can\'t be dodged. Ghost through them.', 'Jump twice for a double jump.']
         : cfg.hero === 'hercules' ? ['Jump twice for a double jump.', 'Chupacabra Bite carriers, lizards and low drones.', 'Every bite kill gives you a heart back.', 'Stay out of the lantern light!']
@@ -1857,8 +1922,8 @@ function spawnWave(t) {
     if (avail.includes(3)) {
         const truckOnScreen = obstacles.some(o => o.type === 'truck' && !o.markedForDeletion);
         if (cfg.trucks && !truckOnScreen && Math.random() < 0.4) obstacles.push(new Truck());
-        else if (cfg.ramps && !truckOnScreen && score > 0 && Math.random() < 0.2) obstacles.push(new StoneRamp());
-        else if (canSpawnBike && Math.random() < 0.20 && !(cfg.desert && obstacles.some(o => (o.type === 'bike' || o.type === 'truck') && !o.markedForDeletion))) obstacles.push(new Obstacle('bike'));   // one chariot at a time
+        else if (cfg.ramps && !truckOnScreen && runTime > 6 && Math.random() < 0.2 && !(bridge && bridge.gaps.some(g => bridge.p1(g) > SCREEN_WIDTH - 60 && bridge.p0(g) < SCREEN_WIDTH + 800))) obstacles.push(new StoneRamp());
+        else if (canSpawnBike && Math.random() < (cfg.chariots != null ? cfg.chariots : 0.20) && !(cfg.desert && obstacles.some(o => (o.type === 'bike' || o.type === 'truck') && !o.markedForDeletion))) obstacles.push(new Obstacle('bike'));   // one chariot at a time
         else if ((!cfg.lizards || cfg.walkers) && obstacles.filter(o => o.type === 'mailman' && !o.isLizard && !o.markedForDeletion).length < (calm ? calm.walkers : 4)) {
             obstacles.push(new Obstacle('mailman')); // max 4 walkers - they share the one bottom lane
         }
@@ -1916,6 +1981,16 @@ function spawnCats(frameTime) {
     catTimer = 3500 + Math.random() * 3000;
     if (n >= levelCfg().cats || n && Math.random() > 0.02) return;
     obstacles.push(new Cat(corg.x > SCREEN_WIDTH * 0.6 ? true : corg.x < SCREEN_WIDTH * 0.3 ? false : Math.random() < 0.5));
+}
+// The mummies: in from the right, the first one early on
+let mummyTimer = 0, mummyKind = 0;
+function spawnMummies(frameTime) {
+    mummyTimer -= frameTime;
+    if (mummyTimer > 0) return;
+    mummyTimer = 1000;
+    if (obstacles.filter(o => o.isMummy && !o.markedForDeletion).length >= levelCfg().mummies) return;
+    mummyTimer = 4200 + Math.random() * 2600;
+    obstacles.push(new Mummy(mummyKind++ % 2));
 }
 // Allie's levels: a Sorting Beam or an Express Van every so often, one at a time
 let hazardTimer = 0, lastHazard = 'van';
@@ -2040,7 +2115,7 @@ function onLevelComplete() {
     bossHud.style.display = 'none';
     hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none'; tutorialProgressHUD.style.display = 'none';
     hideMenus();
-    $('res-title').textContent = L.boss ? 'BOSS DEFEATED!' : L.galaxy ? 'LANE IS SAFE!' : L.cross ? 'BRIDGE CROSSED!' : L.survive ? 'YOU SURVIVED!' : 'LEVEL CLEAR!';
+    $('res-title').textContent = L.boss ? 'BOSS DEFEATED!' : L.galaxy ? 'LANE IS SAFE!' : L.cross ? (L.bridge ? 'BRIDGE CROSSED!' : 'END OF THE ROAD!') : L.survive ? 'YOU SURVIVED!' : 'LEVEL CLEAR!';
     $('res-level').textContent = 'Level ' + level + ': ' + L.name;
     const md = $('res-medal');
     md.className = 'medal-big ' + run.medal;
@@ -2092,7 +2167,8 @@ function afterResults() {
     const scripts = { 1: [preLevel2Cutscene, go(2)], 2: [postLevel2Cutscene, go(3)], 3: [postLevel3Cutscene, go('bella')],
         4: [postLevel4Cutscene, go(5)], 5: [postLevel5Cutscene, go(6)], 6: [postLevel6Cutscene, go('herc')], 7: [postLevel7Cutscene, go(8)],
         8: [postLevel8Cutscene, go('allie')], 9: [postLevel9Cutscene, go(10)], 10: [postLevel10Cutscene, go(11)],
-        11: [postLevel11Cutscene, go('throw')], 12: [postLevel12Cutscene, go(13)], 13: [postLevel13Cutscene, go(14)], 14: [postLevel14Cutscene, () => startCredits()] };
+        11: [postLevel11Cutscene, go('throw')], 12: [postLevel12Cutscene, go(13)], 13: [postLevel13Cutscene, go(14)], 14: [postLevel14Cutscene, go(15)],
+        15: [postLevel15Cutscene, go(16)], 16: [postLevel16Cutscene, go(17)], 17: [postLevel17Cutscene, go(18)], 18: [postLevel18Cutscene, () => startCredits()] };
     const [script, next] = scripts[level] || [[], initMenu];
     clearEntities();
     endBridge();
@@ -2173,7 +2249,7 @@ function frame(t, render) {
                 const cfg = levelCfg();
                 if (galaxy) hudScore.innerText = galaxy.hudText();
                 else if (cfg.cross) {
-                    hudScore.innerText = 'BRIDGE ' + Math.min(100, Math.floor(100 * (1 - surviveLeft / (cfg.survive * 1000)))) + '%';
+                    hudScore.innerText = cfg.cross + ' ' + Math.min(100, Math.floor(100 * (1 - surviveLeft / (cfg.survive * 1000)))) + '%';
                 } else if (cfg.survive) {
                     const sLeft = Math.max(0, Math.ceil(surviveLeft / 1000));
                     hudScore.innerText = 'SURVIVE ' + Math.floor(sLeft / 60) + ':' + String(sLeft % 60).padStart(2, '0');
@@ -2262,7 +2338,7 @@ function frame(t, render) {
             if (n > 0) { hudCountdown.style.display = 'block'; hudCountdown.innerText = String(n); }
             else {
                 hudCountdown.style.display = 'none'; gameState = 'PLAY'; lastSpawn = t;
-                hazardTimer = 4000; catTimer = 5000;
+                hazardTimer = 4000; catTimer = 5000; mummyTimer = 2500;
                 if (playMode === 'NORMAL' && levelCfg().lizards) {
                     // the ambush picks up right where the cutscene left off
                     if (levelCfg().survive) spawnOpeningLizards(); else lizardTimer = 4000;
@@ -2296,6 +2372,7 @@ function frame(t, render) {
                 if (gameState === 'PLAY' && !cfg.boss && !cfg.galaxy && t - lastSpawn > currentObsFreq * (cfg.calm ? cfg.calm.wait : 1) && !levelCompleteTriggered) spawnWave(t);
                 if (gameState === 'PLAY' && cfg.lizards && !levelCompleteTriggered) spawnLizards(frameTime);
                 if (gameState === 'PLAY' && cfg.cats && !levelCompleteTriggered) spawnCats(frameTime);
+                if (gameState === 'PLAY' && cfg.mummies && !levelCompleteTriggered) spawnMummies(frameTime);
                 if (gameState === 'PLAY' && cfg.hazards && !levelCompleteTriggered) spawnHazards(frameTime);
             } else if (playMode === 'DEV') {
                 if (obstacles.length === 0 && t - lastSpawn > 500) {
@@ -2303,6 +2380,7 @@ function frame(t, render) {
                     const minL = window.isPortraitDevice ? 1 : 0;
                     if (currentDevEnemy === 'stalker') obstacles.push(new Lizard(false), new Lizard(true), new Lizard(false, SCREEN_WIDTH - 300));
                     else if (currentDevEnemy === 'truck') obstacles.push(new Truck());
+                    else if (currentDevEnemy === 'mummy') obstacles.push(new Mummy(), new Obstacle('drone', 1), new Obstacle('mailman'));
                     else if (currentDevEnemy === 'stoneramp') obstacles.push(new StoneRamp());
                     else if (currentDevEnemy === 'beam') obstacles.push(new SortingBeam());
                     else if (currentDevEnemy === 'van') obstacles.push(new ExpressVan());
@@ -2385,7 +2463,7 @@ function frame(t, render) {
                     const cRect = corg.getRect(), oRect = o.getRect();
                     // Hercules' Chupacabra Bite: kills whatever it hits (not trucks)
                     // and every kill gives him a heart back
-                    if (corg.hero === 'hercules' && corg.isDashing && !o.step && o.type !== 'truck' && o.type !== 'van' && o.type !== 'beam' && !o.isFalling && colliderect(cRect, oRect)) {
+                    if (corg.hero === 'hercules' && corg.isDashing && !o.step && o.type !== 'truck' && o.type !== 'van' && o.type !== 'beam' && (!o.isFalling || o.flung) && colliderect(cRect, oRect)) {
                         o.kill();
                         sfx.bite();
                         if (currentHealth < maxHP()) { currentHealth++; updateHealthHUD(); }
@@ -2465,10 +2543,10 @@ function frame(t, render) {
                     const cfg = levelCfg();
                     $('go-score').innerText = playMode === 'DEV' ? 'Knocked out!'
                         : galaxy ? (galaxy.laneHP <= 0 ? 'The lizards got to Corgi Lane! ' : 'Super Corg is down! ') + galaxy.progressText() + (galaxyCheckpoint === currentLevel ? '. RETRY starts at the checkpoint.' : '')
-                        : cfg.boss && boss ? (cfg.boss === 'sphynx' ? 'Cleocatra had ' : 'The mothership had ') + boss.hp + ' of ' + boss.maxHp + ' health left'
-                        : cfg.cross ? 'You made it ' + Math.floor(100 * runTime / cfg.survive) + '% of the way across'
+                        : cfg.boss && boss ? ({ sphynx: 'Cleocatra had ', sobek: 'Sobek Snaps had ' }[cfg.boss] || 'The mothership had ') + boss.hp + ' of ' + boss.maxHp + ' health left'
+                        : cfg.cross ? 'You made it ' + Math.floor(100 * runTime / cfg.survive) + '% of the way ' + (cfg.bridge ? 'across' : 'down the road')
                         : cfg.survive ? 'You held out for ' + fmtTime(runTime).replace(/\.\d$/, '') + ' of ' + fmtTime(cfg.survive).replace(/\.\d$/, '')
-                        : 'Mail delivered: ' + score + ' / ' + (levelGoals[currentLevel] || 0);
+                        : 'Mail collected: ' + score + ' / ' + (levelGoals[currentLevel] || 0);
                 }
             } else if (playMode === 'TUTORIAL') {
                 tutorialQueue.unshift(currentTutType);
@@ -2500,7 +2578,6 @@ let crashed = false;
 const LOAD_TIPS = [
     'Hold DOWN as you land on a drone to sploot-bomb it.',
     'Land on a drone without holding DOWN to ride it, then hold DOWN to steer it into the street.',
-    'Land on a drone without holding DOWN and Super Corg rides it.',
     'Bones heal one heart.',
     'Bella can jump twice. Her shouts fly whichever way she\'s facing.',
     'Finish a level without getting hit for a GOLD medal.',
@@ -2509,6 +2586,9 @@ const LOAD_TIPS = [
     'Stay out of the Night Watch lanterns, or the drones come for you.',
     'Lady Allie can ghost through things that can\'t be dodged. Mind her breather afterwards.',
     'Slip in among the lizards as a ghost, then SHIFT again: BOO!',
+    'Squiggly can stretch across a hole in the road. Then he needs a nap.',
+    'A mummy who starts to spin is about to throw somebody.',
+    'See two eyes in a hole in the road? Don\'t hang about over it.',
     'Screen shake, hit pause and volume are all in SETTINGS.',
 ];
 function setLoad(pct) { const f = $('load-fill'); if (f) f.style.width = pct + '%'; }
@@ -2561,7 +2641,7 @@ async function boot() {
     } else if (params.has('cut')) {
         hideMenus();
         const which = params.get('cut');
-        const script = { N: preLevel1Cutscene, P: preLevel1Cutscene.slice(-1), B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene, J: postLevel11Cutscene, K: postLevel12Cutscene, L: postLevel13Cutscene, M: postLevel14Cutscene }[which] || preLevel2Cutscene;
+        const script = { N: preLevel1Cutscene, P: preLevel1Cutscene.slice(-1), B: postLevel2Cutscene, C: postLevel3Cutscene, D: postLevel6Cutscene, E: postLevel5Cutscene, F: postLevel7Cutscene, G: postLevel8Cutscene, H: postLevel9Cutscene, I: postLevel10Cutscene, J: postLevel11Cutscene, K: postLevel12Cutscene, L: postLevel13Cutscene, M: postLevel14Cutscene, O: postLevel15Cutscene, Q: postLevel16Cutscene, S: postLevel17Cutscene, T: postLevel18Cutscene }[which] || preLevel2Cutscene;
         startCodecSequence(script, initMenu);
         const skip = parseInt(params.get('skip') || (which === 'A' || !which ? '5' : '0'), 10);
         for (let i = 0; i < skip; i++) advanceCodec();

@@ -6,7 +6,8 @@
 // start and stop (walk=push.glb:loop). bits=y drops loose scraps of mesh that sit
 // entirely above y (a stray wire on a hat, say).
 // walk=file.glb#2 takes the file's third animation. :low keeps the hips from rising
-// above where they stand (for leaps, where the game does the rising). tail=y hangs a
+// above where they stand (for leaps, where the game does the rising). :up leaves the hips out altogether, so a
+// swimmer stays upright and the game does the tipping over. tail=y hangs a
 // tail that the skeleton doesn't know about on the hips: everything well behind them,
 // below y (as a share of the height), so it stops following the feet.
 // light=0.86: how much its colours are lifted (lower: lighter).
@@ -32,6 +33,7 @@ for (const [name, spec] of Object.entries(clips)) {
     const tracks = [];
     for (const c of from.listChannels()) {
         const bone = c.getTargetNode().getName(), path = c.getTargetPath();
+        if (mode === 'up' && /hips/i.test(bone)) continue;
         if (bone === 'root') continue;      // some files turn it a quarter-turn, to undo one of their own
         if (path !== 'rotation' && !(path === 'translation' && /hips/i.test(bone))) continue;
         tracks.push({ bone, path, t: c.getSampler().getInput().getArray(), v: c.getSampler().getOutput().getArray(), n: path === 'rotation' ? 4 : 3 });
@@ -122,7 +124,9 @@ function hangTail(prim, top) {
     let n = 0;
     for (let i = 0; i < pos.getCount(); i++) {
         pos.getElement(i, v);
-        const k = v[1] - min[1] > top * H ? 0 : Math.min(1, Math.max(0, ((z0 - v[2]) / H - 0.1) / 0.06));
+        // behind the legs, or out past the feet where a long tail curls round to one side
+        const out = Math.max(((z0 - v[2]) / H - 0.1) / 0.06, v[1] - min[1] > 0.2 * H ? 0 : (Math.abs(v[0]) / H - 0.155) / 0.03);
+        const k = v[1] - min[1] > top * H ? 0 : Math.min(1, Math.max(0, out));
         if (!k) continue;
         n++;
         const all = new Map(), j = J.getElement(i, []), w = W.getElement(i, []);

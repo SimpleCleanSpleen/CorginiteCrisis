@@ -720,7 +720,7 @@ export class Overworld {
         Cy(lh, 0x4A3A3A, 52, 52, 10, 0, top + 5, 0, 18);
         for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; Cy(lh, 0x4A3A3A, 1.6, 1.6, 22, Math.cos(a) * 50, top + 21, Math.sin(a) * 50, 6); }
         Tor(lh, 0x4A3A3A, 50, 2, 0, top + 32, 0).rotation.x = Math.PI / 2;
-        this.lamp = noOutline(basic(0xFFE9A0, { unique: true }));
+        this.lamp = noOutline(basic(0xFFE9A0));
         Cy(lh, this.lamp, 28, 28, 50, 0, top + 35, 0, 14);
         Co(lh, RED, 38, 40, 0, top + 80, 0, 14);
         S(lh, 0x4A3A3A, 6, 6, 6, 0, top + 102, 0);
@@ -857,7 +857,7 @@ export class Overworld {
             if (this.cageAt && Math.hypot(x - this.cageAt[0], z - this.cageAt[1]) < 520) hmax = Math.min(hmax, 160);
             if (hmax < 120) continue;
             const H = [150, 220, 300, 400, 520, 640].filter(h => h <= hmax);
-            const h = H[Math.floor(Math.pow(r(), 0.7) * H.length)];
+            const h = H[Math.floor(Math.pow(r(), 0.7) * H.length)] || 120;       // (room for only a very low one)
             const g = this.genericBuilding(w, h, w * 0.85, r);
             g.position.set(x, LAND_Y, z);
             this.statics.add(g);

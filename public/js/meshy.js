@@ -64,6 +64,9 @@ export const MESHY_LATER = { saucer: { w: 480 }, chopper: { w: 590 },
     // and how far up the wings are hinged, as parts of the width and the height
     falcon: { v: 2, w: 300, wing: [0.1, 0.55] }, falconnight: { v: 2, w: 300, wing: [0.1, 0.55] }, ibis: { v: 2, w: 295, wing: [0.1, 0.5] },
     scarab: { v: 2, w: 182 }, scarabgreen: { v: 2, w: 182 }, scarabred: { v: 2, w: 182 },
+    // what lives under the desert road (snakes.js): the hole, seen a little from above, and the three snakes. The viper
+    // and the asp are straight, along x with the head at the right, for the game to bend; the cobra is reared up already
+    snakehole: { w: 460 }, cobra: { h: 300 }, viper: { w: 460, ry: Math.PI / 2 }, asp: { w: 400 },
     // the phone booth Bark Kent changes in, and its door (newsroom3d.js hangs it)
     phonebooth: { h: 250 }, phonedoor: { h: 201 } };
 
