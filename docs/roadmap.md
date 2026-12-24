@@ -1,5 +1,7 @@
 # Story and biome roadmap (after level 10)
 
+The big story, and what each part of the game may give away: `story-plan.md`.
+
 Planned order. Items 1 and 2 are built (level 11), and so is level 12 ("Stop
 the Presses", below); the rest are design notes and assets so far.
 
