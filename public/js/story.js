@@ -27,7 +27,7 @@ export const preLevel1Cutscene = [
 export const preLevel2Cutscene = [
     say(BARK, "Hmph. Ten for ten. Not bad, Mr. Kent. Yes, that was me on the phone. The name's Agent Barklee."),
     say(BARK, "Relax, your secret's safe with me. Though next time you change in a phone booth, mind the cape. I had to know you'd follow the mail before I told you the rest. So listen up, before you get yourself clipped."),
-    say(BARK, "You think you're the first one to notice something is rotten in the neighborhood? You've been running around snagging those ten pieces of mail trying to piece it together, but the top brass of the dog world has known the truth for as long as there's been a dog world. Humanity forgot. We never did. It all started 5,000 years ago when the first scales crept in among the Pharaoh's own messengers..."),
+    say(BARK, "You think you're the first one to notice something is rotten in the neighborhood? You've been running around snagging those ten pieces of mail trying to piece it together, but the top brass of the dog world has known the truth for as long as there's been a dog world. Humanity forgot. We never did. It all started 5,000 years ago, when the first scales infiltrated the Mesopotamian courier networks. Then they took over Egypt. Where they came from before that, nobody has ever worked out..."),
     say(BARK, "...They'd worked it out, see. Whoever carries the letters knows everything first. They traded their desert sands for marble halls and little brass counters, and humanity grew lazy, and trusting, and forgot the cold-blooded threat right under its nose. But our ancestors, the first Pharaoh hounds, watched them. All the way from papyrus to post offices."),
     say(BARK, "Now they've got tracking numbers. They know where everybody lives, and when everybody's home. They're getting ready for something big. And you sticking your furry nose into those ten envelopes just tipped them off that someone was finally waking up..."),
     { type: 'action3d', part: 'A' },
@@ -57,7 +57,8 @@ export const postLevel5Cutscene = [
     say(BELLA, "And THAT is how it's done. Periodt."),
     say(BARK, "Don't get comfortable. Every drone in the city just turned around at once. Something big is calling them home."),
     say(BARK, "Satellite's got it: a flying saucer, full of parcels. The Postmaster General himself - the oldest scale in the service - is at the controls."),
-    say(BELLA, "A UFO run by a lizard in a mailman hat? That's so extra."),
+    say(BELLA, "A UFO run by a lizard in a mailman hat? That's so extra. ...Wait. Are they ALIENS?"),
+    say(BARK, "It would explain a lot. We've always known when they turned up. Nobody's ever known where from."),
     say(BELLA, "Corg's wiped out from all that flying. Guess it's my turn. Wait - how do I get up THERE? I can't fly."),
     say(BARK, "He's got delivery drones buzzing around him. Hop on one, then jump off it and land on that saucer - hard. Stomp it."),
     say(BARK, "When he slams into the street, jump before he lands, then get on top of him while he's dizzy. And use that mouth on his packages. Go!"),
@@ -70,6 +71,8 @@ export const postLevel6Cutscene = [
     say(HERC, "Fourteen years of everybody saying 'he's just a grumpy old dog.' Well, who's grumpy NOW? I told you. I TOLD ALL OF YOU. The mailman is a LIZARD."),
     say(BELLA, "Okay grandpa, we get it. You were right. Iconic, honestly."),
     say(HERC, "Don't 'grandpa' me, missy. These old legs are faster than both of you, and these old teeth still work just fine."),
+    say(BARK, "I've had a look at that saucer. No number plate, no maker's name, nothing like it on file. I'm starting to think Bella's right. They're from another planet."),
+    say(HERC, "ANOTHER PLANET? They came all that way to lose my pension checks?"),
     say(BARK, "The last of the scales are digging in around his old street. Hercules, you know that turf better than anyone."),
     say(HERC, "Hmph. Fine. I'll show you how it's done. Then I'm taking a nap."),
 ];
@@ -145,7 +148,7 @@ export const postLevel12Cutscene = [
     say(HERC, "Hmph. Took you long enough."),
     say(ALLIE, "Welcome back, darling. Do look at those pyramids. I haven't seen sand like this since my honeymoon in 1897."),
     squig("∿~! ∿∿~ ∿!", 'happy'),
-    say(BARK, "The scales crawled out of that desert five thousand years ago, and every trail leads back there. Rest up, team. Next stop: the pyramids. Barklee out."),
+    say(BARK, "The scales have been pulling strings from that desert for five thousand years. If they came down from the stars, that's where they landed. Rest up, team. Next stop: the pyramids. Barklee out."),
 ];
 // After level 13: something is coming down the temple steps (leads into the boss)
 export const postLevel13Cutscene = [
@@ -195,6 +198,7 @@ export const postLevel17Cutscene = [
     { type: 'action3d', part: 'S' },
     say(BELLA, "Okay, WHAT was that? And why is Squiggly soaking wet? There's no water out here!"),
     say(BARK, "There used to be. A whole river ran where you're standing, and the river had a god. He's carved on every wall in that valley. Sobek Snaps, a scale so old the desert grew up around him."),
+    say(BELLA, "So he's like, the ORIGINAL alien?"),
     say(HERC, "Looked like a crocodile to me."),
     say(BARK, "I wouldn't say that to his face. The river dried up. He didn't. He swims under the sand now, and nobody gets into that tomb without going past him."),
     say(ALLIE, "A god! How marvellous. Whatever does one wear?"),
@@ -208,7 +212,9 @@ export const postLevel18Cutscene = [
     say(BARK, "Later. The door's open and nobody's guarding it. Let's see what they've been hiding."),
     { type: 'action3d', part: 'T' },
     say(BARK, "So that's where it's been going. All of it. Every birthday card, every paycheck, five thousand years of mail. Straight down."),
-    say(ALLIE, "Then somebody must be reading it, darling. One doesn't collect that many letters for the wallpaper."),
+    say(HERC, "Down? You said they came from outer space. That's UP."),
+    say(BARK, "I know what I said."),
+    say(ALLIE, "Well, somebody down there must be reading it, darling. One doesn't collect that many letters for the wallpaper."),
     say(BELLA, "There's air coming up. It's warm. WHY is it warm?"),
     say(BARK, "I'll find out. There's a cave a little way past the tomb that ought to come out at the bottom, so nobody has to jump. But not tonight. Drink some water, get some rest, and let sleeping gods lie. You've earned it. Barklee out."),
     squig("∿∿~! ∿!", 'happy'),

@@ -277,7 +277,7 @@ export class ActionScene {
             [0.3, 'Super Corg fights on, dodging razor-sharp claws and biting back...'],
             [2.0, '...but the reptilian numbers quickly overwhelm the perimeter.'],
             [3.8, '[SFX: THWACK! THWACK! THWACK!] A barrage of neon-green tennis balls rains down from above!'],
-            [6.8, 'A brilliant flash of kinetic energy, and the reptilian forces are vaporized.'],
+            [6.8, 'A brilliant flash, and the reptilians are gone in a puff of smoke.'],
         ];
         this.beats = [
             [0.0, () => {
