@@ -656,6 +656,10 @@ canvas {
 
 /* ---- overworld map (overworld.js) */
 #map-hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+#map-fade { position: absolute; inset: 0; z-index: 6; background: #0E0B22; opacity: 0; pointer-events: none; transition: opacity 0.45s; }
+#map-fade.hell { background: #240608; }
+#map-fade.world { background: #2A1C10; }
+#map-fade.show { opacity: 1; pointer-events: auto; }
 #map-top { position: absolute; top: 18px; left: 18px; display: flex; align-items: center; gap: 6px; }
 #map-area { font-size: 26px; padding: 8px 20px; }
 #map-card { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px;

@@ -8,6 +8,8 @@
 // range, and the muted teal window glass becomes an emissive map: about three windows
 // in four lit, for the night and dusk streets.
 //   node tools/prep-model.mjs in.glb public/assets/models/name.glb 1024 --building
+// --glow keeps the colours as they are, and makes an emissive map of the bright ones (lava, fire,
+// lit windows, crystals): the cave and hell models, which shine in the dark (`glow` in meshy.js).
 // --squash=y,above,below flattens a model about the height y: what's above it is scaled by
 // `above`, what's below by `below`, and
 // anything lower than y2 by `lowest` (y,above,below,y2,lowest; the saucer: 0.238,0.72,0.5,-0.33,0.2).
@@ -83,12 +85,22 @@ if (palette) {
         t.setImage(await sharp(data, { raw: info }).median(5).png().toBuffer()).setMimeType('image/png');
     }
 }
+if (process.argv.includes('--glow')) for (const m of doc.getRoot().listMaterials()) await paintGlow(m);
 if (building) for (const m of doc.getRoot().listMaterials()) await paintBuilding(m);
 await doc.transform(flatten(), join(), weld(), dedup(), prune(),
     textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [+size, +size], quality: 88 }));
 await io.write(out, doc);
 
-// (a function declaration, so it is hoisted above its use)
+// (function declarations, so they are hoisted above their use)
+async function paintGlow(m) {
+    const { data, info } = await sharp(Buffer.from(m.getBaseColorTexture().getImage())).removeAlpha().resize(1024, 1024).raw().toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += 3) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const hot = r > 215 && g > 85 && b < g * 0.72, cyan = g > 165 && b > 165 && r < b * 0.78, pink = r > 195 && b > 140 && g < r * 0.74;
+        if (!hot && !cyan && !pink) data[i] = data[i + 1] = data[i + 2] = 0;
+    }
+    m.setEmissiveTexture(doc.createTexture('glow').setImage(await sharp(data, { raw: info }).blur(0.8).png().toBuffer()).setMimeType('image/png')).setEmissiveFactor([1, 1, 1]);
+}
 async function paintBuilding(m) {
     const t = m.getBaseColorTexture(), N = 1024;
     const { data, info } = await sharp(Buffer.from(t.getImage())).removeAlpha().resize(N, N).raw().toBuffer({ resolveWithObject: true });
