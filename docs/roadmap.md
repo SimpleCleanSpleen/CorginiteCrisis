@@ -159,8 +159,9 @@ drills until level 3 frees her; between levels 10 and 12 Super Corg is at the
 tower on his own while the team crosses the bridge (after 11 they wait at its
 far end), and once 12 is beaten he flies over to them on the desert side.
 Forks: right keeps to the main path, up / down takes a side branch (mark it in
-`BRANCHES`). Hell isn't on the map: it'll be reached underground through the
-cave. The bonus island (`ISLE`) has a cave, a lighthouse and a grey stop that
+`BRANCHES`). The cave mouth leads down to two more maps (`undermaps.js`): the
+crystal cave (19, 20 and the crystal boss, 21), then hell (22 to 27). Their stops
+are in `CAVE_NODES` and `HELL_NODES`, grey until `LEVELS` has their number. The bonus island (`ISLE`) has a cave, a lighthouse and a grey stop that
 isn't joined to the paths yet (an easter-egg way up to hell, a bonus mission).
 Still scenery goes in `this.statics` and is merged by `bake()`; anything that
 animates or changes visibility must stay out of it (`opts.live` /
