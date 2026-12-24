@@ -12,8 +12,7 @@ Jeremy's direction, 2026-12-24 (by voice). Read this before writing any scene.
    warm-blooded, and in charge. They have been steering people from behind the scenes since
    (Mesopotamian couriers, Egypt, the post), trying to stop humanity taking over.
 
-(On the call "warm-blooded" came out the other way round. Cold-blooded reptilians and
-warm-blooded people is our reading, because the ice age needs it.)
+(Jeremy confirmed it: the reptilians are cold-blooded.)
 
 ## Who finds out what, and when
 | Where | What the dogs think | Status |
@@ -28,6 +27,23 @@ warm-blooded people is our reading, because the ice age needs it.)
 ## The ending
 The reptilians are not wiped out. They stop manipulating people and stop trying to take
 over, and everybody shares the place. Reptilians are chill now.
+
+## Hercules comes around
+Jeremy, 2026-12-24: Hercules is a bit of a bigot, calls himself a "mammal supremacist", and
+eventually comes around, at least to some degree. The joke is always on him.
+
+In the game:
+- After 6: he says it out loud, then asks for his sweater because he's freezing.
+- After 8 and 10: he checks whether Allie and Squiggly qualify.
+- After 14: Cleocatra is a mammal too. She doesn't count.
+- After 15 and 18: he respects the mummies' work ethic, nearly compliments Sobek, and likes
+  the warm air coming up out of the hole.
+
+Suggested for later (ours, not Jeremy's yet):
+- Cave: it's lovely and warm, and he'd rather not say who's responsible.
+- Hell: he finds out they went down there because they were cold. He's a chihuahua in a
+  sweater; he understands completely. He gives one of them his spare.
+- The end: "mammal enthusiast". He still barks at the mailman, but only because of the mail.
 
 ## Rules for writing
 - Nobody is killed off. Lizards get bonked, scattered, sent packing; bosses nap or sulk.
