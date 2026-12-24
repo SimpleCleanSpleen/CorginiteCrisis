@@ -176,7 +176,7 @@ export function buildStalagmite(h) {
     root.userData.width = h * 0.5;
     return root;
 }
-function caveFloorTex() {
+export function caveFloorTex() {
     return canvasTex('cavefloor', 512, 512, (ctx, w, h) => {
         ctx.fillStyle = '#3A3462'; ctx.fillRect(0, 0, w, h);
         const r = rng(4);
@@ -316,7 +316,7 @@ export function buildCavePreview(dog, scene) {
 }
 
 // ================================================================== HELL
-function basaltTex() {
+export function basaltTex() {
     return canvasTex('basalt', 512, 512, (ctx, w, h) => {
         ctx.fillStyle = '#3A2A2E'; ctx.fillRect(0, 0, w, h);
         const r = rng(8);

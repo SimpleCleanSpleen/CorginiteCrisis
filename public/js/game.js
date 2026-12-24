@@ -34,7 +34,7 @@ import { DesertRun, buildDesertPreview, buildSphinx, buildTempleRuin, buildPyram
 import { buildCavePreview, buildHellPreview, buildCrystalBoss, buildAnunnaki, buildAnunnakiClassic } from './underworld3d.js';
 import { disposeModel, noOutline, GEO, addOutlines } from './toon.js';
 import { blobShadowTex, noiseTex, preloadLogo } from './textures.js';
-import { meshy, loadMeshyModels, loadMeshyLater, loadMeshyBuildings, loadMeshyDesert, desertReady } from './meshy.js';
+import { meshy, loadMeshyModels, loadMeshyLater, loadMeshyBuildings, loadMeshyDesert, desertReady, loadMeshyUnder, underReady } from './meshy.js';
 import { loadRigged } from './rigged.js';
 import { clone as cloneModel } from '../vendor/addons/utils/SkeletonUtils.js';
 import { initFirebase, account, onAccountChange, saveProgress, saveTrainingDone, toggleLogin } from './firebase.js';
@@ -43,6 +43,7 @@ import { music } from './music.js';
 import { Credits } from './credits.js';
 import { Title3D } from './title3d.js';
 import { Overworld } from './overworld.js';
+import { CaveMap, HellMap } from './undermaps.js';
 import { LITE } from './lite.js';
 import { DEVICES, deviceListeners, lastDevice, noteDevice, isPad, padType, labels, controlsHTML } from './controls.js';
 // night missions get the creepy theme, Bella's dusk level gets her groove; the boss
@@ -84,7 +85,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 canvas.addEventListener('webglcontextrestored', () => {
     const open = gameState === 'MAP';
     dropMap();
-    if (open) openMap();
+    if (open) openMap({ where: mapWhere });
 });
 const scene = new THREE.Scene();
 const FOV = 30;
@@ -1156,16 +1157,17 @@ function playMain() {
 // ------------------------------------------------------------------ overworld map
 // The story map for picking missions (overworld.js). ?map opens it straight away;
 // ?unlock=N shows it as if levels 1-N were beaten (the map only, nothing is saved).
+// Under it are two more (undermaps.js): the cave, through the cave mouth in the desert, and hell below that.
 let overworld = null;
+let mapWhere = 'world';         // which map `overworld` is: 'world', 'cave' or 'hell'
+const MAPS = { world: Overworld, cave: CaveMap, hell: HellMap };
 const mapProgress = () => params.has('unlock') ? (parseInt(params.get('unlock'), 10) || 0) : (account.maxLevelBeaten || 0);
 const MAP_DRILL_AFTER = { bella: 3, herc: 6, allie: 8, throw: 11 };
 function mapInfo(id) {
     const done = mapProgress(), dev = account.isDev && !params.has('unlock');
-    if (id === 'cave' || id === 'hell') {
-        const name = { cave: 'The Cave', hell: 'Hell' }[id];
-        // you can walk out to them (not play them) once every level is beaten
-        return { soon: true, open: done >= TOTAL_LEVELS, cleared: false, num: '?', name, sub: 'Coming soon', tag: '', best: '' };
-    }
+    // the ways from map to map: into the cave once every level is beaten, and from there on down to hell
+    const way = { cave: ['The Crystal Cave', mapWhere === 'hell' ? 'Back up to the cave' : 'Go into the cave'], hell: ['Hell', 'Down through the skull gate'], desert: ['The Desert', 'Back up to daylight'] }[id];
+    if (way) return { open: dev || mapWhere !== 'world' || done >= TOTAL_LEVELS, cleared: false, num: id === 'desert' || mapWhere === 'hell' ? '▲' : '▼', name: way[0], sub: way[1], tag: '', best: '', go: 'ENTER ▶' };
     if (id === 'train') {
         const ok = account.trainingDone || done >= 1 || params.has('unlock');
         return { open: true, cleared: ok, num: '★', name: 'Training', sub: 'Super Corg', tag: 'DRILLS', best: ok ? '✓ Done' : 'Start here!' };
@@ -1176,7 +1178,7 @@ function mapInfo(id) {
     }
     const L = LEVELS[id];
     // a stop kept for a level that isn't made yet
-    if (!L) return { soon: true, open: done >= TOTAL_LEVELS, cleared: false, num: String(id), name: 'Level ' + id, sub: 'Coming soon', tag: '', best: '' };
+    if (!L) return { soon: true, open: dev || mapWhere !== 'world' || done >= TOTAL_LEVELS, cleared: false, num: String(id), name: { 21: 'The Crystal Boss', 27: 'The Final Boss' }[id] || 'Level ' + id, sub: 'Coming soon', tag: '', best: '' };
     const open = dev || (id === 1 ? (account.trainingDone || done >= 1 || params.has('unlock')) : id <= done + 1);
     const best = params.has('unlock') ? null : bestFor(id);
     const bestTxt = best ? (L.survive ? best.hits + (best.hits === 1 ? ' hit' : ' hits') : fmtTime(best.time)) : id <= done ? '✓ Cleared' : 'Not cleared';
@@ -1187,7 +1189,23 @@ function mapInfo(id) {
 // lets go of the map; openMap builds it again (under a second)
 function dropMap() { if (overworld) { overworld.dispose(); overworld = null; } }
 function mapLeave() { if (overworld) overworld.leave(); mapHud.style.display = 'none'; }
+// from one map to another, through a fade to black (the new one is built behind it)
+let mapTravelling = false;
+async function travelMap(to) {
+    if (mapTravelling) return;
+    mapTravelling = true;
+    const from = mapWhere, fade = $('map-fade'), wait = (ms) => new Promise(done => setTimeout(done, ms));
+    mapLeave();
+    sfx.click();
+    fade.className = 'show ' + to;
+    // (its models are fetched the first time; if that takes too long, it's built without them)
+    await Promise.all([wait(500), to === 'world' ? null : Promise.race([loadMeshyUnder(), wait(8000)])]);
+    if (gameState === 'MAP') openMap({ where: to, at: from === 'world' ? 'desert' : from });
+    mapTravelling = false;
+    fade.className = to;
+}
 function openMap(opts) {
+    const where = (opts && opts.where) || 'world';
     trainingMode = null;
     endBridge();
     clearEntities();
@@ -1197,11 +1215,12 @@ function openMap(opts) {
     hudScore.style.display = 'none'; hudHealth.style.display = 'none'; hudLevelInd.style.display = 'none'; tutorialProgressHUD.style.display = 'none';
     bossHud.style.display = 'none';
     gameState = 'MAP';
-    music.play('menu');   // the main menu theme, 'Hope Is Somewhere'
+    music.play(where === 'hell' ? 'limbo' : 'menu');   // the main menu theme, 'Hope Is Somewhere'; Luna's 'Limbo' in hell
     // (built before the desert's models came in? then once more, with them)
-    if (overworld && !overworld.fullDesert && desertReady()) dropMap();
+    if (overworld && (where !== mapWhere || (where === 'world' ? !overworld.fullDesert && desertReady() : !overworld.madeWithModels && underReady()))) dropMap();
+    mapWhere = where;
     if (!overworld) {
-        overworld = new Overworld({
+        overworld = new MAPS[where]({
             info: mapInfo,
             unlocks: () => {
                 const done = mapProgress();
@@ -1209,12 +1228,14 @@ function openMap(opts) {
                     chopper: getItem('cc3d_chopper') === '1' || done >= 12 };
             },
             play: (id) => {
+                if (id === 'desert') return travelMap('world');
+                if (MAPS[id]) return travelMap(id);
                 mapLeave();
                 sfx.click();
                 if (id === 'train') startTraining();
                 else withCast(() => { if (DRILLS[id]) DRILLS[id].start(); else playLevel(id); });
             },
-            back: () => { mapLeave(); initMenu(); },
+            back: () => { if (mapWhere !== 'world') return travelMap(mapWhere === 'hell' ? 'cave' : 'world'); mapLeave(); initMenu(); },
             zoom: params.has('mapzoom') ? parseFloat(params.get('mapzoom')) || 1 : 1,   // dev: ?mapzoom=3 to see more of it
         });
     }
@@ -2588,7 +2609,8 @@ async function boot() {
     if (params.has('viewer')) openViewer();
     else if (params.has('map')) {
         const m = params.get('map');
-        if (m && m !== '1') openMap({ at: isNaN(+m) ? m : +m });
+        if (m === 'cave' || m === 'hell') loadMeshyUnder().then(() => openMap({ where: m, at: isNaN(+params.get('at')) ? params.get('at') : +params.get('at') }));
+        else if (m && m !== '1') openMap({ at: isNaN(+m) ? m : +m });
         else playMain();
     }
     else if (params.has('play')) {

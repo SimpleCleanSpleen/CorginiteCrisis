@@ -72,6 +72,13 @@ export const MESHY_LATER = { saucer: { w: 480 }, chopper: { w: 590 },
     // the phone booth Bark Kent changes in, and its door (newsroom3d.js hangs it)
     phonebooth: { h: 250 }, phonedoor: { h: 201 } };
 
+// The cave and hell maps' scenery (undermaps.js), loaded when somebody first goes down there.
+// glow: its lava, windows and crystals always shine.
+export const MESHY_UNDER = {
+    geode: { h: 520, glow: 0.7 }, mushrooms: { h: 300, glow: 0.35 }, minecamp: { h: 360, glow: 0.6 }, hellgate: { h: 520, glow: 0.7 },
+    volcano: { h: 800, glow: 0.9 }, deadletter: { h: 420, glow: 0.8 }, hellcastle: { h: 560, glow: 0.8 }, deadtree: { h: 300, glow: 0.8 },
+};
+
 const protos = new Map();
 
 function prepare(gltf, def, building) {
@@ -97,7 +104,8 @@ function prepare(gltf, def, building) {
         if (!p.geo.attributes.normal) p.geo.computeVertexNormals();
         const opts = { map: p.map || null, unique: true };
         if (building) opts.side = THREE.DoubleSide;   // a few panes and walls come inside-out
-        if (p.glow) { opts.emissiveMap = p.glow; opts.emissive = 0x000000; }   // window light: glowMats turns it on after dark
+        if (p.glow && def.glow) Object.assign(opts, { emissiveMap: p.glow, emissive: 0xffffff, emissiveIntensity: def.glow });
+        else if (p.glow) { opts.emissiveMap = p.glow; opts.emissive = 0x000000; }   // window light: glowMats turns it on after dark
         const mat = toon(p.map ? 0xffffff : p.color.getHex(), opts);
         if (def.wing) addFlap(p.geo, def.wing, size.x * scale.x, size.y * scale.y);
         const mesh = new THREE.Mesh(p.geo, mat);
@@ -163,6 +171,9 @@ export const loadMeshyBuildings = () => loadAll(MESHY_BUILDINGS, true);
 export const loadMeshyDesert = () => loadAll(MESHY_DESERT, true);
 // all of the desert's models are in (until then, or if one is missing, the plainer desert is built)
 export const desertReady = () => Object.keys(MESHY_DESERT).every(id => protos.has(id));
+let under = null;
+export const loadMeshyUnder = () => under || (under = loadAll(MESHY_UNDER, true));
+export const underReady = () => Object.keys(MESHY_UNDER).every(id => protos.has(id));
 async function loadAll(defs, building) {
     const loader = new GLTFLoader();
     await fewAtATime(Object.entries(defs), async ([id, def]) => {
