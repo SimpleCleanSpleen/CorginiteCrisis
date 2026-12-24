@@ -141,8 +141,8 @@ export class ActionScene {
         a.setTheme('night');
         this.corg.hidden = true;
         this.captions = [
-            [0.2, 'Down on the street, a mailman stands under the light, looking up.'],
-            [2.7, 'He blinks.'],
+            [0.2, 'Down on the street, a mail carrier stands under the light.'],
+            [2.7, 'A slow blink.'],
             [4.1, 'Sideways.'],
             [6.2, 'Bark Kent knows just what to do. He needs a phone booth.'],
             [9.7, '[SFX: RUSTLE! THUMP! BONK!]'],
@@ -163,7 +163,7 @@ export class ActionScene {
         const cape = B(this.group, PAL.cape, 1, 24, 4, 0, 0, 0); cape.visible = false;
         cape.geometry = new THREE.BoxGeometry(1, 1, 1);
         const cp = cape.geometry.attributes.position; for (let i = 0; i < cp.count; i++) if (cp.getX(i) < 0) cp.setY(i, cp.getY(i) * 0.3);
-        const toss = (m, vx, vy) => { m.position.set(bx - 10, GROUND_Y + 130, BZ + 70); this.group.add(m); P.fly.push({ m, vx, vy, s: (Math.random() - 0.5) * 14 }); sfx.toss(); };
+        const toss = (m, vx, vy, flat) => { m.position.set(bx - 10, GROUND_Y + 130, BZ + 70); this.group.add(m); P.fly.push({ m, vx, vy, flat, s: (Math.random() - 0.5) * 14 }); sfx.toss(); };
         this.ticks.push((dt) => {
             const t = this.t, c = this.corg;
             P.open += (P.want - P.open) * Math.min(1, dt * 16);
@@ -190,7 +190,11 @@ export class ActionScene {
             for (const f of P.fly) {
                 if (f.done) continue;
                 f.vy -= 1100 * dt; f.m.position.x += f.vx * dt; f.m.position.y += f.vy * dt; f.m.position.z += 40 * dt; f.m.rotation.z += f.s * dt;
-                if (f.m.position.y < GROUND_Y + 10) { f.m.position.y = GROUND_Y + 10; f.done = true; }
+                if (f.m.position.y < GROUND_Y + 10) {
+                    // lands the right way up, on the road and not in it
+                    f.done = true; f.m.rotation.z = f.flat ? Math.PI / 2 : 0; f.m.position.y = 0; f.m.updateMatrixWorld(true);
+                    f.m.position.y = GROUND_Y + 1 - new THREE.Box3().setFromObject(f.m).min.y;
+                }
             }
             if (P.yank != null) {
                 // strains to the right, and gets pulled back, three times
@@ -218,7 +222,7 @@ export class ActionScene {
             [9.0, () => { kent.walkTo = bx - 8; kent.speed = 620; sfx.dash(); }],
             [9.35, () => { kent.m.visible = false; P.want = 0; sfx.thwack(); }],
             [9.7, () => { P.shake = 1; toss(buildGlasses(), -190, 420); }],
-            [10.2, () => { toss(buildTie(), 210, 480); sfx.rip(); }],
+            [10.2, () => { toss(buildTie(), 210, 480, true); sfx.rip(); }],
             [10.6, () => { this.say('Ow!', bx - 30, 270); }],
             [10.9, () => { toss(buildJacket(), -260, 380); }],
             [11.5, () => {
@@ -249,17 +253,17 @@ export class ActionScene {
         this.captions = [
             [0.2, '[SFX: BZZZZT! CRACKLE!] The transmission cuts to heavy static...'],
             [1.6, 'Shadows stretch across the street as the local mail carriers close in.'],
-            [4.1, 'They violently rip off their human disguises, revealing scaly, hissing reptilians underneath!'],
+            [4.1, 'They rip off their disguises. Underneath: scaly, hissing reptilians!'],
             [6.0, 'Super Corg springs into action!'],
         ];
         this.beats = [
             [0.0, () => { sfx.static(); a.staticBurst(900); }],
             [0.35, () => a.setTheme('night')],
             [1.0, () => {
-                this.addWalker(1, -1150, -340, false);
-                this.addWalker(2, -1350, -580, false);
-                this.addWalker(0, 1150, 340, false);
-                this.addWalker(4, 1350, 600, false);
+                this.addWalker(1, -800, -320, false);
+                this.addWalker(2, -980, -490, false);
+                this.addWalker(0, 820, 340, false);
+                this.addWalker(4, 1000, 510, false);
             }],
             [3.4, () => this.actors.forEach(x => { x.state = 'shake'; })],
             [4.1, () => { sfx.rip(); setTimeout(() => sfx.hiss(), 150); this.actors.forEach(x => this.reveal(x)); a.shake(10); }],
@@ -276,17 +280,17 @@ export class ActionScene {
         this.captions = [
             [0.3, 'Super Corg fights on, dodging razor-sharp claws and biting back...'],
             [2.0, '...but the reptilian numbers quickly overwhelm the perimeter.'],
-            [3.8, '[SFX: THWACK! THWACK! THWACK!] A barrage of neon-green tennis balls rains down from above!'],
+            [3.8, '[SFX: THWACK! THWACK!] Neon-green tennis balls rain down from above!'],
             [6.8, 'A brilliant flash, and the reptilians are gone in a puff of smoke.'],
         ];
         this.beats = [
             [0.0, () => {
-                this.addWalker(3, -1100, -260, true, 0);
-                this.addWalker(1, 1100, 240, true, 1);
-                this.addWalker(2, -1350, -470, true, 2);
-                this.addWalker(4, 1350, 470, true, 3);
-                this.addWalker(0, -1600, -680, true, 4);
-                this.addWalker(1, 1600, 690, true, 0);
+                this.addWalker(3, -640, -260, true, 0);
+                this.addWalker(1, 620, 240, true, 1);
+                this.addWalker(2, -830, -470, true, 2);
+                this.addWalker(4, 810, 470, true, 3);
+                this.addWalker(0, -1040, -640, true, 4);
+                this.addWalker(1, 1020, 640, true, 0);
                 sfx.hiss();
             }],
             [0.8, () => this.corgJump(null, -120)],
@@ -352,18 +356,18 @@ export class ActionScene {
         let g1, g2;
         this.beats = [
             [0.3, () => { this.corg.walkTo = -430; }],
-            [1.0, () => this.say('Help!', 150, 200)],
+            [1.0, () => this.say('Help!', 150, 200, null, 190)],
             [2.4, () => {
                 g1 = this.addWalker(1, -1100, -170, true, 0);
                 g2 = this.addWalker(4, 900, 360, true, 2);
                 g1.x = -60; g1.tx = -170; g2.x = 520; g2.z = 10; g1.z = 10;
                 sfx.hiss();
             }],
-            [3.0, () => this.say('Bork?!', 150, 200)],
+            [3.0, () => this.say('Bork?!', 150, 200, null, 190)],
             [4.0, () => this.corgJump(g1)],
             [4.95, () => { if (g1 && g1.alive) { this.vaporize(g1); this.api.shake(5); } }],
             [5.4, () => { g2.tx = 340; g2.state = 'stalk'; }],
-            [5.8, () => { g2.knock = 360; this.corgJump(g2); }],
+            [5.8, () => { g2.knock = 360; this.corg.zTo = 165; this.corgJump(g2); }],      // (round the front of the cage, not through it)
             [7.4, () => this.corgJump(null, -20)],
             [8.5, () => this.corgJump(null, 20)],
             [9.0, () => { sfx.bite(); this.breakCrate(); a.shake(8); this.bella.caged = false; }],
@@ -424,7 +428,7 @@ export class ActionScene {
         this.length = 13;
         a.setTheme('day');
         this.captions = [
-            [0.2, 'High atop The Weekly Galaxy, a drone swarm has star reporter Corgi Lane cornered.'],
+            [0.2, 'High atop The Weekly Galaxy, drones have star reporter Corgi Lane cornered.'],
             [3.6, 'Down on the street, one ear goes up.'],
             [6.2, 'Super Corg takes to the sky!'],
             [10.0, 'This is a job for Super Corg. The rest of the team has a bridge to cross.'],
@@ -527,16 +531,18 @@ export class ActionScene {
         a.hercModel.visible = true;
         this.herc = { x: 600, y: GROUND_Y, vx: 0, vy: 0, air: false, state: 'stand', face: -1, hidden: false };
         a.allieModel.visible = true;
-        this.allie = { x: 760, y: GROUND_Y, z: 20, face: -1, state: 'stand', hidden: false };
+        this.allie = { x: 870, y: GROUND_Y, z: 20, face: -1, state: 'stand', hidden: false };
         const ferret = buildFerret();
         ferret.scale.setScalar(0.7);
         g.add(ferret);
-        this.squig = { m: ferret, x: 510, run: false };
+        this.squig = { m: ferret, x: 735, run: false };
         // Super Corg starts out of sight, up over the river
         this.corg.x = -2600; this.corg.y = GROUND_Y + 900; this.corg.hidden = true;
         const walkOff = () => {
-            this.corg.walkTo = 2600; this.bella.walking = true; this.bella.walkTo = 2450; this.bella.faceLeft = false;
-            this.herc.walkTo = 2300; this.allie.walk = 2150; this.allie.face = 1; this.squig.run = true;
+            // (all at one pace, so nobody runs through anybody)
+            this.pace = 330;
+            this.corg.walkTo = 2600; this.bella.walking = true; this.bella.walkTo = 2770; this.bella.faceLeft = false;
+            this.herc.walkTo = 2940; this.allie.walk = 3210; this.allie.face = 1; this.squig.run = true;
         };
         this.beats = [
             [0.6, () => this.say('Any sign of him?', 430, 230)],
@@ -555,7 +561,7 @@ export class ActionScene {
                 a.spawnParticles(260, GROUND_Y + 10, 30, [0xE8C98A, 0xD6B07A, 0xFFFFFF], 16, 5);
             }],
             [7.6, () => { this.say('Yaaas! He\'s back!', 430, 230); const b = this.bella; b.air = true; b.vy = 900; b.vx = -1; b.flip = 0.5; }],
-            [8.5, () => this.say('Welcome back, darling.', 760, 230, 'allie')],
+            [8.5, () => this.say('Welcome back, darling.', 870, 230, 'allie')],
             [9.3, () => this.say("Don't get mushy.", 600, 160, 'grump')],
             [10.0, () => { this.corg.face = 1; this.say('Bork!', 260, 190); }],
             [10.9, walkOff],
@@ -563,9 +569,9 @@ export class ActionScene {
         ];
         this.ticks = [(dt) => {
             const al = this.allie;
-            if (al.walk != null) { const d = al.walk - al.x; if (Math.abs(d) > 4) { al.x += Math.sign(d) * 300 * dt; al.state = 'walk'; } else { al.walk = null; al.state = 'stand'; } }
+            if (al.walk != null) { const d = al.walk - al.x; if (Math.abs(d) > 4) { al.x += Math.sign(d) * this.pace * dt; al.state = 'walk'; } else { al.walk = null; al.state = 'stand'; } }
             const s = this.squig;
-            if (s.run) s.x += 340 * dt;
+            if (s.run) s.x += this.pace * dt;
             s.m.position.set(s.x, GROUND_Y, 70);
             s.m.rotation.y = s.run ? 0 : Math.PI;
             s.m.userData.update(dt, s.run ? 'run' : 'idle');
@@ -701,7 +707,14 @@ export class ActionScene {
         fade.addColorStop(0, '#D8FBFF'); fade.addColorStop(0.18, '#6FE0F0'); fade.addColorStop(0.5, 'rgba(122,92,220,0.6)'); fade.addColorStop(1, 'rgba(40,20,70,0)');
         px.fillStyle = fade; px.fillRect(0, 0, 128, 128);
         glow.material.map = new THREE.CanvasTexture(pic);
-        for (let i = 0; i < 20; i++) { const t = i / 20 * Math.PI * 2, b = slab(66, 24 + (i * 7) % 12, 44, i % 2 ? 0xB89878 : 0xC9A884, HOLE + Math.cos(t) * 258, GROUND_Y + 12, Math.sin(t) * 162); b.rotation.y = -t + Math.PI / 2; }
+        const ringAt = (u) => [Math.cos(u) * 258, Math.sin(u) * 162], RING = 600, STONES = 20;       // (an oval: the stones are spaced along its edge)
+        let round = 0; const along = [0];
+        for (let i = 1; i <= RING; i++) { const [x0, z0] = ringAt((i - 1) / RING * Math.PI * 2), [x1, z1] = ringAt(i / RING * Math.PI * 2); round += Math.hypot(x1 - x0, z1 - z0); along.push(round); }
+        for (let i = 0; i < STONES; i++) {
+            const u = along.findIndex(l => l >= i / STONES * round) / RING * Math.PI * 2, [x, z] = ringAt(u);
+            const b = slab(round / STONES + 2, 24 + (i * 7) % 12, 44, i % 2 ? 0xB89878 : 0xC9A884, HOLE + x, GROUND_Y + 12, z);
+            b.rotation.y = Math.atan2(-Math.cos(u) * 162, -Math.sin(u) * 258);
+        }
         // the mail, pouring out of a chute in the wall, over and down
         slab(230, 40, 240, 0x543C38, HOLE, GROUND_Y + 520, -500); slab(170, 120, 40, 0x140C18, HOLE, GROUND_Y + 600, -585);
         const mail = Array.from({ length: 26 }, (_, i) => { const m = buildMail(); m.scale.setScalar(0.8); g.add(m); return { m, t: i / 26, x: (Math.random() - 0.5) * 120, s: Math.random() * 6 }; });
@@ -761,7 +774,7 @@ export class ActionScene {
         const neck = new THREE.Mesh(new THREE.ConeGeometry(16, 26, 10), new THREE.MeshToonMaterial({ color: SK }));
         neck.position.y = 116; neck.rotation.z = Math.PI; bag.add(neck);
         addOutlines(sack);
-        sack.add(this.makeSign('U.S. MALE', 0, 60, 42));
+        sack.add(this.makeSign('U.S. MALE', 0, 54, 42, 84));
         this.sack = { g: sack, bag };
         // our heroes arrive from the left
         this.corg.x = -780;
@@ -825,15 +838,28 @@ export class ActionScene {
         sfx.collect();
     }
 
-    makeSign(text, x, y, z) {
-        const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+    makeSign(text, x, y, z, wide = 150) {
+        const W = Math.round(512 * wide / 150), c = document.createElement('canvas'); c.width = W; c.height = 96;
         const g = c.getContext('2d');
-        g.fillStyle = '#F6E3AA'; g.fillRect(0, 0, 512, 96); g.strokeStyle = '#8D4645'; g.lineWidth = 8; g.strokeRect(4, 4, 504, 88);
-        g.fillStyle = '#C9645A'; g.font = '56px "Lilita One"'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 52);
+        g.fillStyle = '#F6E3AA'; g.fillRect(0, 0, W, 96); g.strokeStyle = '#8D4645'; g.lineWidth = 8; g.strokeRect(4, 4, W - 8, 88);
+        let size = 58; do { size -= 2; g.font = `${size}px "Lilita One"`; } while (size > 20 && g.measureText(text).width > W - 48);
+        g.fillStyle = '#C9645A'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, 52);
         const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(150, 28), noOutline(new THREE.MeshToonMaterial({ map: t })));
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, 28), noOutline(new THREE.MeshToonMaterial({ map: t })));
         m.position.set(x, y, z); m.rotation.z = -0.05;
         return m;
+    }
+
+    // keeps a speech bubble whole: inside the picture, clear of the black bars
+    inFrame(s) {
+        const cam = this.api.camera, p = s.sp.position;
+        p.set(s.x, s.y, p.z);
+        if (!cam) return;
+        const at = p.clone().applyMatrix4(cam.matrixWorldInverse), h = -at.z * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), w = h * cam.aspect;
+        if (h <= 0 || Math.abs(at.x) > w + 200) return;        // (nowhere near the picture: leave it be)
+        const L = w - 90, T = h * 0.78 - 52, B = -h * 0.7 + 52;
+        p.x += Math.max(-L, Math.min(L, at.x)) - at.x;
+        p.y += Math.max(B, Math.min(T, at.y)) - at.y;
     }
 
     say(word, x, y, style, z) {
@@ -841,7 +867,9 @@ export class ActionScene {
         sp.position.set(x, GROUND_Y + y, z != null ? z : 60);
         sp.scale.set(1, 1, 1);
         this.group.add(sp);
-        this.sprites.push({ sp, t: 0, style });
+        // (an older bubble this one would cover fades out at once)
+        for (const o of this.sprites) if (Math.abs(o.sp.position.x - x) < 150 && Math.abs(o.sp.position.y - GROUND_Y - y) < 100) o.t = Math.max(o.t, 1.9);
+        this.sprites.push({ sp, t: 0, style, x, y: GROUND_Y + y });
         if (style === 'grump') sfx.grumble(); else sfx.shout();
     }
 
@@ -975,7 +1003,7 @@ export class ActionScene {
             if (k >= 1) c.flight = null;
         } else if (c.walkTo != null && !c.air) {
             const d = c.walkTo - c.x;
-            if (Math.abs(d) > 4) { c.x += Math.sign(d) * 380 * dt; c.state = 'walk'; c.face = Math.sign(d); }
+            if (Math.abs(d) > 4) { c.x += Math.sign(d) * (this.pace || 380) * dt; c.state = 'walk'; c.face = Math.sign(d); }
             else { c.walkTo = null; c.state = 'stand'; }
         }
         if (c.air) {
@@ -996,6 +1024,7 @@ export class ActionScene {
             c.biteT -= dt;
             if (c.biteT <= 0) c.state = 'stand';
         }
+        if (c.zTo != null) { const z = c.z != null ? c.z : 30; c.z = z + (c.zTo - z) * Math.min(1, dt * 7); }
         cm.visible = !c.hidden;
         if (c.size) cm.scale.setScalar(heroModelScale('corgi') * c.size);
         cm.position.set(c.x, c.y, c.z != null ? c.z : 30);
@@ -1050,7 +1079,7 @@ export class ActionScene {
                 if (h.y <= GROUND_Y) { h.y = GROUND_Y; h.air = false; }
             } else if (h.walkTo != null) {
                 const d = h.walkTo - h.x;
-                if (Math.abs(d) > 4) { h.x += Math.sign(d) * 300 * dt; state = 'walk'; h.face = Math.sign(d); }
+                if (Math.abs(d) > 4) { h.x += Math.sign(d) * (this.pace || 300) * dt; state = 'walk'; h.face = Math.sign(d); }
                 else h.walkTo = null;
             } else if (h.shiver > 0) { h.shiver -= dt; state = 'glide'; }
             else if (this.sprites.length && this.sprites[this.sprites.length - 1].style === 'grump' && this.sprites[this.sprites.length - 1].t < 0.5) state = 'shout';
@@ -1142,7 +1171,8 @@ export class ActionScene {
             s.t += dt;
             const k = Math.min(1, s.t * 6);
             s.sp.scale.set(150 * k, 94 * k, 1);
-            s.sp.position.y += dt * 20;
+            s.y += dt * 20;
+            this.inFrame(s);
             s.sp.material.opacity = Math.max(0, 1 - Math.max(0, s.t - 1.2));
         }
 

@@ -548,6 +548,14 @@ class RaidDrone extends Obstacle {
             const dx = tx - (this.x + this.w / 2), dy = ty - this.y, d = Math.hypot(dx, dy);
             const step = Math.min(d, this.v * dt * (this.leaving ? 2.2 : 1) * (this.rider && this.rider.isBoss ? 0.6 : 1));
             if (d > 0.5) { this.x += dx / d * step; this.y += dy / d * step; }
+            // they're all after the same thing: whoever's further from it holds back, out of the others' rotors
+            for (const o of obs) {
+                if (o === this || !(o instanceof RaidDrone) || !o.alive || o.rising || o.held || this.leaving) continue;
+                const ex = o.x + o.w / 2 - this.x - this.w / 2, ey = o.y - this.y, near = Math.hypot(ex, ey * 1.4) || 1;
+                if (near > this.w * 0.95 || d < Math.hypot(tx - o.x - o.w / 2, ty - o.y)) continue;
+                const push = Math.min(this.w * 0.95 - near, 210 * dt);
+                this.x -= (Math.abs(ex) < 1 ? -this.side : ex / near) * push; this.y -= ey / near * push;
+            }
             if (Math.abs(dx) > 8) this.movingRight = dx > 0;
             if (this.carrier && !this.leaving && d < 14) this.drop();
             if (this.leaving && (this.y < -this.h - 40 || this.x > G.SCREEN_WIDTH + 200 || this.x < -this.w - 200)) this.markedForDeletion = true;

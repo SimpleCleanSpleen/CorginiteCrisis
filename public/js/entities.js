@@ -49,6 +49,8 @@ const skin = () => Math.floor(Math.random() * LIZARD_SKINS.length);
 const anyOf = (list) => Math.floor(Math.random() * list.length);
 const about = (what) => G.obstacles.some(o => o.rides === what && !o.markedForDeletion);
 
+// The lizards' tracks across the road, out of the bikes' way. A tower keeps to the track of whoever's at the bottom of it.
+const LIZARD_TRACKS = [26, 58, 90];
 let walkerTurn = false;      // which of the two tracks the next walker takes
 export class Obstacle {
     constructor(type, lane, isBigDrone, spawnLeft, specificType, stationary) {
@@ -415,8 +417,38 @@ export class Lizard {
         this.pivot.add(this.inner);
         G.actors.add(this.pivot);
         this.shadow = makeShadow();
+        this.track = this.freeTrack(); this.lane = this.track;
+        this.pivot.scale.z = 0.4;        // (slimmed front to back like everyone else on the road)
         this.throwCD = 2500 + Math.random() * 3000; this.throwT = 0;
         if (opts && opts.watch) this.makeWatch();
+    }
+    // the track with the most room around here
+    freeTrack() {
+        let best = LIZARD_TRACKS[0], most = -1;
+        for (const z of LIZARD_TRACKS) {
+            let room = 700 + Math.random();
+            for (const o of G.obstacles || []) {
+                if (o === this || !o.isLizard || o.below || o.state === 'dangle' || o.markedForDeletion || o.track !== z) continue;
+                room = Math.min(room, Math.abs(o.x - this.x));
+            }
+            if (room > most) { most = room; best = z; }
+        }
+        return best;
+    }
+    // two on the same track don't stand in each other: whoever's further from the hero hangs back
+    keepApart(obsArray, dx) {
+        for (const o of obsArray) {
+            if (o === this || !o.isLizard || o.markedForDeletion || o.state !== 'ground' || o.track !== this.track) continue;
+            const d = o.x - this.x, gap = this.w * 0.62;
+            if (Math.abs(d) >= gap) continue;
+            const far = Math.abs(G.corg.x + G.corg.w / 2 - o.x - o.w / 2);
+            if (Math.abs(dx) < far || (Math.abs(dx) === far && obsArray.indexOf(this) < obsArray.indexOf(o))) continue;
+            const room = this.freeTrack();       // step over to another track if there's one with space
+            if (!this.above && room !== this.track && !obsArray.some(p => p !== this && p.isLizard && p.state === 'ground' && p.track === room && Math.abs(p.x - this.x) < gap)) { this.track = room; return; }
+            const push = Math.min(1.6 * G.dt, gap - Math.abs(d));
+            this.x += (d > 0 || (d === 0 && dx > 0) ? -1 : 1) * push;
+            return;
+        }
     }
     // a lantern in hand and a cone of light in front of it
     makeWatch() {
@@ -534,6 +566,7 @@ export class Lizard {
     startClimb(target) {
         // reserve the spot on top so nobody else takes it mid-climb
         target.above = this;
+        this.track = target.track;
         this.climbTarget = target;
         this.state = 'climb';
         this.climbT = 0;
@@ -618,7 +651,7 @@ export class Lizard {
             const b = this.below;
             if (!b || b.markedForDeletion) { this.detach(); }
             else {
-                this.x = b.x + this.stackOff;
+                this.x = b.x + this.stackOff; this.track = b.track;
                 this.y = b.y - this.h * 0.78;
                 // from the top of a tower they lunge at a nearby corgi
                 if (!this.above && near && this.jumpCD <= 0 && Math.random() < 0.012 * G.dt && G.corg.y < this.y) {
@@ -641,7 +674,7 @@ export class Lizard {
                 this.x = this.climbFrom.x + (endX - this.climbFrom.x) * Math.min(1, ease * 1.4);
                 this.y = this.climbFrom.y + (endY - this.climbFrom.y) * ease - jerk;
                 if (k >= 1) {
-                    this.state = 'stack'; this.below = tg; this.climbTarget = null;
+                    this.state = 'stack'; this.below = tg; this.climbTarget = null; this.track = tg.track;
                     this.stackOff = this.stackOffFor(tg);
                 }
             }
@@ -659,6 +692,7 @@ export class Lizard {
                 if (this.turnT === 0 && Math.abs(dx) > 30) this.x += this.face * sp * G.dt;
                 else this.x -= S * G.dt;
             }
+            this.keepApart(obsArray, dx);
             // bumped into another lizard? climb straight up its back
             if (!this.above && this.entered) {
                 for (const o of obsArray) {
@@ -711,7 +745,7 @@ export class Lizard {
                     if (!o.isLizard || o === this || o.markedForDeletion || o.state === 'air' || o.state === 'climb' || o.state === 'dangle' || o.watch || o.above || this.carries(o)) continue;
                     const landY = o.y - this.h * 0.78;
                     if (Math.abs((o.x + o.w / 2) - (this.x + this.w / 2)) < this.w * 0.5 && this.y >= landY - 6 && this.y <= landY + 24) {
-                        this.state = 'stack'; this.below = o; o.above = this;
+                        this.state = 'stack'; this.below = o; o.above = this; this.track = o.track;
                         this.stackOff = Math.max(-this.w * 0.15, Math.min(this.w * 0.15, this.x - o.x));
                         this.vx = this.vy = 0;
                         break;
@@ -720,6 +754,7 @@ export class Lizard {
             }
             if (this.state === 'air' && this.y >= this.groundY) {
                 this.y = this.groundY; this.state = 'ground'; this.vx = this.vy = 0;
+                this.track = this.freeTrack();
                 if (this.tumbling) { this.tumbling = false; this.freezeT = 600 + Math.random() * 500; this.jumpCD = Math.max(this.jumpCD, 1400); }
             }
         }
@@ -727,7 +762,9 @@ export class Lizard {
         if (this.entered) this.x = Math.max(-this.w * 0.3, Math.min(G.SCREEN_WIDTH - this.w * 0.7, this.x));
     }
     draw(dtSec) {
-        this.pivot.position.set(wx(this.x + this.w / 2), wy(this.y + this.h / 2) + roadLift(this.x + this.w / 2, this.groundY - this.y), 0);
+        this.lane += ((this.state === 'dangle' ? 0 : this.track) - this.lane) * Math.min(1, dtSec * 7);      // (steps across, doesn't jump)
+        const near = 1 - this.lane / CAM_D;
+        this.pivot.position.set(wx(this.x + this.w / 2) * near, (wy(this.y + this.h / 2) + roadLift(this.x + this.w / 2, this.groundY - this.y)) * near, this.lane);
         this.pivot.rotation.z = this.tumbling ? this.pivot.rotation.z - this.spin * dtSec : 0;
         const target = this.face > 0 ? -0.3 : -Math.PI + 0.3;
         // turning sweeps through facing the camera - an unsettling stare
@@ -1327,11 +1364,11 @@ export const BELLA_WORDS = [
     'Woof!', 'Arf!', 'Boop!', 'Zoomies!', 'Good girl', 'Treat pls', 'Sniff sniff',
     'Bad lizard', 'Return to sender', 'Sit. Stay.', 'Who let me out?', 'Pawsitively',
 ];
-let bubbles = [];
+let bubbles = [];      // (drawn over everybody: a word half inside a boss can't be read)
 // Bella's words fly whichever way she's facing and knock out what they hit
 export function spawnBubble(hero) {
     const word = BELLA_WORDS[Math.floor(Math.random() * BELLA_WORDS.length)];
-    const mat = new THREE.SpriteMaterial({ map: bubbleTexture(word), transparent: true, depthWrite: false });
+    const mat = new THREE.SpriteMaterial({ map: bubbleTexture(word), transparent: true, depthWrite: false, depthTest: false });
     const sp = new THREE.Sprite(mat);
     sp.scale.set(150, 94, 1);
     G.actors.add(sp);
@@ -1347,7 +1384,7 @@ export const GRUMBLES = [
 ];
 export function spawnGrumble(hero) {
     const word = GRUMBLES[Math.floor(Math.random() * GRUMBLES.length)];
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, 'grump'), transparent: true, depthWrite: false }));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, 'grump'), transparent: true, depthWrite: false, depthTest: false }));
     sp.scale.set(1, 1, 1);
     G.actors.add(sp);
     bubbles.push({ sp, x: hero.x + hero.w * 0.3, y: hero.y - 90, w: 120, h: 75, vx: 0, vy: -1.2, life: 1.3, t: 0, harmless: true, sx: 130, sy: 82 });
@@ -1355,7 +1392,7 @@ export function spawnGrumble(hero) {
 }
 // a word that pops up and floats away (alarms, taunts) - it doesn't hit anything
 export function spawnWord(word, x, y, style) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, style), transparent: true, depthWrite: false }));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, style), transparent: true, depthWrite: false, depthTest: false }));
     sp.scale.set(1, 1, 1);
     G.actors.add(sp);
     bubbles.push({ sp, x, y, w: 120, h: 75, vx: 0, vy: -1.2, life: 1.3, t: 0, harmless: true, sx: 130, sy: 82 });

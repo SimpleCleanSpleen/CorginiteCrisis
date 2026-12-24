@@ -482,7 +482,7 @@ function dressFerret() {
     const turns = [], moves = [];
     for (const b of spine) moves[b.i] = new THREE.Vector3();
     const top = hipsAt.y * k + FERRET.r;                    // his back, at rest
-    let t = 0, span = L;
+    let t = 0, span = L, foot = 0;                          // foot: how far his paws are under the middle of him
     root.userData.span = L;
     root.userData.head = r.pin(new THREE.Group(), 'head');
     root.userData.head.position.copy(r.at('head')).add(new THREE.Vector3(0.04, 0.02, 0));
@@ -493,7 +493,7 @@ function dressFerret() {
         const K = Math.min(1, Math.max(0, (span - L) / 60)), len = len0 + (Math.max(0, span - headX * 0.4 - len0)) * K;
         // hind paws to the near edge (x = 0), and down until his back is level with the deck's walkway
         const x0 = -(hipsAt.x + reach / 2) * k;
-        r.obj.position.set(x0 + (-hipsAt.x * k - x0) * K, (FERRET.backTop - 1 - top) * K + Math.sin(t * 40) * 0.4 * K, 0);
+        r.obj.position.set(x0 + (-hipsAt.x * k - x0) * K, foot * (1 - K) + (FERRET.backTop - 1 - top) * K + Math.sin(t * 40) * 0.4 * K, 0);
         spine.forEach((b, n) => {
             const u = n / 5;
             b.q.setFromAxisAngle(Z, (Math.cos(Math.PI * u) * -0.05 + Math.sin(t * 2.4 + u * 2) * 0.012) * (n ? 1 : 0));
@@ -509,6 +509,9 @@ function dressFerret() {
         r.pose(dt, turns, pose === 'run' ? 'run' : null, over == null ? 1.1 : r.stride('run', over, dt, 2.6), null, moves);
     };
     root.userData.update(0.016, 'idle');
+    root.updateMatrixWorld(true);
+    foot = root.userData.foot = -new THREE.Box3().setFromObject(root, true).min.y;
+    root.userData.update(0, 'idle');
     return root;
 }
 export function buildFerret() {
