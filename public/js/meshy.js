@@ -49,7 +49,7 @@ export const MESHY_BUILDINGS = {
 // The desert's monuments and town (desert3d.js), made from written descriptions. Also loaded
 // after the start. sink: how much of its height goes under the sand (a loose ground sheet, say).
 export const MESHY_DESERT = {
-    pyramid: { w: 1000 }, steppyramid: { h: 640, sink: 0.02 }, sphinx: { h: 480 }, obelisk: { h: 520 }, column: { h: 340 }, palm: { h: 340 },
+    pyramid: { w: 1000 }, steppyramid: { h: 640, sink: 0.02 }, sphinx: { h: 480 }, obelisk: { h: 520 }, column: { h: 340, v: 2 }, palm: { h: 340 },
     temple: { h: 430 }, ruins: { h: 400 }, pylon: { h: 560 }, colossus: { h: 560 }, cattemple: { h: 520 }, cliff: { h: 1100 },
     mudhouse: { h: 430 }, market: { h: 300 }, domes: { h: 400 }, tents: { h: 300, sink: 0.03 },
 };
