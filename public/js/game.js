@@ -1544,7 +1544,7 @@ function desertTips(cfg) {
         cfg.mummies && 'A mummy spins round before he shoots out his bandages. He\'ll fling anybody he catches at you, and if nobody\'s near he\'ll go for you.',
         cfg.watch && 'Stay out of the lantern light!',
         cfg.chariots && 'Chariots are fast and long. Jump early, or ride a bird over them.',
-        cfg.javelins && 'A chariot that slows down is about to throw. Get moving before the javelin does!',
+        cfg.javelins && 'A chariot that slows down is about to throw. When he leans back with the javelin, get moving!',
         cfg.cats && 'Cats hunt from up on the birds and scarabs. When one crouches and wiggles, it\'s about to pounce. Bring its ride down and it loses its perch.',
         cfg.ramps && 'You can stand on the stone ramps, but the chariots jump off them.',
         'Grab bones to heal.',

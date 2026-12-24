@@ -1595,16 +1595,22 @@ function meshyChariot(idx, lizardIdx) {
     const body = meshy('chariot'); body.position.y = WH - 9.8; car.add(body);
     for (const s of [-1, 1]) { const w = G(car, -89.5, WH, s * 70), m = meshy('chariotwheel'); m.position.y = -WH; w.add(m); wheels.push(w); }
     const hg = G(all, 98, 0, 0), horse = beast('horse', hg, 248);
-    const rider = egyptRider(idx, lizardIdx, CHARIOT_RIDERS[idx % CHARIOT_RIDERS.length], 'stand'), floor = 74;
+    const outfit = CHARIOT_RIDERS[idx % CHARIOT_RIDERS.length], rider = egyptRider(idx, lizardIdx, outfit, 'stand'), floor = 74;
     rider.position.set(-88, 0, 0); car.add(rider);
-    const { arms, torso } = rider.userData.parts;
+    const { arms, torso } = rider.userData.parts, [hand, other] = arms, F = (rider.userData.grips || {}).F;
     rider.userData.tweak = () => {
-        torso.rotation.z = -0.1 + Math.sin(st.t * 12) * 0.03 + st.arm * 0.22;
+        // drawn back to throw (arm: how far), trembling with it; then right over the front (over)
+        const back = st.arm * st.arm * (3 - 2 * st.arm), shake = st.arm >= 1 ? Math.sin(st.t * 45) * 0.03 : 0;
+        torso.rotation.z = -0.1 + Math.sin(st.t * 12) * 0.03 * (1 - back) + back * 0.36 - st.over * 0.4;
         for (const { sh, el } of arms) { sh.rotation.set(0, 0, 0.95 + Math.sin(st.t * 12) * 0.07); el.rotation.z = 0.6; }
-        if (st.arm > 0) { arms[0].sh.rotation.z += st.arm * 2; arms[0].el.rotation.z += st.arm * 0.5; }      // drawn back to throw
+        hand.sh.rotation.z += back * 2.3 + shake + st.over * 0.5; hand.el.rotation.z += back * 0.6 - st.over * 0.5;
+        other.sh.rotation.z += back * (outfit === 'guard' ? -0.4 : 0.55);            // the other one points the way, or keeps the shield down out of his face
+        // the guard throws his own spear; the crook is only put away for a moment
+        if (F) F.visible = !(st.arm > 0 || st.over > 0 || (st.threw && outfit === 'guard'));
     };
-    const st = { t: 0, arm: 0 };
-    root.userData.draw = (k) => { st.arm = k; };
+    const st = { t: 0, arm: 0, over: 0 };
+    root.userData.draw = (k, over) => { st.arm = k; st.over = over || 0; st.threw = true; };
+    root.userData.hand = (out) => hand.el.localToWorld(out.set(0, -26, 0));
     // the reins, back to his hands
     for (const z of [-1, 1]) Rod(all, 0x5E3B24, 1.5, [-62, 196, z * 24], [184, 146, z * 14]).userData.noHull = true;
     all.scale.setScalar(182 / 196);

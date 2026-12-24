@@ -195,8 +195,8 @@ export class SobekBoss {
             if (!this.did && t > 650 && (Math.abs(d) < 270 || Math.sign(d) !== this.dir || t > 3000)) { this.did = true; this.t = 0; }
             else if (this.did && t > (this.phase === 1 ? 650 : 400)) this.nextAttack();
         } else if (st === 'boil') {
-            const lead = 1050 / this.fast;
-            if (t < lead - 380) this.spot += Math.max(-9, Math.min(9, hx - this.spot)) * dt;
+            const lead = 920 / this.fast;
+            if (t < lead - 355) this.spot += Math.max(-9, Math.min(9, hx - this.spot)) * dt;
             this.spot = Math.max(120, Math.min(SW - 120, this.spot));
             this.ring(this.spot);
             if (Math.random() < 0.8) spawnParticles(this.spot + (Math.random() - 0.5) * 150, FLOOR - 8, this.dust, 2);
@@ -212,9 +212,9 @@ export class SobekBoss {
             if (this.y < UNDER) { if (this.again-- > 0) this.boil(); else this.prowl(); }
         } else if (st === 'climb') {
             // up out of the road, leans back, and picks his spot
-            const lead = 1750 / this.fast, k = ease(t / 560);
+            const lead = 1530 / this.fast, k = ease(t / 560);
             this.y = mix(UNDER, 0, k);
-            if (t < lead - 300) this.spot += Math.max(-9, Math.min(9, Math.max(160, Math.min(SW - 160, hx)) - this.spot)) * dt;
+            if (t < lead - 260) this.spot += Math.max(-9, Math.min(9, Math.max(160, Math.min(SW - 160, hx)) - this.spot)) * dt;
             // (not so close that he'd fold up)
             if ((this.spot - this.x) * this.dir < 430) this.spot = this.x + this.dir * 430;
             this.pitch = -0.3 * ease((t - lead + 620) / 420);
@@ -242,12 +242,12 @@ export class SobekBoss {
             if (t > 420 && !this.did) { this.did = true; this.dig(this.x, 26); }
             if (t > 840) this.prowl();
         } else if (st === 'flood') {
-            const slam = 1650;
+            const slam = 1450;
             this.y = t < slam + 900 ? mix(UNDER, 0, ease(t / 520)) : mix(0, UNDER, ((t - slam - 900) / 500) ** 2);
             if (t > slam && !this.did) {
                 this.did = true; G.shake(15); sfx.boom(); sfx.splash();
                 const fx = this.at(0, 120).x; spawnParticles(fx, FLOOR - 20, WET, 60);
-                this.wave = { x: fx, v: this.dir * 8.6, h: 135 };
+                this.wave = { x: fx, v: this.dir * 8.6, h: 165 };
                 this.waterT = this.phase === 3 ? 17000 : 21000;
             }
             if (t > slam + 1400 && !this.wave) this.prowl();
@@ -339,8 +339,8 @@ export class SobekBoss {
         const w = this.wave;
         if (w) {
             w.x += w.v * dt;
-            if (Math.random() < 0.8) spawnParticles(w.x + Math.sign(w.v) * 30, FLOOR - 100, WET, 2);
-            if (fighting && Math.abs(c.x + c.w / 2 - w.x) < 62 && c.y + c.h > FLOOR - 88 && this.canHurt()) { this.hooks.hurt(-9); c.knockVx = Math.sign(w.v) * 12; }
+            if (Math.random() < 0.8) spawnParticles(w.x + Math.sign(w.v) * 30, FLOOR - 135, WET, 2);
+            if (fighting && Math.abs(c.x + c.w / 2 - w.x) < 62 && c.y + c.h > FLOOR - 104 && this.canHurt()) { this.hooks.hurt(-9); c.knockVx = Math.sign(w.v) * 12; }
             if (w.x < -200 || w.x > G.SCREEN_WIDTH + 200) this.wave = null;
         }
         // wading
@@ -425,7 +425,7 @@ export class SobekBoss {
         const [pose, rate] = st === 'prowl' || st === 'boil' ? ['idle', 1]
             : st === 'burst' ? ['swim', 2.2] : st === 'dive' ? ['swim', 1.6] : st === 'cruise' ? ['swim', 1.3]
             : st === 'stuck' ? ['swim', 3] : st === 'choke' ? ['swim', 1.1]
-            : st === 'flood' ? (t > 300 ? ['slam', 1] : ['idle', 1])
+            : st === 'flood' ? (t > 300 ? ['slam', 1.17] : ['idle', 1])
             : (st === 'climb' && t > 300) || (st === 'intro' && this.roared && t > 450 && !this.gone) ? ['roar', 1.15]
             : ['idle', st === 'dying' ? 0.2 : 1];
         m.userData.look = st === 'burst' || st === 'dive' || st === 'cruise' ? 1.1 : st === 'dying' || st === 'choke' ? 0.7 : 0;
