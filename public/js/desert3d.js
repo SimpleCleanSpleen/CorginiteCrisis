@@ -1,4 +1,4 @@
-// The desert (levels 13 and 14): the road out past the
+// The desert (levels 13 to 18): the road out past the
 // river bridge into an ancient-Egypt desert.
 //
 //  buildPyramid(size, opts)   block-course pyramid; opts.cap: casing cap,
@@ -12,7 +12,8 @@
 //  buildMonument(id, k, ry)   one of the Meshy models by name: also steppyramid, ruins, pylon,
 //                             colossus, cattemple, cliff, mudhouse, market, domes, tents
 //  buildDune(w, h)            a soft sand dune
-//  DesertRun                  the whole scene, scrolling by (dusk: at sunset)
+//  buildBrazier()             a bowl of fire on a stand
+//  DesertRun                  the whole scene, scrolling by (theme: day, dusk or night)
 //  buildDesertPreview()       dev preview (?viewer=1&solo=desert)
 //
 // Units are world units like the street: ground at GROUND_Y, z toward camera.
@@ -110,10 +111,11 @@ function glyphTex() {
         ctx.fillStyle = 'rgba(120,80,50,0.4)'; ctx.fillRect(0, 0, 3, h); ctx.fillRect(w - 3, 0, 3, h);
     });
 }
-function skyTex(dusk) {
-    return canvasTex('dsky' + !!dusk, 4, 256, (ctx, w, h) => {
+const SKIES = { day: ['#9FD0D8', '#F2E0B0', '#F6C98E'], dusk: ['#6A4A78', '#E2856A', '#F7C078'], night: ['#141433', '#2C2F66', '#5A4E86'] };
+function skyTex(theme) {
+    return canvasTex('dsky' + theme, 4, 256, (ctx, w, h) => {
         const g = ctx.createLinearGradient(0, 0, 0, h);
-        (dusk ? ['#6A4A78', '#E2856A', '#F7C078'] : ['#9FD0D8', '#F2E0B0', '#F6C98E']).forEach((c, i) => g.addColorStop([0, 0.55, 1][i], c));
+        SKIES[theme].forEach((c, i) => g.addColorStop([0, 0.55, 1][i], c));
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     }, false);
 }
@@ -399,6 +401,36 @@ export function buildTempleRuin() {
     return root;
 }
 
+// a bronze bowl of fire on a stone stand, for the night
+let glowMat = null;
+export function buildBrazier() {
+    const root = new THREE.Group();
+    B(root, STONE_DK, 74, 22, 74, 0, 11, 0); Cy(root, STONE, 16, 24, 120, 0, 80, 0, 10); B(root, LAPIS, 40, 8, 40, 0, 120, 0);
+    Cy(root, 0xB5793A, 52, 26, 34, 0, 158, 0, 14);
+    addOutlines(root);
+    const flames = [[0xE8683A, 34, 78, 0], [0xF6A93C, 24, 58, 6], [0xFFE58A, 13, 36, 12]].map(([c, w, h, z]) => {
+        const m = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 9), noOutline(new THREE.MeshBasicMaterial({ color: c })));
+        m.geometry.translate(0, 0.5, 0); m.scale.set(w, h, w); m.position.set(0, 168, z); root.add(m);
+        return { m, h };
+    });
+    if (!glowMat) {
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
+        g.addColorStop(0, 'rgba(255,190,90,0.65)'); g.addColorStop(1, 'rgba(255,140,60,0)');
+        x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+        glowMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+        glowMat.userData.cached = true;
+    }
+    const glow = new THREE.Sprite(glowMat);
+    glow.position.set(0, 200, 30); root.add(glow);
+    root.userData.width = 110;
+    root.userData.flicker = (t) => {
+        flames.forEach(({ m, h }, i) => { m.scale.y = h * (1 + 0.16 * Math.sin(t * (9 + i * 3) + i) + 0.08 * Math.sin(t * 23)); m.rotation.z = Math.sin(t * (5 + i)) * 0.09; });
+        const s = 470 + Math.sin(t * 7) * 18; glow.scale.set(s, s, 1);
+    };
+    return root;
+}
+
 export function buildDune(w, h) {
     const root = new THREE.Group();
     const m = toon(SAND);
@@ -410,14 +442,15 @@ export function buildDune(w, h) {
 
 // ------------------------------------------------------------------ the scene
 // A stone road past layered dunes, pyramids, the Sphinx, palms, obelisks and ruins.
-// dusk: sunset at the temple, where the queen of the cats holds court.
+// theme 'dusk': sunset at the temple, where the queen of the cats holds court.
+// 'night': the valley of the tombs, by moonlight and firelight.
 export class DesertRun {
     constructor(scene, opts) {
-        const dusk = !!(opts && opts.dusk);
+        const theme = (opts && opts.theme) || 'day', dusk = theme === 'dusk', night = theme === 'night';
         this.scene = scene;
         this.keep = { bg: scene.background, fog: scene.fog };
-        scene.background = skyTex(dusk);
-        scene.fog = new THREE.Fog(dusk ? 0xE59A78 : 0xF2DDB0, 2600, 9500);
+        scene.background = skyTex(theme);
+        scene.fog = new THREE.Fog(dusk ? 0xE59A78 : night ? 0x4A4478 : 0xF2DDB0, 2600, 9500);
         const group = this.group = new THREE.Group();
         scene.add(group);
         // ground: stone road, a low kerb, sand beyond
@@ -434,9 +467,10 @@ export class DesertRun {
         const sun = new THREE.Mesh(new THREE.SphereGeometry(dusk ? 620 : 220, 24, 16), noOutline(new THREE.MeshBasicMaterial({ color: dusk ? 0xFFD08A : 0xFFF4D0, fog: false })));
         sun.position.set(dusk ? 900 : -2600, dusk ? 500 : 2300, -7600);
         group.add(sun);
+        sun.visible = !night;       // (the moon and the stars are the city's: world.js)
 
-        const D = 1679, half = (z) => 800 * (D - z) / D + 600, r = rng(dusk ? 9 : 3);
-        this.rows = [];
+        const D = 1679, half = (z) => 800 * (D - z) / D + 600, r = rng(dusk ? 9 : night ? 21 : 3);
+        this.rows = []; this.fires = [];
         // `first` makers are placed first, and the row is then rotated so they start on screen
         const row = (z, makers, gap, first) => {
             const items = [], W = half(z) * 2;
@@ -463,6 +497,12 @@ export class DesertRun {
             row(-1700, some([M('temple'), M('colossus'), () => buildTempleRuin(), () => buildObelisk(600), M('pylon')], [() => buildTempleRuin(), () => buildObelisk(600), () => buildDune(900, 110)]), [150, 420],
                 some([M('colossus', 1, 0.35), M('cattemple', 1.25, 0), M('colossus', 1, -0.35)], [() => buildTempleRuin(), () => buildSphinx(), () => buildTempleRuin()]));
             row(-480, [() => buildColumn(340, false), () => buildColumn(340, false), () => buildColumn(260, true), () => buildObelisk(440)], [150, 330]);
+        } else if (night) {
+            // the valley of the tombs: carved gates and guardians, and fires lit along the road
+            row(-1700, some([M('pylon'), M('colossus', 1, 0.3), M('temple'), () => buildTempleRuin(), () => buildObelisk(600), M('cliff', 0.5), M('colossus', 1, -0.3)], [() => buildTempleRuin(), () => buildObelisk(600), () => buildDune(900, 110)]), [120, 380],
+                some([M('pylon', 1, 0), () => buildSphinx(), M('colossus', 1, 0.3)], [() => buildTempleRuin(), () => buildSphinx()]));
+            const fire = () => { const f = buildBrazier(); this.fires.push(f); return f; };
+            row(-480, [fire, () => buildColumn(300, false), fire, () => buildColumn(260, true), fire, () => buildObelisk(400), palm], [190, 420]);
         } else {
             row(-1700, some([() => buildTempleRuin(), M('temple'), M('cattemple'), M('pylon'), M('colossus'), M('mudhouse', 1.1), M('mudhouse'), M('domes'), () => buildDune(900, 110), palm, () => buildObelisk(600)],
                 [() => buildTempleRuin(), () => buildDune(900, 110), () => buildPalm(340, -40), () => buildObelisk(600)]), [120, 420], [() => buildSphinx(), palm, () => buildTempleRuin()]);
@@ -471,6 +511,8 @@ export class DesertRun {
     }
     update(dx) {
         this.road.offset.x += dx / 420;
+        const t = performance.now() / 1000;
+        for (const [i, f] of this.fires.entries()) f.userData.flicker(t + i * 1.7);
         for (const rw of this.rows) for (const m of rw.items) {
             m.position.x -= dx;
             if (m.position.x < -rw.W / 2) m.position.x += rw.W;

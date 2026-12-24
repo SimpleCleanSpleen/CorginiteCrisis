@@ -12,9 +12,10 @@
 //   "Level complete"        - the results card after a win, carrying on into the cutscene
 //   "Limbo"                 - kept for hell (not built yet)
 //   "Spelunking"            - planned for the cave crystal boss fight
-//   "Gardens of Forever"    - the desert (level 13)
+//   "Gardens of Forever"    - the desert by day (levels 13 and 16)
 //   "Mischievous"           - the queen of the cats (level 14)
-//   "Old Memories", "He's Right Behind Me, Isn't He?" - in assets/, not used yet
+//   "Old Memories"          - the mummies' night (level 15)
+//   "He's Right Behind Me, Isn't He?" - the long desert night (level 17)
 // Each loops on its exact musical length (the files carry a few ms of encoder
 // padding at the end that would cause a hiccup).
 //
@@ -134,12 +135,12 @@ const SONGS = {
     levelComplete: { url: 'assets/Level complete.m4a', len: 32 },
     gardens: { url: 'assets/Gardens of forever.m4a', len: 64 },
     mischievous: { url: 'assets/Mischievous.m4a', len: 72 },
+    oldMemories: { url: 'assets/Old memories.m4a', len: 64 },
+    behindMe: { url: 'assets/Hes right behind me.m4a', len: 49.92 },       // 26 bars at 125 bpm
     // in the game's files but not played anywhere yet, so not preloaded
     limbo: { url: 'assets/Limbo.m4a', len: 64, later: true },              // Luna: "for somewhere in hell"
-    oldMemories: { url: 'assets/Old memories.m4a', len: 64, later: true },
-    behindMe: { url: 'assets/Hes right behind me.m4a', len: 49.9, later: true },   // check the loop point before using it
 };
-const SONG_FOR = { menu: 'hope', levelComplete: 'levelComplete', limbo: 'limbo', corgiDay: 'evil', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces', desert: 'gardens', sphynx: 'mischievous' };
+const SONG_FOR = { menu: 'hope', levelComplete: 'levelComplete', limbo: 'limbo', corgiDay: 'evil', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces', desert: 'gardens', sphynx: 'mischievous', memories: 'oldMemories', behind: 'behindMe' };
 const SONG_GAIN = 0.9;
 
 class Music {

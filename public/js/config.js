@@ -1,6 +1,6 @@
 // Game-wide constants, level definitions and hero stats.
 export const GAME_W = 1600, GAME_H = 900, SCREEN_HEIGHT = GAME_H;
-export const TOTAL_LEVELS = 14;
+export const TOTAL_LEVELS = 17;
 // Level 1: collect mail. Level 2: night-time lizard attack - just survive.
 // Level 3: ramp trucks launch bikes; ends with rescuing Barky Bella.
 // Level 4: play as Bella in a level like 3.
@@ -15,6 +15,9 @@ export const TOTAL_LEVELS = 14;
 // Level 12: Stop the Presses - Super Corg keeps the lizards off Corgi Lane's roof.
 // Level 13: Pyramid Scheme - the desert: Egyptian lizards, chariots, camels and cats. Any dog.
 // Level 14: BOSS - Cleocatra, the Great Sphynx (sphynx.js). Any dog.
+// Level 15: Under Wraps - the desert by night: mummy lizards (mummies.js), lantern lizards, javelins.
+// Level 16: Snakes on a Lane - holes in the road and the snakes in them (snakes.js). Get to the other end.
+// Level 17: Dead Letter Night - all of it at once, by night, while Squiggly picks the lock of the tomb.
 // Levels get harder through new enemy types, not by getting faster.
 export const LEVELS = {
     1: { name: 'Special Delivery', theme: 'day', goal: 10, par: 75 },
@@ -28,16 +31,21 @@ export const LEVELS = {
     9: { name: 'Ghost of a Chance', theme: 'day', hero: 'allie', trucks: true, hazards: true, goal: 10, par: 95 },
     10: { name: 'The Long Night', theme: 'night', hero: 'allie', lizards: true, lizardCap: 5, watch: 0.3, hazards: true, survive: 90, aimDrones: true, droneSpeed: 1.2, noMail: true },
     // pick: choose Bella, Hercules or Allie (Super Corg is off saving Corgi Lane)
-    // cross: get to the far end (90 s of bridge, no timer shown); lizards and bikes even by day
-    11: { name: 'Bridge Out', theme: 'day', bridge: true, pick: true, cross: true, survive: 90, noMail: true, lizards: true, lizardCap: 6, watch: 0, par: 95 },
+    // cross: get to the far end (90 s of bridge, no timer shown; the word is what the counter calls it); lizards and bikes even by day
+    11: { name: 'Bridge Out', theme: 'day', bridge: true, pick: true, cross: 'BRIDGE', survive: 90, noMail: true, lizards: true, lizardCap: 6, watch: 0, par: 95 },
     // galaxy: defend Corgi Lane on the roof of The Weekly Galaxy (galaxyplay.js):
     // three waves of climbers and drones, then KING KOMODZILLA
     12: { name: 'Stop the Presses', theme: 'night', galaxy: true, noMail: true, par: 170, track: 'forces' },
     // desert: the city makes way for the desert (desert3d.js) and everyone in it dresses for it.
     // pick 'all': Super Corg can go too. walkers: carriers on foot as well as the stalking lizards. cats: how many at once (a second one is rare). ramps: a stone ramp for the chariots now and then.
+    // chariots: how likely one is when somebody comes along the road. javelins: their riders throw. mummies: how many at once.
+    // holes: [least, most] road between two of them, in px; alone: Squiggly isn't there to bridge them.
     // calm: a roomier level: how much longer between waves, how many at once on foot, and how many of everything
-    13: { name: 'Pyramid Scheme', theme: 'day', desert: true, pick: 'all', lizards: true, lizardCap: 1, watch: 0, walkers: true, cats: 2, ramps: true, calm: { wait: 1.5, walkers: 2, most: 6 }, goal: 12, par: 95, track: 'desert' },
+    13: { name: 'Pyramid Scheme', theme: 'day', desert: true, pick: 'all', lizards: true, lizardCap: 1, watch: 0, walkers: true, cats: 1, ramps: true, chariots: 0.2, calm: { wait: 1.5, walkers: 2, most: 6 }, goal: 12, par: 95, track: 'desert' },
     14: { name: 'Queen of the Nile', theme: 'dusk', desert: true, pick: 'all', boss: 'sphynx', par: 150, track: 'sphynx' },
+    15: { name: 'Under Wraps', theme: 'night', desert: true, pick: 'all', lizards: true, lizardCap: 1, watch: 1, walkers: true, chariots: 0.2, javelins: true, mummies: 2, calm: { wait: 1.4, walkers: 2, most: 7 }, goal: 12, par: 100, track: 'memories' },
+    16: { name: 'Snakes on a Lane', theme: 'day', desert: true, pick: 'all', holes: [900, 1500], snakes: ['viper', 'asp', 'cobra'], walkers: true, chariots: 0, cats: 1, calm: { wait: 1.45, walkers: 1, most: 7 }, cross: 'ROAD', survive: 80, noMail: true, par: 85, track: 'desert' },
+    17: { name: 'Dead Letter Night', theme: 'night', desert: true, pick: 'all', holes: [1300, 2100], alone: true, snakes: ['cobra', 'viper', 'asp'], walkers: true, chariots: 0.25, javelins: true, ramps: true, cats: 1, mummies: 1, calm: { wait: 1.25, walkers: 2, most: 8 }, survive: 90, noMail: true, par: 95, track: 'behind' },
 };
 // mail needed to clear a level (0 = survival / boss)
 export const levelGoals = Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v.goal || 0]));

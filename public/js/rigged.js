@@ -28,7 +28,7 @@ export const RIGGED = {
     // the bosses of levels 6 and 12
     postmaster: { later: true }, komodzilla: { later: true },
     // the desert's: Egyptian lizards, what they ride, the cats and their queen
-    pharaoh: { later: true }, priest: { later: true }, guard: { later: true }, scribe: { later: true }, porter: { later: true }, horse: { later: true }, camel: { later: true },
+    pharaoh: { later: true }, priest: { later: true }, guard: { later: true }, scribe: { later: true }, porter: { later: true }, mummytall: { later: true }, mummyround: { later: true }, horse: { later: true }, camel: { later: true },
     catblack: { v: 2, later: true }, catspot: { v: 2, later: true }, catginger: { v: 2, later: true }, sphynx: { later: true },
 };
 const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);   // the files face +z, the game's cast +x

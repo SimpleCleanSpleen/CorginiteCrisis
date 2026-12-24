@@ -891,9 +891,10 @@ const CARRIERS = {
     guard: { rate: 1.2, arms: { F: [0.55, 1.0], N: [0.35, 1.2] }, bare: true },
     scribe: { rate: 1.2, arms: { N: [0.5, 1.1] }, bare: true },
     porter: { rate: 1.1, bare: true },
+    mummytall: { rate: 1, bare: true }, mummyround: { rate: 1.1, bare: true },
 };
 // how tall each is, next to the others
-const STATURE = { pete: 0.94, carla: 1, sam: 1, rita: 1.03, pablo: 0.9, lizard: 1, clerk: 0.93, bruiser: 0.95, chameleon: 1.06, bosslady: 1, pharaoh: 1.02, priest: 1, guard: 1.05, scribe: 0.95, porter: 0.95 };
+const STATURE = { pete: 0.94, carla: 1, sam: 1, rita: 1.03, pablo: 0.9, lizard: 1, clerk: 0.93, bruiser: 0.95, chameleon: 1.06, bosslady: 1, pharaoh: 1.02, priest: 1, guard: 1.05, scribe: 0.95, porter: 0.95, mummytall: 1.1, mummyround: 0.86 };
 let badgeMat = null, logoMat = null;
 const MX = 'mixamorig';
 function dressCarrier(root, o, lz, usual) {
@@ -980,7 +981,8 @@ function dressCarrier(root, o, lz, usual) {
             hips.position.y = 84;
             r.pose(dt, turns, 'climb', (u.climbRate == null ? 0.7 : u.climbRate) * r.length('climb'));
             u.climbSurge = r.surge(); u.climbSway = 0;      // (it sways by itself)
-        } else r.pose(dt, turns, walking ? 'walk' : null, over == null ? def.rate : r.stride('walk', over, dt, WALK), held);
+        } else if (root.userData.act) r.pose(dt, turns, root.userData.act.clip, root.userData.act.rate || 1, null, null, true);     // (one of its own moves, once through)
+        else r.pose(dt, turns, walking ? 'walk' : null, over == null ? def.rate : r.stride('walk', over, dt, WALK), held);
     };
 }
 // the lizard's scales in another colour: only the light teal of the skin changes
@@ -1171,14 +1173,14 @@ export function buildWalker(idx, lizardIdx, costume) {
     const root = new THREE.Group();
     let lz = lizardIdx != null ? LIZARD_SKINS[lizardIdx % LIZARD_SKINS.length] : null;
     const egypt = costume === 'egypt' && lz;
-    const hooded = costume === 'hooded' && lz;
+    const hooded = costume === 'hooded' && lz, mummy = costume === 'mummy' && lz;
     if (hooded) {
         const robe = HOOD_ROBES[idx % HOOD_ROBES.length];
         lz = Object.assign({}, lz, { eye: 0xFF4A2A });                     // eyes glow red under the hood
         o = Object.assign({}, o, { model: null, shirt: robe, pants: robe, sleeve: 'long', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0, slim: false });
     }
     if (costume === 'king' && hasRig('komodzilla')) { lz = KING_SKIN; o = Object.assign({}, o, { bag: null, hat: null, prop: null }); }
-    const human = egypt ? egyptLizard(idx, lz, EGYPT_OUTFITS[idx % EGYPT_OUTFITS.length], 'walk')
+    const human = mummy ? mummyLizard(idx, lz) : egypt ? egyptLizard(idx, lz, EGYPT_OUTFITS[idx % EGYPT_OUTFITS.length], 'walk')
         : buildHuman(o, { pose: 'walk', lizard: lz, keepHat: lz && idx % 2 === 0 });
     if (hooded) { human.userData.skin = lz.skin; human.userData.blinkOff = idx * 1.3; }
     if (hooded) dressHooded(human, HOOD_ROLES[idx % HOOD_ROLES.length], o.shirt, 22);
@@ -1197,7 +1199,7 @@ export function buildWalker(idx, lizardIdx, costume) {
     // climbing: climbRate in (rounds a second), climbSurge / climbSway out; climbTravel: how far a round goes
     const u = root.userData, hu = human.userData;
     u.climbTravel = (hu.climbTravel || 0) * holder.scale.x;
-    u.update = (dt, state) => { const over = hu.stepped = stepped(root); hu.climbRate = u.climbRate; hu.update(dt, state || 'walk'); u.climbSurge = hu.climbSurge; u.climbSway = hu.climbSway; if (roll && (!state || state === 'walk')) { roll(dt, over); if (grab) unsquashed(root, grab); } if (carry) unsquashed(root, carry); };
+    u.update = (dt, state) => { const over = hu.stepped = stepped(root); hu.climbRate = u.climbRate; hu.act = u.act; hu.update(dt, state || 'walk'); u.climbSurge = hu.climbSurge; u.climbSway = hu.climbSway; if (roll && (!state || state === 'walk')) { roll(dt, over); if (grab) unsquashed(root, grab); } if (carry) unsquashed(root, carry); };
     addOutlines(root);
     return root;
 }
@@ -1237,6 +1239,14 @@ function egyptLizard(idx, lz, outfit, pose) {
     const human = buildHuman(o, { pose, lizard: lz });
     if (made) giveProps(human, outfit); else dressEgyptian(human, outfit, o.slim ? 19 : 22);
     return human;
+}
+// The mummies: a tall one and a round one, in old bandages (mummies.js throws them about).
+// Without the models they're bare lizards in a few linen bands. userData.act: { clip: 'cast' | 'fling', rate }
+export const MUMMIES = ['mummytall', 'mummyround'];
+function mummyLizard(idx, lz) {
+    const id = MUMMIES[idx % MUMMIES.length], made = hasRig(id);
+    const o = Object.assign({}, WALKERS[0], { model: made ? id : null, outfit: made ? id : null, shirt: EG.linen, pants: EG.linen, sleeve: 'long', tie: null, collar: null, bag: null, hat: null, prop: null, belly: 0, slim: idx % 2 === 0 });
+    return buildHuman(o, { pose: 'walk', lizard: lz });
 }
 // what each of the Meshy Egyptians carries, all in the game's units with the hand at 0
 function giveProps(human, kind) {

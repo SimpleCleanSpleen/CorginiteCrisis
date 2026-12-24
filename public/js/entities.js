@@ -327,7 +327,7 @@ export class Obstacle {
         const c = G.corg;
         if (this.aim == null) {
             this.aim = -1;
-            this.throws = !this.ramp && Math.random() < 0.75;
+            this.throws = !this.ramp && !!G.levelCfg().javelins && Math.random() < 0.75;
         }
         if (this.throws && this.aim < 0 && G.gameState === 'PLAY' && c) {
             const m = this.x + this.w / 2, far = m - (c.x + c.w / 2);
@@ -1373,7 +1373,7 @@ export function updateBubbles(dtSec) {
         if (b.harmless) { b.sp.material.opacity = Math.min(1, b.life * 2.5); continue; }
         if (G.gameState === 'PLAY') {
             for (const o of G.obstacles) {
-                if (o.markedForDeletion || o.type === 'truck' || o.isCat && o.pit || (o.type === 'drone' && o.isFalling)) continue;
+                if (o.markedForDeletion || o.type === 'truck' || o.isCat && o.pit || (o.type === 'drone' && o.isFalling && !o.flung)) continue;
                 if (colliderect({ x: b.x, y: b.y, w: b.w, h: b.h }, o.getRect())) {
                     o.kill();
                     if (G.playMode === 'TUTORIAL' && G.currentTutType === 'bellashout') { G.tutProgress++; G.tutorialProgressHUD.innerText = G.tutProgress + '/' + G.tutGoal; }
@@ -1399,7 +1399,7 @@ export function spawnBoo(hero) {
     boo = { x: hero.x + hero.w / 2, y: hero.y + hero.h / 2, R: hero.w * BOO_REACH, t: 0.12 };
     let hits = 0;
     for (const o of [...G.obstacles]) {
-        if (o.markedForDeletion || o.isFalling || o.pit || o.step || o === hero.ridingDrone || ['truck', 'van', 'beam'].includes(o.type)) continue;
+        if (o.markedForDeletion || o.isFalling && !o.flung || o.pit || o.step || o === hero.ridingDrone || ['truck', 'van', 'beam'].includes(o.type)) continue;
         if (!inBoo(boo, o.getRect())) continue;
         o.kill();
         hits++;
