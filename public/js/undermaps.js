@@ -194,16 +194,16 @@ class UnderMap extends Overworld {
         this.activeGroup = this.pack;
         for (const d of Object.values(this.dogs)) d.w.visible = this.pack.members.includes(d);
         const idx = (id) => this.nodes.findIndex(n => n.id === id);
-        const at = Math.max(0, idx(opts.at)), to = idx(opts.walkTo);
-        this.target = at;
-        this.placeGroup(this.pack, this.nodes[at].key);
-        if (to >= 0 && to !== at) this.walkTo(to, true);
+        this.progress = u.progress || 0;
+        this.near = -1;
+        this.setGates(opts);
+        this.placeGroup(this.pack, this.nodes[Math.max(0, idx(opts.at))].key);
         this.wake();
     }
     update(dt) {
         const t = this.t += dt;
         this.updateGroup(this.pack, dt);
-        this.updatePad();
+        this.lookAround();
         if (this.ferret.visible && this.ferret.userData.update) this.ferret.userData.update(dt, 'idle');
         this.updateStops();
         // the lake drifts, and its bubbles come and go
@@ -269,6 +269,7 @@ export class CaveMap extends UnderMap {
             east: [[-240, -450], [250, -950], [1100, -1200], [2100, -1250], [3100, -900], [3650, -200], [3550, 600], [2900, 1100], [1900, 1250], [800, 1150], [0, 950], [-280, 300]],
         };
     }
+    get barriers() { return []; }
     get area() { return [-3700, 3900, -2300, 1500]; }
     get view() { return [-2300, 2700, -420, 330]; }
     get look() {
@@ -383,6 +384,7 @@ export class HellMap extends UnderMap {
             temple: [[2680, -700], [3050, -1500], [3900, -1700], [4600, -1200], [4700, -400], [4250, 220], [3400, 350], [2800, 60]],
         };
     }
+    get barriers() { return []; }
     get area() { return [-3900, 4900, -2200, 1900]; }
     get view() { return [-2600, 3500, -420, 780]; }
     get look() {

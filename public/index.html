@@ -96,14 +96,11 @@
             </div>
             <button class="ui-box menu-btn primary" id="mc-play">PLAY ▶</button>
         </div>
-        <!-- touch screens: arrows to walk the path even when the next stop is off screen -->
-        <div id="map-pad">
-            <button class="ui-box menu-btn" data-move="up" aria-label="Up the fork">▲</button>
-            <button class="ui-box menu-btn" data-move="back" aria-label="Back">◀</button>
-            <button class="ui-box menu-btn" data-move="fwd" aria-label="Forward">▶</button>
-            <button class="ui-box menu-btn" data-move="down" aria-label="Down the fork">▼</button>
-        </div>
-        <div id="map-hint">◀ ▶ walk · ▲ ▼ at a fork · scroll to zoom · ENTER play · ESC back</div>
+        <!-- points at the next level while it's off the screen (tap it to walk there) -->
+        <button id="map-next" class="hidden" aria-label="Walk to the next level"><i>➤</i><b></b></button>
+        <!-- touch screens: a joystick to walk with -->
+        <div id="map-stick" aria-label="Walk"><div class="knob"></div></div>
+        <div id="map-hint">Arrows or WASD walk · click to walk there · scroll to zoom · ENTER play · ESC back</div>
     </div>
 
     <!-- the fade from one map to another -->
