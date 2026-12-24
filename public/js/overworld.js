@@ -538,7 +538,7 @@ export class Overworld {
             g.add(dec);
             addOutlines(g);
             top.userData.node = i; base.userData.node = i;
-            return { g, mat, r, top, base, drill, soon };
+            return { g, mat, r, top, base, dec, drill, soon };
         });
         // a ring that pulses round the node the pack is standing on
         this.ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 6, 40), noOutline(basic(0xFFF3C8, { transparent: true, opacity: 0.9 })));
@@ -1386,6 +1386,7 @@ export class Overworld {
             const p = this.pads[i];
             if (p.st && p.st.open && !p.st.cleared && !p.soon) p.top.position.y = 20 + Math.abs(Math.sin(t * 3 + i)) * 8;
             else p.top.position.y = 20;
+            p.dec.position.y = p.top.position.y + 9;        // its number rides up and down with it
         }
     }
     // the camera follows the pack from up high, behind and to the south, inside [west, east, north, south]
