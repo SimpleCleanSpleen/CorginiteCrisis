@@ -1,7 +1,7 @@
 // The overworld: a board-game map of the story for picking missions, in the
 // spirit of the old platformer world maps. The pack (every dog unlocked so far,
-// and Squiggly once he has joined) walks a dotted path from node to node in story
-// order: the city's four districts, the broken river bridge, The Weekly Galaxy,
+// and Squiggly once he has joined) roams freely over it, from mailbox to mailbox, one
+// for each level: the city's four districts, the broken river bridge, The Weekly Galaxy,
 // then the desert and the cave, which leads to the maps under the ground: the
 // crystal cave, and hell below it (undermaps.js, which builds on this class). Out
 // in the north-east sea is a bonus island: a cave, a lighthouse and one grey
@@ -14,9 +14,10 @@
 // the team crosses the bridge: the map shows them apart, and whichever node you
 // pick, the group it belongs to walks there. Once 12 is beaten Super Corg flies
 // over to the team on the desert side.
-// Controls: right walks on (in story order), left walks back; where the path
-// forks, up or down takes the branch that heads that way. The mouse wheel or a
-// pinch zooms; tap a stop to walk to it.
+// Parts of the map you haven't got to in the story are shut off (BARRIERS, and the hole in
+// the bridge), and open before your eyes when you come back from the level that clears them.
+// Controls: the arrows or WASD, a stick, or the on-screen joystick walk; tap a mailbox or any
+// spot to walk there. Next to a mailbox, its card comes up. The wheel or a pinch zooms.
 //
 // It has its own scene and camera; game.js renders it while gameState is 'MAP'.
 // game.js passes hooks:
@@ -36,13 +37,15 @@ import { glowMats, animated, nightOnly, LANDMARKS, BACKDROP_MID, MESHY_FRONT, ME
 import { buildLiner, buildFreighter, buildTugboat, buildBannerPlane, pickBannerLine, buildNewsChopper } from './vehicles3d.js';
 import { buildGiza, buildSphinx, buildObelisk, buildPalm, buildDune, buildMonument } from './desert3d.js';
 import { buildCrystalCluster } from './underworld3d.js';
+import { Roam, Barrier, MapStick, buildStop, seeThrough, peek } from './roam.js';
 import { sfx } from './sfx.js';
 
 export const LAND_Y = 40;          // top of the land (the sea is at 0)
 const DECK_Y = 130;         // the bridge deck
 const WATER = 0x6FA6B4;
-const SPEED = 560;          // how fast the pack walks, units a second
+const SPEED = 640;          // how fast the pack walks, units a second
 const GAP = 150;            // spacing between dogs in the line
+const REACH = 190;          // this close to a mailbox, its card comes up
 
 export function rng(seed) {
     let a = seed >>> 0;
@@ -123,8 +126,17 @@ const EDGES = [
     ['J', 'throw', [[640, -440]]], ['throw', '12'],
     ['E', '13', [[2250, 60]]], ['13', '14'], ['14', '15', [[2780, 2300]]], ['15', '16', [[3600, 3130]]], ['16', '17', [[4850, 2750]]], ['17', '18'], ['18', 'cave', [[5350, 720], [5800, 1100]]],
 ];
-// side branches (up or down takes them at a fork; right keeps to the main path)
-const BRANCHES = ['J-throw'];
+// What shuts off the parts of the map you haven't reached (roam.js). after: the level that opens it,
+// needs: the first stop behind it.
+// line: right across the land, from water to water or to another line; gate: where the road goes through.
+const BARRIERS = [
+    { id: 'sorting', after: 3, needs: 4, kind: 'post', gate: [-1235, -1900], line: [[-6300, -1800], [-4300, -2090], [-3300, -2010], [-2500, -1980], [-700, -1900]] },
+    { id: 'oldtown', after: 6, needs: 'herc', kind: 'post', gate: [-3810, -650], line: [[-6300, -740], [-2450, -650]] },
+    { id: 'longnight', after: 8, needs: 'allie', kind: 'post', gate: [-2450, 440], line: [[-700, -650], [-2450, -650], [-2450, 1400]] },
+    { id: 'river', after: 10, needs: 11, kind: 'post', gate: [430, 100], line: [[-700, -4700], [-700, -650], [-100, -250], [430, 100], [1250, 620]] },
+    { id: 'tombs', after: 14, needs: 15, kind: 'cat', gate: [2785, 2260], line: [[900, 2260], [3400, 2260], [3560, 1720], [4260, 620], [4260, -1000]] },
+    { id: 'cave', after: 18, needs: 'cave', kind: 'tomb', gate: [5520, 850], line: [[5520, -900], [5520, 1300], [5640, 2300], [7500, 2420]] },
+];
 // the bonus island: its cave, the grey stop you come out to, and the lighthouse
 const ISLE = { cave: [3350, -2700], out: [3335, -2530], stop: [3100, -1850], light: [4250, -2000] };
 const CORG_NODES = ['throw', '12'];     // Super Corg's own stops while he's away from the team
@@ -223,7 +235,9 @@ export class Overworld {
         this.anim = [];             // things with userData.update(dt)
         this.t = 0;
         const lists = [glowMats, animated, nightOnly], had = lists.map(l => l.length);
+        this.solids = [];           // what the dogs can't walk through: { x, z, hx, hz (half its size), h }
         this.build();
+        this.buildRoam();
         // the buildings signed up for the street's night lights and waving flags, which aren't for the
         // map: off those lists again, or they'd keep this whole map in memory after it's gone
         lists.forEach((l, i) => { l.length = had[i]; });
@@ -235,7 +249,7 @@ export class Overworld {
     get paths() {
         return { junctions: { ...JUNCTIONS, isleOut: ISLE.out, isleStop: ISLE.stop }, edges: EDGES.concat([['isleOut', 'isleStop']]),
             loose: ['isleOut'],         // the island's path isn't joined to the rest (yet)
-            branches: BRANCHES, road: 0xF4E4BE, dash: 0x6B4B44 };
+            branches: [], road: 0xF4E4BE, dash: 0x6B4B44 };
     }
     build() {
         this.coasts = {};
@@ -262,7 +276,7 @@ export class Overworld {
     }
     // the card, the buttons, and taps
     initHud() {
-        this.target = 0;
+        this.near = -1;             // the mailbox the pack is standing at
         this.hud = {
             root: document.getElementById('map-hud'), area: document.getElementById('map-area'), card: document.getElementById('map-card'),
             num: document.getElementById('mc-num'), name: document.getElementById('mc-name'), sub: document.getElementById('mc-sub'),
@@ -271,11 +285,15 @@ export class Overworld {
         this.gone = new AbortController();      // takes the button handlers away again (dispose)
         const until = { signal: this.gone.signal };
         if (this.hud.play) this.hud.play.addEventListener('click', () => this.confirm(), until);
-        // touch screens get arrow buttons (the next stop may be off screen, so there's nothing to tap)
-        this.padBtns = [...document.querySelectorAll('#map-pad [data-move]')];
-        for (const b of this.padBtns) b.addEventListener('click', (e) => { e.stopPropagation(); this.move(b.dataset.move); }, until);
+        this.hud.next = document.getElementById('map-next');
+        if (this.hud.next) this.hud.next.addEventListener('click', () => { if (this.active && this.nextStop >= 0) this.walkTo(this.nextStop); }, until);
+        this.stick = new MapStick(document.getElementById('map-stick'));
+        this.padStick = { x: 0, y: 0 };         // a controller's (game.js keeps it up to date)
+        this.held = new Set();                  // the arrow keys that are down
+        const WALK = { ArrowRight: 'r', KeyD: 'r', ArrowLeft: 'l', KeyA: 'l', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
+        this.onKey = (e) => { const k = WALK[e.code]; if (k) { if (e.type === 'keydown') this.held.add(e.code); else this.held.delete(e.code); } };
+        this.onBlur = () => this.held.clear();
         if (this.hud.root && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) this.hud.root.classList.add('touch');
-        this.padKey = '';
         const back = this.hud.back;
         if (back) back.addEventListener('click', () => { if (this.active) this.hooks.back(); }, until);
         this.ray = new THREE.Raycaster();
@@ -431,7 +449,6 @@ export class Overworld {
         const plan = this.paths;
         for (const [k, [x, z]] of Object.entries(plan.junctions)) this.pos[k] = new THREE.Vector3(x, this.groundY(x, z), z);
         this.edges = [];
-        this.adj = {};
         this.allPts = [];
         for (const [a, b, via, under] of plan.edges) {
             const ctrl = [this.pos[a], ...(via || []).map(([x, z]) => new THREE.Vector3(x, 0, z)), this.pos[b]].map(v => new THREE.Vector3(v.x, 0, v.z));
@@ -441,14 +458,7 @@ export class Overworld {
             const e = { a, b, pts, under: !!under, branch: plan.branches.includes(a + '-' + b) };
             this.edges.push(e);
             if (!under) this.allPts.push(...pts);
-            if (plan.loose.includes(a)) continue;
-            (this.adj[a] = this.adj[a] || []).push({ to: b, e, fwd: true });
-            (this.adj[b] = this.adj[b] || []).push({ to: a, e, fwd: false });
         }
-        // the way back to the start from every point
-        const root = this.nodes[0].key, q = [root];
-        this.parent = { [root]: null };
-        while (q.length) { const k = q.shift(); for (const n of this.adj[k] || []) if (!(n.to in this.parent)) { this.parent[n.to] = k; q.push(n.to); } }
         // draw them: a cream road with dark dashes (glowing embers underground)
         const road = [], dashes = [], dots = [];
         for (const e of this.edges) {
@@ -489,25 +499,6 @@ export class Overworld {
         dots.forEach((p, i) => { o.position.copy(p); o.rotation.set(0, 0, 0); o.scale.set(1, 0.4, 1); o.updateMatrix(); em.setMatrixAt(i, o.matrix); });
         this.scene.add(em);
     }
-    // the stops on the way from a to b (the paths are a tree, so there's one way)
-    keysBetween(a, b) {
-        const prev = { [a]: null }, q = [a];
-        while (q.length) { const k = q.shift(); if (k === b) break; for (const n of this.adj[k] || []) if (!(n.to in prev)) { prev[n.to] = k; q.push(n.to); } }
-        const out = [];
-        for (let k = b; k != null; k = prev[k]) out.unshift(k);
-        return out[0] === a ? out : [a];
-    }
-    // the points along the paths from a to b
-    ptsBetween(a, b) {
-        const keys = this.keysBetween(a, b), out = [this.pos[a].clone()];
-        for (let i = 0; i < keys.length - 1; i++) {
-            const n = this.adj[keys[i]].find(x => x.to === keys[i + 1]);
-            const P = n.fwd ? n.e.pts : n.e.pts.slice().reverse();
-            for (let j = 1; j < P.length; j++) out.push(P[j].clone());
-        }
-        return out;
-    }
-    lenOf(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += pts[i].distanceTo(pts[i - 1]); return L; }
     makeRoute(pts, from, to) {
         const cum = [0];
         for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
@@ -522,36 +513,78 @@ export class Overworld {
         return r.pts[lo].clone().lerp(r.pts[hi], (s - r.cum[lo]) / span);
     }
 
+    // ------------------------------------------------------------ where you can walk
+    get barriers() { return BARRIERS; }
+    merge(root) { return bake(root); }
+    buildRoam() {
+        this.roam = new Roam(this);
+        this.gates = this.barriers.map(d => new Barrier(this, d));
+        for (const g of this.gates) { g.build(); this.roam.barriers.push(g); }
+        // the bridge, till the hole is planked over
+        this.roam.holes.push((x, z) => { const b = bridgeT(x, z); return this.planks && !this.planks.visible && b.d < 120 && b.t > BR_GAP[0] - 0.05 && b.t < BR_GAP[1] + 0.05; });
+        // and Bella's cage, while she's in it
+        this.roam.holes.push((x, z) => !!this.cage && this.cage.g.visible && Math.hypot(x - this.cageAt[0], z - this.cageAt[1]) < 165);
+        this.roam.refresh();
+    }
     buildPads() {
         this.pads = this.nodes.map((n, i) => {
             const drill = DRILL_IDS.includes(n.id), soon = !!this.hooks.info(n.id).soon;
             const g = G(this.scene, n.v.x, n.v.y, n.v.z);
             const r = drill ? 54 : 78;
-            const mat = toon(0xA49A92, { unique: true });
-            const base = Cy(g, toon(0x6B4B44), r + 8, r + 12, 14, 0, 7, 0, 28);
-            const top = Cy(g, mat, r, r + 4, 16, 0, 20, 0, 28);
             const label = n.label ? n.label : n.id === 'train' ? '★' : drill ? { bella: '3.5', herc: '6.5', allie: '8.5', throw: '11.5' }[n.id] : String(n.id);
             const tex = textTex(label, 256, '#FFF8EA', '#5E2C2C');
-            const dec = new THREE.Mesh(new THREE.PlaneGeometry(r * 1.6, r * 1.6), noOutline(basic(0xffffff, { map: tex, transparent: true, depthWrite: false })));
-            dec.rotation.x = -Math.PI / 2;
-            dec.position.y = 29;
-            g.add(dec);
-            addOutlines(g);
-            top.userData.node = i; base.userData.node = i;
-            return { g, mat, r, top, base, dec, drill, soon };
+            const way = !!n.label;       // (a way to another map: a round stone in the ground, not a mailbox)
+            if (way) {
+                const mat = toon(0xA49A92, { unique: true });
+                const base = Cy(g, toon(0x6B4B44), r + 8, r + 12, 14, 0, 7, 0, 28), top = Cy(g, mat, r, r + 4, 16, 0, 20, 0, 28);
+                const dec = new THREE.Mesh(new THREE.PlaneGeometry(r * 1.6, r * 1.6), noOutline(basic(0xffffff, { map: tex, transparent: true, depthWrite: false })));
+                dec.rotation.x = -Math.PI / 2;
+                dec.position.y = 29;
+                g.add(dec);
+                addOutlines(g);
+                top.userData.node = base.userData.node = i;
+                return { g, r, drill, soon, way, hits: [top, base], mat, box: null };
+            }
+            // beside the road, on whichever side has the most room (further north, so the dogs don't stand in front of it)
+            const deck = this.bridgeAt && this.bridgeAt(n.v.x, n.v.z);
+            let at = [0, -104], most = -1;
+            if (deck) at = [0, -40];
+            else for (const a of [0, 0.5, -0.5, 1, -1, 1.4, -1.4]) {
+                const x = Math.sin(a) * 112, z = -Math.cos(a) * 104;
+                let room = 90 - Math.abs(a) * 8;
+                for (const p of this.allPts) room = Math.min(room, Math.hypot(p.x - n.v.x - x, p.z - n.v.z - z) - Math.abs(a) * 8);
+                if (room > most) { most = room; at = [x, z]; }
+            }
+            const box = buildStop(tex, drill);
+            box.g.position.set(at[0], 0, at[1]);
+            g.add(box.g);
+            const spot = new THREE.Mesh(new THREE.CircleGeometry(r, 32), noOutline(basic(0xFFF3C8, { transparent: true, opacity: 0.4, depthWrite: false })));
+            spot.rotation.x = -Math.PI / 2; spot.position.y = 6;
+            g.add(spot);
+            if (!deck) this.solids.push({ x: n.v.x + at[0], z: n.v.z + at[1], hx: 14, hz: 14, h: 150 });
+            const hits = [];
+            box.g.traverse(o => { if (o.isMesh && !o.userData.isHull) { o.userData.node = i; hits.push(o); } });
+            return { g, r, drill, soon, way, hits, box, spot };
         });
         // a ring that pulses round the node the pack is standing on
         this.ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 6, 40), noOutline(basic(0xFFF3C8, { transparent: true, opacity: 0.9 })));
         this.ring.rotation.x = -Math.PI / 2;
         this.scene.add(this.ring);
+        // and an arrow bobbing over the next one to do
+        this.arrow = new THREE.Group();
+        const pt = Co(this.arrow, 0xE8B84A, 34, 58, 0, 0, 0, 4); pt.rotation.x = Math.PI;
+        B(this.arrow, 0xE8B84A, 26, 40, 26, 0, 44, 0);
+        addOutlines(this.arrow);
+        this.scene.add(this.arrow);
     }
+    bridgeAt(x, z) { const b = bridgeT(x, z); return b.d < 90 && b.t > 0.05 && b.t < 0.95; }
     refreshPads() {
         const MEDAL = { gold: 0xE8B84A, silver: 0xCBD0D6, bronze: 0xC98A5A };
         this.nodes.forEach((n, i) => {
             const st = this.hooks.info(n.id), pad = this.pads[i];
             pad.st = st;
             const c = pad.soon ? 0x8E8290 : !st.open ? 0xA49A92 : st.cleared ? (pad.drill ? 0x7FB09D : (MEDAL[st.medal] || 0xE8B84A)) : pad.drill ? 0x5E9C8A : 0xD9646B;
-            pad.mat.color.setHex(c);
+            if (pad.box) { pad.box.set(st, c); pad.spot.visible = !!st.open; } else pad.mat.color.setHex(c);
         });
     }
 
@@ -570,6 +603,8 @@ export class Overworld {
         (obj.userData.update || opts.live ? this.scene : this.statics).add(w);
         this.foot.push({ x, z, r: hw });
         if (obj.userData.update) this.anim.push(obj);
+        const k = opts.solid;       // (how much of it is in the way: a palm is only its trunk)
+        if (k !== 0) this.solids.push({ x, z, hx: k ? k : sz.x * 0.46, hz: k ? k : sz.z * 0.46, h: sz.y });
         return w;
     }
     // the tallest a thing hw wide can be at x, z without hiding the path behind it
@@ -676,8 +711,8 @@ export class Overworld {
             if ([[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]].some(([dx, dz]) => this.onLand(x + dx, z + dz) !== 'desert') || this.nearPath(x, z, R + 80)) continue;
             if (this.nodes.some(k => Math.hypot(k.p[0] - x, k.p[1] - z) < R + 130) || this.foot.some(f => Math.hypot(f.x - x, f.z - z) < f.r + R)) continue;
             if (Math.hypot(x - CAVE[0], z - CAVE[1]) < 420) continue;
-            if (d) this.place(buildDune(300, 60), x, z, { w: 300, y: LAND_Y - 20 });
-            else this.place(buildPalm(200 + r() * 80, (r() - 0.5) * 0.3), x, z, { h: 200 + r() * 50 });
+            if (d) this.place(buildDune(300, 60), x, z, { w: 300, y: LAND_Y - 20, solid: 90 });
+            else this.place(buildPalm(200 + r() * 80, (r() - 0.5) * 0.3), x, z, { h: 200 + r() * 50, solid: 14 });
             n++;
         }
     }
@@ -790,7 +825,10 @@ export class Overworld {
     // merge everything in this.statics (the city blocks, landmarks, trees, rocks) into
     // a few big meshes, one per material, so the map costs dozens of draw calls, not thousands
     bakeStatic() {
-        this.scene.add(bake(this.statics));
+        const all = bake(this.statics);
+        // (with a hole in it round the leader when it's in front of them)
+        for (const m of all.children) if (m.isMesh && !m.isSkinnedMesh) m.material = Array.isArray(m.material) ? m.material.map(seeThrough) : seeThrough(m.material);
+        this.scene.add(all);
         this.statics = null;
     }
     nearPath(x, z, d) {
@@ -823,6 +861,7 @@ export class Overworld {
             const w = fit(t, null, th);
             w.position.set(x, LAND_Y, z);
             this.statics.add(w);
+            this.solids.push({ x, z, hx: 10, hz: 10, h: th });
             this.foot.push({ x, z, r: 40 });
             n++;
         }
@@ -836,7 +875,8 @@ export class Overworld {
         this.unitBox = new THREE.BoxGeometry(1, 1, 1);
         const GAL = [120, -1800];
         const STEP = 235;
-        for (let gz = -3650; gz < 2700; gz += STEP) for (let gx = -5450; gx < 950; gx += STEP) {
+        for (let gz = -3650, row = 0; gz < 2700; gz += STEP, row++) for (let gx = -5450, col = 0; gx < 950; gx += STEP, col++) {
+            if (row % 3 === 2 || col % 4 === 3) continue;       // (streets, to walk down)
             const x = gx + (r() - 0.5) * 60, z = gz + (r() - 0.5) * 60;
             const w = [150, 190, 230][Math.floor(r() * 3)];
             if ([[0, 0], [w, 0], [-w, 0], [0, w], [0, -w]].some(([dx, dz]) => !inPoly(x + dx, z + dz, this.coasts.main))) continue;
@@ -861,6 +901,7 @@ export class Overworld {
             const g = this.genericBuilding(w, h, w * 0.85, r);
             g.position.set(x, LAND_Y, z);
             this.statics.add(g);
+            this.solids.push({ x, z, hx: w / 2 + 4, hz: w * 0.425 + 4, h });
             this.foot.push({ x, z, r: w * 0.6 });
         }
     }
@@ -1024,11 +1065,13 @@ export class Overworld {
         this.corg = { members: this.split ? [this.dogs.corgi] : [], route: null };
         this.groups = this.split ? [this.pack, this.corg] : [this.pack];
         for (const d of Object.values(this.dogs)) d.w.visible = this.groups.some(g => g.members.includes(d));
+        this.setGates(opts);
         const home = (g) => g === this.corg ? 'throw' : p === 11 ? 'E' : '11';
         const idx = (id) => this.nodes.findIndex(n => n.id === id);
-        const at = Math.max(0, idx(opts.at)), to = idx(opts.walkTo);
-        const atKey = this.nodes[at].key;
-        this.target = at;
+        const at = Math.max(0, idx(opts.at)), to = idx(opts.walkTo), atKey = this.nodes[at].key;
+        this.near = -1;
+        // you're the group that the next level belongs to; the other one waits where it is
+        this.activeGroup = this.ownerOf(this.nodes[to >= 0 ? to : at].id);
         if (!this.split) this.placeGroup(this.pack, atKey);
         else {
             const own = this.ownerOf(this.nodes[at].id), other = own === this.pack ? this.corg : this.pack;
@@ -1036,12 +1079,7 @@ export class Overworld {
             // just back from level 10, Super Corg was still with the team: he sets off from here
             const wasTogether = to >= 0 && p === 10;
             this.placeGroup(other, wasTogether ? atKey : home(other));
-        }
-        this.activeGroup = this.ownerOf(this.nodes[at].id);
-        if (to >= 0 && to !== at) {
-            this.walkTo(to, true);
-            // and the other group heads to where it waits
-            if (this.split) { const other = this.ownerOf(this.nodes[to].id) === this.pack ? this.corg : this.pack; if (other.at !== home(other)) this.send(other, home(other)); }
+            for (const g of [own, other]) if (g !== this.activeGroup && g.at !== home(g)) this.send(g, this.pos[home(g)]);
         }
         this.wake();
         // just after level 12: Super Corg flies over from the tower to join the team
@@ -1060,12 +1098,31 @@ export class Overworld {
         if (u.allie) team.push(this.dogs.allie);
         return team;
     }
+    // which barriers are open. Back from the level that opens one, you see it happen
+    setGates(opts) {
+        this.show = null;
+        for (const g of this.gates) {
+            const st = this.hooks.info(g.needs), open = st.open || this.progress >= g.after;
+            const show = open && opts.walkTo != null && opts.at === g.after && this.progress === g.after;
+            g.set(open, show ? 'show' : '');
+            if (show) { this.show = { g, t: -0.7 }; g.t = -1; g.pose(0); }
+        }
+        this.roam.refresh();
+    }
     // the card, the camera and the controls, once everyone is in place
     wake() {
         this.snapCamera = true;
-        if (!this.activeGroup.route) this.showCard(); else this.hideCard();
+        // the next one to do: the first open level that isn't beaten
+        const todo = (i) => { const n = this.nodes[i], st = this.pads[i].st; return st && st.open && !st.cleared && !st.soon && !this.pads[i].way && (!this.pads[i].drill || n.id === 'train'); };
+        this.nextStop = this.nodes.findIndex((n, i) => todo(i));
+        this.hideCard();
+        this.lookAround();
+        this.held.clear();
         if (this.hud.root) this.hud.root.style.display = 'block';
         if (this.hud.back) this.hud.back.textContent = this.backLabel;
+        window.addEventListener('keydown', this.onKey);
+        window.addEventListener('keyup', this.onKey);
+        window.addEventListener('blur', this.onBlur);
         window.addEventListener('pointerdown', this.onDown);
         window.addEventListener('pointermove', this.onMove);
         window.addEventListener('pointerup', this.onUp);
@@ -1075,6 +1132,12 @@ export class Overworld {
     leave() {
         this.active = false;
         if (this.hud.root) this.hud.root.style.display = 'none';
+        window.removeEventListener('keydown', this.onKey);
+        window.removeEventListener('keyup', this.onKey);
+        window.removeEventListener('blur', this.onBlur);
+        this.held.clear();
+        this.stick.rest();
+        peek.value.w = 0;
         window.removeEventListener('pointerdown', this.onDown);
         window.removeEventListener('pointermove', this.onMove);
         window.removeEventListener('pointerup', this.onUp);
@@ -1083,133 +1146,79 @@ export class Overworld {
         this.touches.clear();
     }
     ownerOf(id) { return this.split && CORG_NODES.includes(String(id)) ? this.corg : this.pack; }
-    // stand a group on a stop, the rest of the line trailing back along the path behind it
+    // stand a group at a stop, the rest of the line trailing back the way they'd have come
     placeGroup(g, key) {
+        const p = this.pos[key], [x, z] = this.roam.settle(p.x, p.z);
         g.at = key; g.route = null;
-        g.pos = this.pos[key].clone();
-        const ni = this.nodes.findIndex(n => n.key === key);
-        const back = key === 'E' ? '11' : key === 'J' ? '10' : this.nodes[ni > 0 ? ni - 1 : 1].key;
-        const r = this.makeRoute(this.ptsBetween(key, back));
+        g.pos = new THREE.Vector3(x, this.footing(x, z), z);
+        const ni = this.idxOf(key), back = this.pos[key === 'E' ? '11' : this.nodes[ni > 0 ? ni - 1 : 1].key];
+        const way = this.roam.way([x, z], [back.x, back.z], true) || [[x, z]];
+        const r = this.makeRoute(this.ground(way), 0, 0);
         g.trail = [];
         for (let j = 0; j < 200; j++) g.trail.push(this.routeAt(r, j * 8));
         for (const d of g.members) d.prev.set(0, 0, 0);
     }
-    // walk a group to a stop (from wherever it is, even mid-walk)
-    send(g, key) {
-        const r = g.route;
-        if (!r) {
-            if (g.at === key) return;
-            g.route = this.makeRoute(this.ptsBetween(g.at, key), g.at, key);
-            return;
+    // (dogs stand a little above the ground, on the road's surface)
+    footing(x, z) { return this.groundY(x, z) + 3; }
+    // corners of a way, as points every 20 or so, at the height of the ground
+    ground(way) {
+        const out = [];
+        for (let i = 0; i < way.length; i++) {
+            const [x, z] = way[i], [px, pz] = way[Math.max(0, i - 1)], n = Math.max(1, Math.ceil(Math.hypot(x - px, z - pz) / 20));
+            for (let k = i ? 1 : n; k <= n; k++) { const qx = px + (x - px) * k / n, qz = pz + (z - pz) * k / n; out.push(new THREE.Vector3(qx, this.footing(qx, qz), qz)); }
         }
-        if (r.to === key) return;
-        // carry on and come round from where it was heading, or turn back: whichever is shorter
-        const ahead = (r.len - r.s) + this.lenOf(this.ptsBetween(r.to, key));
-        const back = r.from ? r.s + this.lenOf(this.ptsBetween(r.from, key)) : Infinity;
-        if (ahead <= back) {
-            const s0 = r.s, from = r.from;
-            g.route = this.makeRoute(r.pts.concat(this.ptsBetween(r.to, key).slice(1)), from, key);
-            g.route.s = s0;
-        } else {
-            const here = this.routeAt(r, r.s), done = [here];
-            for (let i = r.cum.length - 1; i >= 0; i--) if (r.cum[i] < r.s) done.push(r.pts[i].clone());
-            g.route = this.makeRoute(done.concat(this.ptsBetween(r.from, key).slice(1)), null, key);
-        }
+        return out;
+    }
+    // walk a group to a place, round whatever's in the way (or as near as it can get)
+    send(g, v) {
+        const way = this.roam.way([g.pos.x, g.pos.z], [v.x, v.z], true);
+        if (!way || way.length < 2) return false;
+        g.route = this.makeRoute(this.ground(way), 0, 0);
+        return true;
     }
 
     // ------------------------------------------------------------ moving about
     open(i) { const p = this.pads[i]; return !!(p && p.st && p.st.open); }
     idxOf(key) { return this.nodes.findIndex(n => n.key === key); }
-    // walk to stop j, as far as the stops on the way are open
-    walkTo(j, force) {
-        if (j < 0 || j >= this.nodes.length) return false;
-        if (!force) {
-            const keys = this.keysBetween(this.nodes[this.target].key, this.nodes[j].key);
-            for (let i = 1; i < keys.length; i++) {
-                const k = this.idxOf(keys[i]);
-                if (k >= 0 && !this.open(k)) { j = -1; for (let b = i - 1; b >= 0 && j < 0; b--) j = this.idxOf(keys[b]); break; }
-            }
-        }
-        if (j < 0 || (j === this.target && !force)) return false;
-        this.target = j;
-        const g = this.ownerOf(this.nodes[j].id);
-        this.activeGroup = g;
-        this.send(g, this.nodes[j].key);
-        if (g.route) this.hideCard(); else this.showCard();
-        return true;
+    // walk to stop j (tapped, or picked with the NEXT button)
+    walkTo(j) {
+        const n = this.nodes[j];
+        if (!n || this.show) return false;
+        return this.send(this.activeGroup, n.v);
     }
-    // the next stops on from a stop (away from the start), each with whether it's down a side branch
-    nextStops(key) {
-        const out = [], walk = (k, from, branch) => {
-            for (const n of this.adj[k] || []) {
-                if (n.to === from || n.to === this.parent[k]) continue;
-                const br = branch || n.e.branch;
-                if (this.idxOf(n.to) >= 0) out.push({ key: n.to, branch: br });
-                else walk(n.to, k, br);
-            }
-        };
-        walk(key, null, false);
-        return out;
+    // what the player is steering with, if anything: { x, z }, no longer than 1
+    steer() {
+        const h = this.held, on = (a, b) => h.has(a) || h.has(b);
+        let x = (on('ArrowRight', 'KeyD') ? 1 : 0) - (on('ArrowLeft', 'KeyA') ? 1 : 0), z = (on('ArrowDown', 'KeyS') ? 1 : 0) - (on('ArrowUp', 'KeyW') ? 1 : 0);
+        if (!x && !z) for (const s of [this.stick.value, this.padStick]) if (Math.hypot(s.x, s.y) > 0.15) { x = s.x; z = s.y; break; }
+        const d = Math.hypot(x, z);
+        return d < 0.15 ? null : d > 1 ? { x: x / d, z: z / d } : { x, z };
     }
-    prevStop(key) {
-        for (let k = this.parent[key]; k != null; k = this.parent[k]) if (this.idxOf(k) >= 0) return k;
-        return null;
-    }
-    // kind: 'fwd' (right), 'back' (left), 'up', 'down' (take a fork, or walk on if the path heads that way)
-    move(kind) {
-        if (!this.active) return;
-        const t = this.moveTarget(kind);
-        if (!t) return;
-        if (t.locked) { this.bump = 0.3; return; }
-        this.walkTo(t.j);
-    }
-    // where a move would go from the stop the pack is heading for: { j, locked }, or null
-    moveTarget(kind) {
-        const cur = this.nodes[this.target].key;
-        let to = null;
-        if (kind === 'back') to = this.prevStop(cur);
-        else {
-            const nx = this.nextStops(cur);
-            if (!nx.length) return null;
-            if (kind === 'fwd') to = (nx.find(n => !n.branch) || nx[0]).key;
-            else {
-                const z0 = this.pos[cur].z, sign = kind === 'up' ? -1 : 1;
-                const pick = nx.slice().sort((a, b) => sign * (this.pos[b.key].z - this.pos[a.key].z))[0];
-                if (nx.length > 1 || sign * (this.pos[pick.key].z - z0) > 0) to = pick.key;
-            }
-        }
-        if (to == null) return null;
-        const j = this.idxOf(to);
-        return { j, locked: kind !== 'back' && !this.open(j) };
-    }
-    // the touch arrows: hidden where there's no path that way, dimmed when it's locked
-    updatePad() {
-        if (!this.padBtns.length || !this.hud.root.classList.contains('touch')) return;
-        // up/down only show at a fork (elsewhere ▶ already walks on)
-        const fork = this.nextStops(this.nodes[this.target].key).length > 1;
-        const st = this.padBtns.map(b => {
-            const m = b.dataset.move, t = (m === 'up' || m === 'down') && !fork ? null : this.moveTarget(m);
-            return !t ? 'gone' : t.locked ? 'off' : '';
+    // which mailbox you're at, and what part of the map this is
+    lookAround() {
+        const p = this.activeGroup.pos;
+        let near = -1, nd = REACH, area = null, ad = Infinity;
+        this.nodes.forEach((n, i) => {
+            const d = Math.hypot(n.v.x - p.x, n.v.z - p.z);
+            if (d < nd) { nd = d; near = i; }
+            if (d < ad) { ad = d; area = n.area; }
         });
-        const k = st.join(',');
-        if (k === this.padKey) return;
-        this.padKey = k;
-        this.padBtns.forEach((b, i) => { b.classList.toggle('gone', st[i] === 'gone'); b.classList.toggle('off', st[i] === 'off'); });
+        if (this.hud.area && this.hud.area.textContent !== area) this.hud.area.textContent = area;
+        if (this.show) near = -1;           // (looking at something else just now)
+        if (near === this.near) return;
+        this.near = near;
+        if (near >= 0) { this.showCard(); if (!this.snapCamera && sfx.click) sfx.click(); } else this.hideCard();
     }
-    step(dir) { this.move(dir > 0 ? 'fwd' : 'back'); }
     zoomBy(k) { this.userZoom = Math.max(0.4, Math.min(2.6, this.userZoom * k)); }
     confirm() {
-        if (!this.active || this.activeGroup.route) return;
-        const n = this.nodes[this.target], st = this.pads[this.target].st;
+        if (!this.active || this.near < 0 || this.show) return;
+        const n = this.nodes[this.near], st = this.pads[this.near].st;
         if (!st || !st.open || st.soon) { this.bump = 0.3; return; }
         this.hooks.play(n.id);
     }
+    // (walking is in steer: it goes by which keys are down)
     key(code) {
-        if (code === 'ArrowRight' || code === 'KeyD') this.move('fwd');
-        else if (code === 'ArrowLeft' || code === 'KeyA') this.move('back');
-        else if (code === 'ArrowUp' || code === 'KeyW') this.move('up');
-        else if (code === 'ArrowDown' || code === 'KeyS') this.move('down');
-        else if (code === 'Equal' || code === 'NumpadAdd') this.zoomBy(1 / 1.2);
+        if (code === 'Equal' || code === 'NumpadAdd') this.zoomBy(1 / 1.2);
         else if (code === 'Minus' || code === 'NumpadSubtract') this.zoomBy(1.2);
         else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') this.confirm();
         else if (code === 'Escape' || code === 'Backspace') this.hooks.back();
@@ -1224,19 +1233,22 @@ export class Overworld {
         if (window.isPortraitDevice) { u = e.clientY - r.top; v = r.right - e.clientX; W = r.height; H = r.width; }
         else { u = e.clientX - r.left; v = e.clientY - r.top; W = r.width; H = r.height; }
         this.ray.setFromCamera(new THREE.Vector2(u / W * 2 - 1, -(v / H) * 2 + 1), this.camera);
-        const hits = this.ray.intersectObjects(this.pads.flatMap(p => [p.top, p.base]), false);
-        if (!hits.length) return;
-        const i = hits[0].object.userData.node;
-        if (i === this.target && !this.activeGroup.route) this.confirm();
-        else this.walkTo(i);
+        const hits = this.ray.intersectObjects(this.pads.flatMap(p => p.hits), false);
+        if (hits.length) {
+            const i = hits[0].object.userData.node;
+            if (i === this.near) this.confirm(); else this.walkTo(i);
+            return;
+        }
+        // anywhere else: walk there
+        const at = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAND_Y), new THREE.Vector3());
+        if (at && !this.show) this.send(this.activeGroup, at);
     }
 
     // ------------------------------------------------------------ the card at the bottom
     showCard() {
         const h = this.hud;
         if (!h.card) return;
-        const n = this.nodes[this.target], st = this.pads[this.target].st || this.hooks.info(n.id);
-        h.area.textContent = n.area;
+        const n = this.nodes[this.near], st = this.pads[this.near].st || this.hooks.info(n.id);
         h.num.textContent = st.num;
         h.num.className = 'mc-num' + (st.tag === 'BOSS' ? ' boss' : DRILL_IDS.includes(n.id) ? ' drill' : '');
         h.name.textContent = st.open || st.soon ? st.name : '???';
@@ -1250,15 +1262,17 @@ export class Overworld {
 
     // ------------------------------------------------------------ every frame
     updateGroup(g, dt) {
-        if (g.route) {
+        const go = g === this.activeGroup && !this.show && !this.fly ? this.steer() : null;
+        if (go) {
+            g.route = null;
+            const [x, z] = this.roam.step(g.pos.x, g.pos.z, go.x * SPEED * dt, go.z * SPEED * dt);
+            g.pos = new THREE.Vector3(x, this.footing(x, z), z);
+        } else if (g.route) {
             const r = g.route;
             // long trips speed up, so even walking the whole map takes a few seconds
-            r.s = Math.min(r.len, r.s + Math.max(SPEED, (r.len - r.s) * 1.6) * dt);
+            r.s = Math.min(r.len, r.s + Math.min(1900, Math.max(SPEED, (r.len - r.s) * 1.2)) * dt);
             g.pos = this.routeAt(r, r.s);
-            if (r.s >= r.len) {
-                g.at = r.to; g.route = null;
-                if (g === this.activeGroup && g.at === this.nodes[this.target].key) { this.showCard(); if (sfx.click) sfx.click(); }
-            }
+            if (r.s >= r.len) g.route = null;
         }
         // the trail behind the leader, a point every 8 (filled in when it moves fast)
         for (let n = 0; n < 60 && g.pos.distanceTo(g.trail[0]) > 8; n++) g.trail.unshift(g.trail[0].clone().lerp(g.pos, 8 / g.pos.distanceTo(g.trail[0])));
@@ -1288,7 +1302,7 @@ export class Overworld {
         this.t += dt;
         const t = this.t;
         for (const g of this.groups) this.updateGroup(g, dt);
-        this.updatePad();
+        this.lookAround();
         if (this.ferret.visible && this.ferret.userData.update) this.ferret.userData.update(dt, 'idle');
         let lead = this.activeGroup.pos;
         // Super Corg's flight over to the team
@@ -1372,26 +1386,32 @@ export class Overworld {
             this.plane.userData.update(dt);
             if (this.plane.position.x > this.camLook.x + 4600) { this.plane.visible = false; this.planeWait = 16 + Math.random() * 12; }
         }
-        this.follow(lead, dt, [-3700, 5900, -2900, 3000]);
+        this.follow(lead, dt, [-4700, 6000, -3150, 3150]);
     }
     updateStops() {
         const t = this.t;
-        // the ring under the stop the cursor is on
-        const n = this.nodes[this.target], pad = this.pads[this.target];
-        this.ring.visible = !this.activeGroup.route;
-        this.ring.position.set(n.v.x, n.v.y + 26, n.v.z);
-        this.ring.scale.setScalar(pad.r + 18 + Math.sin(t * 5) * 6);
-        // a red open node pulses
-        for (let i = 0; i < this.pads.length; i++) {
-            const p = this.pads[i];
-            if (p.st && p.st.open && !p.st.cleared && !p.soon) p.top.position.y = 20 + Math.abs(Math.sin(t * 3 + i)) * 8;
-            else p.top.position.y = 20;
-            p.dec.position.y = p.top.position.y + 9;        // its number rides up and down with it
+        // the ring round the stop you're at, and the arrow over the next one
+        const pad = this.pads[this.near];
+        this.ring.visible = !!pad;
+        if (pad) {
+            const v = this.nodes[this.near].v;
+            this.ring.position.set(v.x, v.y + (pad.way ? 26 : 8), v.z);
+            this.ring.scale.setScalar(pad.r + 18 + Math.sin(t * 5) * 6);
         }
+        const nx = this.nodes[this.nextStop];
+        this.arrow.visible = !!nx && this.near !== this.nextStop;
+        if (nx) {
+            const b = this.pads[this.nextStop].box.g.position;
+            this.arrow.position.set(nx.v.x + b.x, nx.v.y + 300 + Math.abs(Math.sin(t * 3.2)) * 40, nx.v.z + b.z);
+            this.arrow.rotation.y = t * 1.6;
+        }
+        this.pads.forEach((p, i) => { if (p.box) p.box.update(t, i === this.near); });
     }
     // the camera follows the pack from up high, behind and to the south, inside [west, east, north, south]
     follow(lead, dt, [x0, x1, z0, z1]) {
         const t = this.t;
+        for (const g of this.gates) g.update(dt);
+        lead = this.watchGate(lead, dt);
         if (this.bump > 0) this.bump -= dt;
         const look = new THREE.Vector3(Math.max(x0, Math.min(x1, lead.x)), 0, Math.max(z0, Math.min(z1, lead.z - 60)));
         this.camLook.lerp(look, this.snapCamera ? 1 : 1 - Math.exp(-dt * 3));
@@ -1400,16 +1420,63 @@ export class Overworld {
         this.camera.position.set(this.camLook.x + shake, 1750 * z, this.camLook.z + 2150 * z);
         this.camera.lookAt(this.camLook);
     }
+    // a barrier opening: over there, wait for it to go, and back
+    watchGate(lead, dt) {
+        const w = this.show;
+        if (!w) return lead;
+        w.t += dt;
+        if (w.t > 0.8 && w.g.t < 0) { w.g.t = 0; if (sfx.dash) sfx.dash(); }
+        if (w.t > 4) { this.show = null; return lead; }
+        return w.t < 0 ? lead : new THREE.Vector3(w.g.gate[0], 0, w.g.gate[1] + 40);
+    }
+    // what's in front of the leader gets a hole in it (roam.js), so you can always see where you are
+    peep(renderer) {
+        const p = this.activeGroup.pos, eye = this.camera.position, v = peek.value;
+        const to = eye.clone().sub(p).normalize();
+        let hid = false;
+        for (let s = 30; s < 1500 && !hid; s += 25) {
+            const x = p.x + to.x * s, y = p.y + 45 + to.y * s, z = p.z + to.z * s;
+            for (const o of this.solids) if (y - LAND_Y < o.h && Math.abs(x - o.x) < o.hx + 40 && Math.abs(z - o.z) < o.hz + 8) { hid = true; break; }
+        }
+        const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+        this.peepR = (this.peepR || 0) + ((hid ? 1 : 0) - (this.peepR || 0)) * 0.14;
+        const c = p.clone(); c.y += 40;
+        const front = c.clone().addScaledVector(to, 90).project(this.camera), at = c.project(this.camera);
+        const up = p.clone(); up.y += 190; up.project(this.camera);
+        v.set((at.x * 0.5 + 0.5) * size.x, (at.y * 0.5 + 0.5) * size.y, front.z * 0.5 + 0.5, this.peepR * Math.abs(up.y - at.y) * size.y * 0.62);
+    }
+    // the button at the edge of the screen that points at the next level while it's out of sight
+    point() {
+        const el = this.hud.next, n = this.nodes[this.nextStop];
+        if (!el) return;
+        let out = null;
+        if (n && this.near !== this.nextStop && !this.show) {
+            const p = n.v.clone(); p.y += 100; p.project(this.camera);
+            if (Math.abs(p.x) > 0.97 || Math.abs(p.y) > 0.95) out = p;
+        }
+        el.classList.toggle('hidden', !out);
+        if (!out) return;
+        const k = Math.max(Math.abs(out.x) / 0.88, Math.abs(out.y) / 0.74);
+        el.style.left = (out.x / k * 50 + 50) + '%'; el.style.top = (50 - out.y / k * 50) + '%';
+        const turn = Math.round(Math.atan2(-out.y, out.x * this.camera.aspect) * 180 / Math.PI);
+        el.querySelector('i').style.transform = `rotate(${turn}deg)`;
+        const label = this.pads[this.nextStop].st.num;
+        if (el.dataset.n !== label) { el.dataset.n = label; el.querySelector('b').textContent = label; }
+    }
     render(renderer) {
         this.canvas = renderer.domElement;
         const sz = renderer.getSize(new THREE.Vector2());
         const aspect = sz.x / Math.max(1, sz.y);
         if (Math.abs(this.camera.aspect - aspect) > 1e-3) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
+        this.camera.updateMatrixWorld();
+        this.peep(renderer);
+        this.point();
         renderer.render(this.scene, this.camera);
     }
     dispose() {
         this.leave();
         this.gone.abort();
+        this.stick.dispose();
         // (a picture that something else still uses is simply sent to the graphics card again)
         this.scene.traverse(o => { for (const m of [].concat(o.material || [])) if (!m.userData.cached && m.map) m.map.dispose(); });
         disposeModel(this.scene);

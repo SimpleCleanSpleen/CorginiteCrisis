@@ -1820,12 +1820,8 @@ function pollGamepad(frameTime) {
     if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') { if (edge(3)) userAdvance(); return; } // top face button only
     if (gameState === 'PAUSE' && edge(9)) { goBack(); return; }
     if (gameState === 'MAP' && overworld) {
-        // d-pad / stick walks the path (held, it keeps walking): right on, left back, up / down at a fork;
-        // south plays, east or START goes back
-        const dir = right ? 'fwd' : left ? 'back' : up ? 'up' : down ? 'down' : '';
-        padRepeat -= frameTime;
-        if (dir && (dir !== padDir || padRepeat <= 0)) { padRepeat = dir !== padDir ? 380 : 200; overworld.move(dir); }
-        padDir = dir;
+        // d-pad / stick walks; south plays, east or START goes back
+        overworld.padStick = { x: pressed[14] ? -1 : pressed[15] ? 1 : ax, y: pressed[12] ? -1 : pressed[13] ? 1 : ay };
         if (edge(0)) overworld.confirm();
         else if (edge(1) || edge(9)) overworld.hooks.back();
         return;
