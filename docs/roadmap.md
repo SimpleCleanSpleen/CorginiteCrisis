@@ -48,8 +48,11 @@ level 12, then the ending, then the credits.
    blankets, saddlebags full of mail). `buildChariot(i, skin)` and
    `buildCamelRider(i, skin)` in `models.js`. Preview: `solo=chariot`,
    `solo=camel`.
-   **Egypt levels** (design notes, 2026-12-23): six levels in all, one or two of them boss
-   fights. Every one keeps the same desert setting and background; the scenery next changes
+   **Egypt levels** (built, levels 13 to 18): six levels in all, two of them boss
+   fights: 13 Pyramid Scheme, 14 Cleocatra, 15 Under Wraps (night: mummies, lanterns, javelins),
+   16 Snakes on a Lane (holes and snakes), 17 Dead Letter Night (all of it, without Squiggly), 18 Snap
+   Decision (Sobek Snaps, god of the river: Jeremy's pick, drawn on two legs). Which enemies are in
+   which level is all in `config.js`. The notes they were made from: Every one keeps the same desert setting and background; the scenery next changes
    at the cave, then hell. What tells them apart is the time of day (night levels for sure),
    the mix of enemies and the hazards.
    - Fliers instead of drones: falcons, an ibis, scarabs (built).
@@ -62,7 +65,7 @@ level 12, then the ending, then the credits.
    - Turned down: jackal-headed couriers (the villains stay reptiles, plus the cats, because
      cats versus dogs), a scarab boss.
    - Pictures for these: `gemini-egypt-refs-2.md`.
-   - Models made from them, waiting in `public/assets/models/` for the level that uses them:
+   - Models made from them, in `public/assets/models/`:
      `mummytall` and `mummyround` (rigged; clips `walk`, `cast`, `fling`), `cobra`, `viper`, `asp`,
      `snakehole`. The viper and the asp are straight, for the game to bend; the cobra rears up
      and its tail curls round behind, to be kept down in the hole.
@@ -147,7 +150,7 @@ New from Luna (2026-12-19), all in the credits:
 - "Limbo": for somewhere in hell.
 - "Gardens of Forever": the desert (level 13).
 - "Mischievous": the Sphynx boss (level 14).
-- "Old Memories", "He's Right Behind Me, Isn't He?": no job yet.
+- "Old Memories": level 15. "He's Right Behind Me, Isn't He?": level 17. "Dog Powerrrr": Sobek Snaps (level 18).
 
 ## Overworld map
 PLAY (the only way in now; the old level list is dev-only) opens the story map

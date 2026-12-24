@@ -5,7 +5,7 @@
 // hero instead. Whoever has been flung can be knocked out of the air like anything else.
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
-import { SCREEN_HEIGHT, GRAVITY } from './config.js';
+import { SCREEN_HEIGHT } from './config.js';
 import { buildWalker, LIZARD_SKINS } from './models.js';
 import { disposeModel, toon, noOutline, GEO } from './toon.js';
 import { sfx } from './sfx.js';

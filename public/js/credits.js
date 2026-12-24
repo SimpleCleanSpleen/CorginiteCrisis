@@ -10,6 +10,7 @@
 //   night   - the lizards who don't bother with a disguise, and lizards on bikes
 //   desert  - the Egyptian lizards, a camel and a chariot, a long way from home
 //   queen   - Cleocatra prowls through with her cats leaping about her
+//   tombs   - Sobek Snaps strolls by with his crown on, two mummies after him
 //   king    - King Komodzilla stomps after Super Corg
 //   chase   - lizards sneak in, Hercules yells at them, they run for it
 //   surf    - Super Corg surfs a drone across the sky
@@ -17,7 +18,7 @@
 //   balls   - Barklee's tennis-ball mortar team fires a celebration barrage
 //   conga   - a conga line of lizards hops across in time
 import * as THREE from 'three';
-import { buildWalker, buildBiker, buildDrone, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildTennisBall, bubbleTexture, CAT_KINDS } from './models.js';
+import { buildWalker, buildBiker, buildDrone, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildSobek, buildTennisBall, bubbleTexture, CAT_KINDS } from './models.js';
 import { buildMothership, buildPackage } from './boss.js';
 import { GROUND_Y } from './world.js';
 import { disposeModel } from './toon.js';
@@ -34,7 +35,7 @@ const FACE_RIGHT = -0.3, FACE_LEFT = Math.PI + 0.3;
 const STREET = BACKGROUND_SCROLL_SPEED * 1.15 * 60;     // px per second
 const right = (v) => v - STREET, left = (v) => -v - STREET, STILL = -STREET;
 const ROLL_SPEED = 56;          // px per second (UI space)
-const ACT_ORDER = ['parade', 'shift', 'chase', 'night', 'surf', 'desert', 'queen', 'king', 'saucer', 'conga', 'balls'];
+const ACT_ORDER = ['parade', 'shift', 'chase', 'night', 'surf', 'desert', 'queen', 'tombs', 'king', 'saucer', 'conga', 'balls'];
 
 const LIZARDS = [0, 5, 6, 7, 8];
 
@@ -313,6 +314,19 @@ export class Credits {
             }
             if (phase === 0 && q.x < 240) { phase = 1; act.t = t; q.vx = STILL; q.state = 'roar'; this.say('BOW, MORTALS!', q.x - 190, GROUND_Y + 400); this.api.shake(7); }
             if (phase === 1 && t > act.t + 1.7) { phase = 2; q.state = 'walk'; q.vx = left(330); }
+            return phase === 2;
+        };
+        return act;
+    }
+
+    act_tombs() {
+        const act = { brisk: true };
+        const s = this.add(buildSobek(430), { act, x: 1200, vx: left(150), face: -1, z: -40 });
+        const crew = [0, 1].map(i => this.add(buildWalker(i, i, 'mummy'), { act, x: 1520 + i * 230, vx: left(150), face: -1, state: 'walk', z: 40 }));
+        let phase = 0;
+        act.update = (dt, t) => {
+            if (phase === 0 && s.x < 200) { phase = 1; act.t = t; s.vx = STILL; s.state = 'roar'; for (const c of crew) c.vx = STILL; this.say('SNAP TO IT!', s.x - 180, GROUND_Y + 440); this.api.shake(7); }
+            if (phase === 1 && t > act.t + 2.2) { phase = 2; s.vx = left(190); s.state = 'walk'; for (const c of crew) c.vx = left(190); }
             return phase === 2;
         };
         return act;

@@ -27,9 +27,9 @@ export const preLevel1Cutscene = [
 export const preLevel2Cutscene = [
     say(BARK, "Hmph. Ten for ten. Not bad, Mr. Kent. Yes, that was me on the phone. The name's Agent Barklee."),
     say(BARK, "Relax, your secret's safe with me. Though next time you change in a phone booth, mind the cape. I had to know you'd follow the mail before I told you the rest. So listen up, before you get yourself clipped."),
-    say(BARK, "You think you're the first one to notice something is rotten in the neighborhood? You've been running around snagging those ten pieces of mail trying to piece it together, but the top brass of the dog world has known the truth since pre-history. Humanity completely forgot, but we never did. It all started 5,000 years ago when the first scales infiltrated the Mesopotamian courier networks..."),
-    say(BARK, "...They realized back then that whoever controls the distribution of written scrolls controls the flow of information itself. They traded their desert sands for bureaucratic marble, weaving themselves into the very fabric of human infrastructure. Humanity grew lazy, blind, and dependent on the system, completely forgetting the ancient cold-blooded threat right beneath their noses. But our ancestors\u2014the first Pharaoh hounds, the imperial guardians\u2014we watched them adapt from parchment to post offices."),
-    say(BARK, "Now, they're using modern tracking data and logistics to map out every human stronghold, preparing for the final harvest. And you sticking your furry nose into those ten envelopes just tipped them off that someone was finally waking up\u2014"),
+    say(BARK, "You think you're the first one to notice something is rotten in the neighborhood? You've been running around snagging those ten pieces of mail trying to piece it together, but the top brass of the dog world has known the truth for as long as there's been a dog world. Humanity forgot. We never did. It all started 5,000 years ago when the first scales crept in among the Pharaoh's own messengers..."),
+    say(BARK, "...They'd worked it out, see. Whoever carries the letters knows everything first. They traded their desert sands for marble halls and little brass counters, and humanity grew lazy, and trusting, and forgot the cold-blooded threat right under its nose. But our ancestors, the first Pharaoh hounds, watched them. All the way from papyrus to post offices."),
+    say(BARK, "Now they've got tracking numbers. They know where everybody lives, and when everybody's home. They're getting ready for something big. And you sticking your furry nose into those ten envelopes just tipped them off that someone was finally waking up..."),
     { type: 'action3d', part: 'A' },
 ];
 // After surviving level 2: the mortar team saves the day, then Barklee signs off
@@ -151,19 +151,65 @@ export const postLevel12Cutscene = [
 export const postLevel13Cutscene = [
     say(BARK, "That's the last of the scrolls. Let me see here... invoices. It's all invoices. Five thousand years of late fees."),
     say(HERC, "A pyramid scheme. An actual pyramid scheme."),
-    say(BELLA, "Okay but can we talk about the CATS? They sit up on the drones and just STARE at you. Then BAM. So rude."),
+    say(BELLA, "Okay but can we talk about the CATS? They sit up there on the birds and just STARE at you. Then BAM. So rude."),
     say(BARK, "The scales don't hire cats. Nobody hires cats. Those cats answer to somebody else, and she's been on that throne since before there were mailboxes."),
     say(ALLIE, "Oh, dear. Not Cleocatra. We met on a cruise. She bit the captain."),
     squig("∿...?", 'chat'),
     say(BARK, "The Great Sphynx herself. Her temple's dead ahead, and the sun's going down. She'll leap, so watch the ground, and don't just jump on her: she swats. Drop a bird on her head, or send her hairballs back. Once she's dizzy, land on her. Barklee out."),
 ];
-// After level 14: the queen naps, and the road leads down
+// After level 14: the queen naps, and what she was napping on leads to the tombs (into level 15)
 export const postLevel14Cutscene = [
     say(BARK, "She's down! Nice work. ...Is she purring?"),
     say(BELLA, "Aww, she's asleep. Honestly? Queen behavior."),
     say(HERC, "Where'd she get hairballs from? She's BALD."),
     say(ALLIE, "One never asks a lady, darling."),
-    say(BARK, "There's a draft coming up from under that throne. A cave, and it goes down a long, long way. That's where all this mail has been going."),
+    say(BARK, "Hold on. That's no cushion she's lying on, it's a mail sack. The tag says 'Valley of the Tombs. Night collection only.'"),
+    say(HERC, "What's a graveyard want with the mail?"),
+    say(BARK, "Let's go and ask. It'll be dark, so keep out of the lanterns. And if you meet anybody who ought to be dead and isn't, mind the bandages. They've got quite a reach."),
+    say(ALLIE, "'Ought to be dead and isn't.' I AM standing right here, Agent Barklee."),
+];
+// After level 15: every scroll says the same address, down a road full of holes (into level 16)
+export const postLevel15Cutscene = [
+    say(BELLA, "Those mummies were throwing their own COWORKERS at me. HR would NEVER."),
+    say(ALLIE, "Rather poor form. Lovely linen, though. They don't make them like that any more. I suppose they don't make them at all any more."),
+    say(HERC, "Dead five thousand years and still working nights. That's the postal service for you."),
+    say(BARK, "I've been through those scrolls. Every one has the same address: the last tomb, at the far end of the old royal road. Trouble is, nobody's filled in a pothole since the Pharaohs. And things have moved into them."),
+    squig("∿...?", 'chat'),
+    say(BARK, "Snakes. The red ones spring at you, the fat ones loop from side to side, and the big ones rear up and spit. All of them hate being landed on."),
+    say(BELLA, "Squiggly says he'll still do the bridge thing. He says snakes are just ferrets who gave up."),
+    squig("∿∿~! ∿!", 'go'),
+];
+// After level 16: the last tomb is shut tight, and only one of them fits under the door (into level 17)
+export const postLevel16Cutscene = [
+    say(BARK, "There it is. The last tomb. One stone door, four tons, barred from the inside."),
+    say(HERC, "Stand back. I'll bite it."),
+    say(ALLIE, "Allow me, darlings, I'll simply glide through and... ow. How very rude. It's been ghost-proofed."),
+    say(BELLA, "There's a gap under the door. It's like, one ferret high."),
+    squig("~∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿~", 'stretch'),
+    say(BELLA, "He's in! He says give him a minute and a half."),
+    say(BARK, "Then the rest of you hold this road for a minute and a half. The scales know where you are now, and they're sending everybody: chariots, javelins, cats, the ones in the bandages. And with Squiggly in there, you've got no bridge. Jump those holes yourselves."),
+    say(HERC, "Good. I never liked walking on him."),
+];
+// After level 17: the tomb opens and something wakes up (part S), then who he is (leads into the boss)
+export const postLevel17Cutscene = [
+    { type: 'action3d', part: 'S' },
+    say(BELLA, "Okay, WHAT was that? And why is Squiggly soaking wet? There's no water out here!"),
+    say(BARK, "There used to be. A whole river ran where you're standing, and the river had a god. He's carved on every wall in that valley. Sobek Snaps, a scale so old the desert grew up around him."),
+    say(HERC, "Looked like a crocodile to me."),
+    say(BARK, "I wouldn't say that to his face. The river dried up. He didn't. He swims under the sand now, and nobody gets into that tomb without going past him."),
+    say(ALLIE, "A god! How marvellous. Whatever does one wear?"),
+    say(BARK, "Get some sleep. He hunts at sundown, and he dives jaws first. Be somewhere else when he lands and he'll get his own head stuck in the road. THAT'S when you stomp him. If he calls the river back, jump the wave. Barklee out."),
+];
+// After level 18: what was in the tomb (part T), and where it goes. Then the credits
+export const postLevel18Cutscene = [
+    say(BARK, "He's down! Sobek Snaps, god of the river, five thousand years undefeated. Beaten by a pack of house pets."),
+    say(BELLA, "And he said 'aw, snap.' On his way OUT. I have never respected a villain more."),
+    say(HERC, "I wanted the hat."),
+    say(BARK, "Later. The door's open and nobody's guarding it. Let's see what they've been hiding."),
+    { type: 'action3d', part: 'T' },
+    say(BARK, "So that's where it's been going. All of it. Every birthday card, every paycheck, five thousand years of mail. Straight down."),
+    say(ALLIE, "Then somebody must be reading it, darling. One doesn't collect that many letters for the wallpaper."),
+    say(BELLA, "There's air coming up. It's warm. WHY is it warm?"),
+    say(BARK, "I'll find out. There's a cave a little way past the tomb that ought to come out at the bottom, so nobody has to jump. But not tonight. Drink some water, get some rest, and let sleeping gods lie. You've earned it. Barklee out."),
     squig("∿∿~! ∿!", 'happy'),
-    say(BARK, "Get some water, get some rest, and let sleeping cats lie. Barklee out."),
 ];

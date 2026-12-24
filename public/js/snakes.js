@@ -7,7 +7,7 @@
 //     cobra    rears up out of the middle, sways, and ducks back down; the way over is while it's down
 // The hole gives them away first: a hiss, a puff of sand and two eyes in the dark.
 import * as THREE from 'three';
-import { G, wx, wy } from './state.js';
+import { G, wx } from './state.js';
 import { SCREEN_HEIGHT } from './config.js';
 import { HoleRun } from './holes.js';
 import { meshy } from './meshy.js';

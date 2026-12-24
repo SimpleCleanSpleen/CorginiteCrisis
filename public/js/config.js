@@ -45,8 +45,8 @@ export const LEVELS = {
     13: { name: 'Pyramid Scheme', theme: 'day', desert: true, pick: 'all', lizards: true, lizardCap: 1, watch: 0, walkers: true, cats: 1, ramps: true, chariots: 0.2, calm: { wait: 1.5, walkers: 2, most: 6 }, goal: 12, par: 95, track: 'desert' },
     14: { name: 'Queen of the Nile', theme: 'dusk', desert: true, pick: 'all', boss: 'sphynx', par: 150, track: 'sphynx' },
     15: { name: 'Under Wraps', theme: 'night', desert: true, pick: 'all', lizards: true, lizardCap: 1, watch: 1, walkers: true, chariots: 0.2, javelins: true, mummies: 2, calm: { wait: 1.4, walkers: 2, most: 7 }, goal: 12, par: 100, track: 'memories' },
-    16: { name: 'Snakes on a Lane', theme: 'day', desert: true, pick: 'all', holes: [900, 1500], snakes: ['viper', 'asp', 'cobra'], walkers: true, chariots: 0, cats: 1, calm: { wait: 1.45, walkers: 1, most: 7 }, cross: 'ROAD', survive: 80, noMail: true, par: 85, track: 'desert' },
-    17: { name: 'Dead Letter Night', theme: 'night', desert: true, pick: 'all', holes: [1300, 2100], alone: true, snakes: ['cobra', 'viper', 'asp'], walkers: true, chariots: 0.25, javelins: true, ramps: true, cats: 1, mummies: 1, calm: { wait: 1.25, walkers: 2, most: 8 }, survive: 90, noMail: true, par: 95, track: 'behind' },
+    16: { name: 'Snakes on a Lane', theme: 'day', desert: true, pick: 'all', holes: [900, 1500], snakes: ['viper', 'asp', 'cobra'], walkers: true, chariots: 0, cats: 1, calm: { wait: 1.3, walkers: 1, most: 7 }, cross: 'ROAD', survive: 80, noMail: true, par: 85, track: 'desert' },
+    17: { name: 'Dead Letter Night', theme: 'night', desert: true, pick: 'all', holes: [1300, 2100], alone: true, snakes: ['cobra', 'viper', 'asp'], walkers: true, chariots: 0.25, javelins: true, ramps: true, cats: 1, mummies: 1, calm: { wait: 1.15, walkers: 2, most: 8 }, survive: 90, noMail: true, par: 95, track: 'behind' },
     18: { name: 'Snap Decision', theme: 'dusk', desert: true, pick: 'all', boss: 'sobek', par: 170, track: 'sobek' },
 };
 // mail needed to clear a level (0 = survival / boss)
