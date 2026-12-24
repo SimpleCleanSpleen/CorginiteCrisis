@@ -35,7 +35,7 @@ const still = (m) => { delete m.userData.update; return m; };
 
 class UnderMap extends Overworld {
     // each map gives: nodes, paths, coastPoints, look, scenery(), life(dt)
-    build() {
+    *build() {
         const L = this.look;
         this.madeWithModels = underReady();     // (if not, game.js builds the map again once they're in)
         this.scene.background = new THREE.Color(L.fog);
@@ -49,13 +49,18 @@ class UnderMap extends Overworld {
         this.foot = [];
         this.statics = new THREE.Group();
         this.halos = [];
+        yield;
         this.buildLake();
         this.buildGround();
+        yield;
         this.buildPath();
         this.buildSlabs();
+        yield;
         this.buildPads();
+        yield;
         this.scenery();
-        this.bakeStatic();
+        yield;
+        yield* this.bakeStatic();
         this.buildHalos();
         this.buildMotes();
         this.buildDogs();

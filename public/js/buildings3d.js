@@ -25,7 +25,14 @@ function text(g, str, cx, cy, maxW, size, font, fill, stroke, sw) {
     let s = size;
     const f = () => font.replace('{s}', s);
     g.font = f();
-    while (g.measureText(str).width > maxW && s > 6) { s -= 2; g.font = f(); }
+    // too wide: down in steps of 2 till it fits (jumping most of the way, as measuring is slow)
+    const wide = () => { g.font = f(); return g.measureText(str).width > maxW; }, w = g.measureText(str).width;
+    if (w > maxW) {
+        s = Math.max(6, size - 2 * Math.ceil((size - size * maxW / w) / 2));
+        while (s > 6 && wide()) s -= 2;
+        while (s + 2 < size) { s += 2; if (wide()) { s -= 2; break; } }
+        g.font = f();
+    }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     if (stroke) { g.lineJoin = 'round'; g.lineWidth = sw; g.strokeStyle = stroke; g.strokeText(str, cx, cy); }
     g.fillStyle = fill; g.fillText(str, cx, cy);
@@ -1702,6 +1709,7 @@ function lettering(str, w, h, o) {
         [...str].forEach((k, i) => text(c, k, cw / 2, ch * (i + 0.55) / str.length, cw * 0.95, Math.min(cw, ch / str.length * 0.92), o.font || LILITA, o.col));
     });
 }
+const wallHits = new Map();
 export function dressMeshy(id, shop) {
     const model = meshy(id);
     if (!model) return null;
@@ -1712,8 +1720,14 @@ export function dressMeshy(id, shop) {
     model.traverse(o => { if (o.isMesh && !o.userData.isHull) { walls.push(o); box.expandByObject(o); } });
     const size = box.getSize(new THREE.Vector3());
     const at = (x, y, z) => new THREE.Vector3(box.min.x + x * size.x, box.min.y + y * size.y, box.min.z + z * size.z);
-    const ray = new THREE.Raycaster();
-    const hit = (from, dir) => { ray.set(from, dir); return (ray.intersectObjects(walls, false)[0] || {}).point; };
+    // where the signs touch the walls: found once for each building, as every copy is the same
+    const ray = new THREE.Raycaster(), found = wallHits.get(id), hits = found || [];
+    let nth = 0;
+    const hit = (from, dir) => {
+        if (!found) { ray.set(from, dir); hits.push((ray.intersectObjects(walls, false)[0] || {}).point); }
+        const p = hits[nth++];
+        return p && p.clone();
+    };
     for (const m of walls) if (m.material.emissiveMap && !glowMats.some(k => k.mat === m.material)) glowMats.push({ mat: m.material, intensity: 0.9 });
     const extra = new THREE.Group();
     if (shop.core) {
@@ -1746,6 +1760,7 @@ export function dressMeshy(id, shop) {
             extra.add(m);
         }
     }
+    wallHits.set(id, hits);
     if (shop.more) { shop.more(extra, at); addOutlines(extra); }
     g.add(extra);
     for (const c of g.children) c.position.z -= at(0, 0, shop.wall === undefined ? 1 : shop.wall).z;

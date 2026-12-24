@@ -87,7 +87,8 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 canvas.addEventListener('webglcontextrestored', () => {
     const open = gameState === 'MAP';
     dropMap();
-    if (open) openMap({ where: mapWhere });
+    if (mapWait) needMap(mapWhere);     // (it was still being made: from the start again)
+    else if (open) openMap({ where: mapWhere });
 });
 const scene = new THREE.Scene();
 const FOV = 30;
@@ -1190,8 +1191,42 @@ function mapInfo(id) {
         sub: HERO_LABEL[L.pick ? 'pick' : (L.hero || 'corgi')], tag: L.boss ? 'BOSS' : L.galaxy ? 'DEFEND' : L.cross ? 'CROSS' : L.survive ? 'SURVIVE' : '',
         best: `<span class="medal-dot ${best ? best.medal : 'none'}"></span>${bestTxt}` };
 }
-// lets go of the map; openMap builds it again (under a second)
+// lets go of the map; openMap builds it again
 function dropMap() { if (overworld) { overworld.dispose(); overworld = null; } }
+// the map for `where`, begun if there isn't one yet (its work() makes it, a bit at a time)
+function needMap(where) {
+    // (built before the desert's models came in? then once more, with them)
+    if (overworld && (where !== mapWhere || (where === 'world' ? !overworld.fullDesert && desertReady() : !overworld.madeWithModels && underReady()))) dropMap();
+    mapWhere = where;
+    if (!overworld) overworld = new MAPS[where](mapHooks);
+    return overworld;
+}
+// While somebody is on the title screen, the map is got ready behind it, so PLAY opens it at once.
+// (New players start with the training, so not for them.)
+let mapAhead = false;           // everything it's made of has loaded (boot)
+function mapGetReady() {
+    if (!mapAhead || document.hidden || !(account.trainingDone || params.has('unlock'))) return;
+    const map = needMap('world');
+    if (!map.ready) map.work(8, renderer);
+    else if (!map.warmed) map.warmUp(renderer);
+}
+// PLAY was quicker than that, or it's back from a level: the loading screen, till the map is made
+let mapWait = null;             // { opts, done, frames }
+function mapWaiting(render) {
+    // (the first two frames only put the loading screen up)
+    if (render && mapWait.frames++ < 2) return;
+    const map = overworld;
+    map.work(render ? 40 : Infinity, render ? renderer : null);
+    setLoad(Math.min(96, 100 * map.steps / MAP_STEPS));
+    if (!map.ready) return;
+    const { opts, done } = mapWait;
+    mapWait = null;
+    map.enter(opts);
+    if (render) map.render(renderer);       // (the first picture is the slow one: behind the loading screen too)
+    $('loading').style.display = 'none';
+    done();
+}
+const MAP_STEPS = 540;          // about how many bits a map is made in, for the bar
 function mapLeave() { if (overworld) overworld.leave(); mapHud.style.display = 'none'; }
 // from one map to another, through a fade to black (the new one is built behind it)
 let mapTravelling = false;
@@ -1204,10 +1239,29 @@ async function travelMap(to) {
     fade.className = 'show ' + to;
     // (its models are fetched the first time; if that takes too long, it's built without them)
     await Promise.all([wait(500), to === 'world' ? null : Promise.race([loadMeshyUnder(), wait(8000)])]);
-    if (gameState === 'MAP') openMap({ where: to, at: from === 'world' ? 'desert' : from });
+    if (gameState === 'MAP') await openMap({ where: to, at: from === 'world' ? 'desert' : from, behindFade: true });
     mapTravelling = false;
     fade.className = to;
 }
+const mapHooks = {
+    info: mapInfo,
+    unlocks: () => {
+        const done = mapProgress();
+        return { progress: done, bella: done >= 3, herc: done >= 6, allie: done >= 8, ferret: done >= 10, bridgeFixed: done >= 11,
+            chopper: getItem('cc3d_chopper') === '1' || done >= 12 };
+    },
+    play: (id) => {
+        if (id === 'desert') return travelMap('world');
+        if (MAPS[id]) return travelMap(id);
+        mapLeave();
+        sfx.click();
+        if (id === 'train') startTraining();
+        else withCast(() => { if (DRILLS[id]) DRILLS[id].start(); else playLevel(id); });
+    },
+    back: () => { if (mapWhere !== 'world') return travelMap(mapWhere === 'hell' ? 'cave' : 'world'); mapLeave(); initMenu(); },
+    zoom: params.has('mapzoom') ? parseFloat(params.get('mapzoom')) || 1 : 1,   // dev: ?mapzoom=3 to see more of it
+};
+// resolves once the map is on the screen
 function openMap(opts) {
     const where = (opts && opts.where) || 'world';
     trainingMode = null;
@@ -1220,30 +1274,16 @@ function openMap(opts) {
     bossHud.style.display = 'none';
     gameState = 'MAP';
     music.play(where === 'hell' ? 'limbo' : 'menu');   // the main menu theme, 'Hope Is Somewhere'; Luna's 'Limbo' in hell
-    // (built before the desert's models came in? then once more, with them)
-    if (overworld && (where !== mapWhere || (where === 'world' ? !overworld.fullDesert && desertReady() : !overworld.madeWithModels && underReady()))) dropMap();
-    mapWhere = where;
-    if (!overworld) {
-        overworld = new MAPS[where]({
-            info: mapInfo,
-            unlocks: () => {
-                const done = mapProgress();
-                return { progress: done, bella: done >= 3, herc: done >= 6, allie: done >= 8, ferret: done >= 10, bridgeFixed: done >= 11,
-                    chopper: getItem('cc3d_chopper') === '1' || done >= 12 };
-            },
-            play: (id) => {
-                if (id === 'desert') return travelMap('world');
-                if (MAPS[id]) return travelMap(id);
-                mapLeave();
-                sfx.click();
-                if (id === 'train') startTraining();
-                else withCast(() => { if (DRILLS[id]) DRILLS[id].start(); else playLevel(id); });
-            },
-            back: () => { if (mapWhere !== 'world') return travelMap(mapWhere === 'hell' ? 'cave' : 'world'); mapLeave(); initMenu(); },
-            zoom: params.has('mapzoom') ? parseFloat(params.get('mapzoom')) || 1 : 1,   // dev: ?mapzoom=3 to see more of it
-        });
+    const map = needMap(where);
+    mapWait = null;
+    if (map.ready) { map.enter(opts || {}); return Promise.resolve(); }
+    if (!(opts && opts.behindFade)) {
+        setLoad(100 * map.steps / MAP_STEPS);
+        $('load-what').textContent = 'LOADING THE MAP';
+        $('load-tip').textContent = 'Tip: ' + LOAD_TIPS[Math.floor(Math.random() * LOAD_TIPS.length)];
+        $('loading').style.display = '';
     }
-    overworld.enter(opts || {});
+    return new Promise(done => { mapWait = { opts: opts || {}, done, frames: 0 }; });
 }
 function updateDevButtonVisibility() {
     updateBellaTutButtons();
@@ -1352,6 +1392,7 @@ let laterCast = null;
 function withCast(go) {
     if (!laterCast) { go(); return; }
     const l = $('loading');
+    $('load-what').textContent = 'LOADING THE CITY';
     l.style.display = '';
     laterCast.then(() => { l.style.display = 'none'; go(); });
 }
@@ -1690,7 +1731,7 @@ window.addEventListener('keydown', (e) => {
         if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) userAdvance();
         return;
     }
-    if (gameState === 'MAP') { if (!e.repeat && overworld) overworld.key(e.code); e.preventDefault(); return; }
+    if (gameState === 'MAP') { if (!e.repeat && overworld && !mapWait) overworld.key(e.code); e.preventDefault(); return; }
     if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
     if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
     if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
@@ -1821,6 +1862,7 @@ function pollGamepad(frameTime) {
     keys.left = keys.right = keys.down = keys.shift = keys.jump = keys.up = false;
     if (gameState === 'TUTORIAL_TEXT' || gameState === 'CUTSCENE') { if (edge(3)) userAdvance(); return; } // top face button only
     if (gameState === 'PAUSE' && edge(9)) { goBack(); return; }
+    if (gameState === 'MAP' && mapWait) return;
     if (gameState === 'MAP' && overworld) {
         // d-pad / stick walks; south plays, east or START goes back
         overworld.padStick = { x: pressed[14] ? -1 : pressed[15] ? 1 : ax, y: pressed[12] ? -1 : pressed[13] ? 1 : ay };
@@ -2226,7 +2268,9 @@ function frame(t, render) {
         else if (!gamePaused && music.paused) music.resume();
         updateNextBtn();
         if (bot && gameState === 'TUTORIAL_TEXT' && (frameCount++ % 30 === 0)) dismissTutorialMsg();
-        if (gameState === 'MAP' && overworld) {
+        if (gameState === 'MAP' && mapWait) mapWaiting(render);
+        if (gameState === 'MAP' && (mapWait || overworld)) {
+            if (mapWait) { if (render) requestAnimationFrame(loop); return; }
             overworld.update(dtSec);
             if (render) { overworld.render(renderer); requestAnimationFrame(loop); }
             return;
@@ -2558,6 +2602,7 @@ function frame(t, render) {
         if (dbgEl) dbgEl.textContent = `${gameState} L${currentLevel} obs:${obstacles.length} mail:${icons.length} score:${score} hp:${currentHealth} frames:${++frameCount} onTruck:${corg && corg.onTruck ? 'yes' : 'no'}`;
         if (bot) runBot();
         if (render) {
+            if (gameState === 'MENU') mapGetReady();     // (before the picture is drawn, as it draws a little too)
             renderer.render(scene, camera);
             if (gameState === 'MENU') title3d.render(renderer, dtSec, uiRoot.classList.contains('reduce-motion'));
             requestAnimationFrame(loop);
@@ -2624,7 +2669,7 @@ async function boot() {
     clearInterval(tipTimer);
     $('loading').style.display = 'none';
     registerServiceWorker();
-    moreDesert.then(() => music.preload());      // (the song that's needed now is fetched on its own)
+    moreDesert.then(() => { mapAhead = true; music.preload(); });      // (the song that's needed now is fetched on its own)
     // debug / testing hooks
     if (params.has('nofog')) scene.fog = null;
     if (params.has('viewer')) openViewer();
