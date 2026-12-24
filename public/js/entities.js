@@ -1364,11 +1364,11 @@ export const BELLA_WORDS = [
     'Woof!', 'Arf!', 'Boop!', 'Zoomies!', 'Good girl', 'Treat pls', 'Sniff sniff',
     'Bad lizard', 'Return to sender', 'Sit. Stay.', 'Who let me out?', 'Pawsitively',
 ];
-let bubbles = [];
+let bubbles = [];      // (drawn over everybody: a word half inside a boss can't be read)
 // Bella's words fly whichever way she's facing and knock out what they hit
 export function spawnBubble(hero) {
     const word = BELLA_WORDS[Math.floor(Math.random() * BELLA_WORDS.length)];
-    const mat = new THREE.SpriteMaterial({ map: bubbleTexture(word), transparent: true, depthWrite: false });
+    const mat = new THREE.SpriteMaterial({ map: bubbleTexture(word), transparent: true, depthWrite: false, depthTest: false });
     const sp = new THREE.Sprite(mat);
     sp.scale.set(150, 94, 1);
     G.actors.add(sp);
@@ -1384,7 +1384,7 @@ export const GRUMBLES = [
 ];
 export function spawnGrumble(hero) {
     const word = GRUMBLES[Math.floor(Math.random() * GRUMBLES.length)];
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, 'grump'), transparent: true, depthWrite: false }));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, 'grump'), transparent: true, depthWrite: false, depthTest: false }));
     sp.scale.set(1, 1, 1);
     G.actors.add(sp);
     bubbles.push({ sp, x: hero.x + hero.w * 0.3, y: hero.y - 90, w: 120, h: 75, vx: 0, vy: -1.2, life: 1.3, t: 0, harmless: true, sx: 130, sy: 82 });
@@ -1392,7 +1392,7 @@ export function spawnGrumble(hero) {
 }
 // a word that pops up and floats away (alarms, taunts) - it doesn't hit anything
 export function spawnWord(word, x, y, style) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, style), transparent: true, depthWrite: false }));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(word, style), transparent: true, depthWrite: false, depthTest: false }));
     sp.scale.set(1, 1, 1);
     G.actors.add(sp);
     bubbles.push({ sp, x, y, w: 120, h: 75, vx: 0, vy: -1.2, life: 1.3, t: 0, harmless: true, sx: 130, sy: 82 });
