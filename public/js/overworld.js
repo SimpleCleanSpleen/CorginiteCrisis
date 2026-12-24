@@ -65,11 +65,30 @@ export function coast(points, seed, n) {
     const r = rng(seed);
     return curve.getSpacedPoints(n).slice(0, -1).map(p => [p.x + (r() - 0.5) * 40, p.z + (r() - 0.5) * 40]);
 }
-export function inPoly(x, z, poly) {
-    let inside = false;
+// Is (x, z) inside the outline? Asked hundreds of thousands of times while a map is built, so each
+// outline's edges are sorted into strips from north to south the first time, and only those in the
+// point's own strip are looked at.
+const STRIPS = 128, strips = new WeakMap();
+function stripsOf(poly) {
+    let z0 = Infinity, z1 = -Infinity;
+    for (const [, z] of poly) { if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const k = STRIPS / (z1 - z0 || 1), rows = Array.from({ length: STRIPS + 1 }, () => []);
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
         const [xi, zi] = poly[i], [xj, zj] = poly[j];
-        if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+        for (let r = Math.floor((Math.min(zi, zj) - z0) * k), last = Math.floor((Math.max(zi, zj) - z0) * k); r <= last; r++) rows[r].push(xi, zi, xj, zj);
+    }
+    const s = { z0, z1, k, rows };
+    strips.set(poly, s);
+    return s;
+}
+export function inPoly(x, z, poly) {
+    const s = strips.get(poly) || stripsOf(poly);
+    if (z < s.z0 || z > s.z1) return false;
+    const e = s.rows[Math.floor((z - s.z0) * s.k)];
+    let inside = false;
+    for (let i = 0; i < e.length; i += 4) {
+        const xi = e[i], zi = e[i + 1], zj = e[i + 3];
+        if ((zi > z) !== (zj > z) && x < (e[i + 2] - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
     }
     return inside;
 }
@@ -179,7 +198,44 @@ export function fit(obj, w, h) {
 // moved across as they are. Returns a group holding the lot.
 function dropArray() { this.array = null; }
 function noRay() {}      // (out here: made inside bake, it would keep all of bake's working data in memory)
+// the ball round a list of corners
+function ballRound(p) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) { const v = p[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+    const [x, y, z] = lo.map((v, k) => (v + hi[k]) / 2);
+    let r = 0;
+    for (let i = 0; i < p.length; i += 3) r = Math.max(r, (p[i] - x) ** 2 + (p[i + 1] - y) ** 2 + (p[i + 2] - z) ** 2);
+    return new THREE.Sphere(new THREE.Vector3(x, y, z), Math.sqrt(r));
+}
+const NM = new THREE.Matrix3();
+let corners = new Float32Array(6 * 4096);      // a shape's corners once they're moved into place: x, y, z and which way each faces
+// writes one shape (or one material's share of it) into the merged arrays, from corner number `at` on
+function bakePart({ g, mw, start, count }, pos, nrm, uv, at) {
+    const P = g.attributes.position, N = g.attributes.normal, U = uv && g.attributes.uv, ix = g.index && g.index.array, e = mw.elements, n = NM.getNormalMatrix(mw).elements;
+    if (corners.length < P.count * 6) corners = new Float32Array(P.count * 6);
+    const c = corners;
+    // (each corner is moved once, however many triangles share it)
+    for (let i = 0, k = 0; i < P.count; i++, k += 6) {
+        const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+        c[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; c[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; c[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        if (!N) { c[k + 3] = 0; c[k + 4] = 1; c[k + 5] = 0; continue; }
+        const a = N.getX(i), b = N.getY(i), d = N.getZ(i);
+        const nx = n[0] * a + n[3] * b + n[6] * d, ny = n[1] * a + n[4] * b + n[7] * d, nz = n[2] * a + n[5] * b + n[8] * d, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        c[k + 3] = nx / l; c[k + 4] = ny / l; c[k + 5] = nz / l;
+    }
+    for (let i = 0, o = at * 3; i < count; i++, o += 3) {
+        const v = ix ? ix[start + i] : start + i, k = v * 6;
+        pos[o] = c[k]; pos[o + 1] = c[k + 1]; pos[o + 2] = c[k + 2];
+        nrm[o] = c[k + 3]; nrm[o + 1] = c[k + 4]; nrm[o + 2] = c[k + 5];
+        if (U) { uv[(at + i) * 2] = U.getX(v); uv[(at + i) * 2 + 1] = U.getY(v); }
+    }
+}
 export function bake(root) {
+    const job = bakeSteps(root);
+    for (;;) { const s = job.next(); if (s.done) return s.value; }
+}
+// (the same, a material at a time: `yield` lets something else have a go in between)
+function* bakeSteps(root) {
     root.updateMatrixWorld(true);
     const out = new THREE.Group(), buckets = new Map(), keep = [];
     const walk = (o) => {
@@ -187,38 +243,36 @@ export function bake(root) {
         const vc = o.isMesh && (o.geometry.attributes.color || [].concat(o.material).some(m => m.vertexColors));     // vertex colours aren't merged
         if (o !== root && (vc || o.userData.keep || o.isSprite || o.isInstancedMesh || o.isLine || o.isPoints || o.isSkinnedMesh)) { keep.push(o); return; }
         if (o.isMesh) {
-            const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-            geo.applyMatrix4(o.matrixWorld);
-            const mats = Array.isArray(o.material) ? o.material : null;
-            const groups = mats && o.geometry.groups.length ? o.geometry.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
-            const n = geo.attributes.position.count;
-            const P = geo.attributes.position.array, N = geo.attributes.normal && geo.attributes.normal.array, U = geo.attributes.uv && geo.attributes.uv.array;
+            const g = o.geometry, mats = Array.isArray(o.material) ? o.material : null;
+            const groups = mats && g.groups.length ? g.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
+            const n = (g.index || g.attributes.position).count;
             for (const gr of groups) {
-                const m = mats ? mats[gr.materialIndex] : o.material;
-                const s0 = gr.start, s1 = Math.min(n, gr.start + gr.count);
-                if (s1 <= s0 || !m) continue;
+                const m = mats ? mats[gr.materialIndex] : o.material, count = Math.min(n, gr.start + gr.count) - gr.start;
+                if (count <= 0 || !m) continue;
                 let b = buckets.get(m);
-                if (!b) buckets.set(m, b = { pos: [], nrm: [], uv: [], hull: !!o.userData.isHull });
-                b.pos.push(P.subarray(s0 * 3, s1 * 3));
-                if (N) b.nrm.push(N.subarray(s0 * 3, s1 * 3)); else { const f = new Float32Array((s1 - s0) * 3); for (let i = 1; i < f.length; i += 3) f[i] = 1; b.nrm.push(f); }
-                b.uv.push(U ? U.subarray(s0 * 2, s1 * 2) : new Float32Array((s1 - s0) * 2));
+                if (!b) buckets.set(m, b = { parts: [], n: 0, hull: !!o.userData.isHull });
+                b.parts.push({ g, mw: o.matrixWorld, start: gr.start, count });
+                b.n += count;
             }
         }
         for (const c of o.children) walk(c);
     };
     walk(root);
-    const cat = (arrs) => { const r = new Float32Array(arrs.reduce((a, x) => a + x.length, 0)); let i = 0; for (const x of arrs) { r.set(x, i); i += x.length; } return r; };
     for (const [m, b] of buckets) {
+        const pos = new Float32Array(b.n * 3), nrm = new Float32Array(b.n * 3), uv = b.hull ? null : new Float32Array(b.n * 2);
+        let at = 0;
+        for (const p of b.parts) { bakePart(p, pos, nrm, uv, at); at += p.count; }
         const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(cat(b.pos), 3));
-        geo.setAttribute('normal', new THREE.BufferAttribute(cat(b.nrm), 3));
-        if (!b.hull) geo.setAttribute('uv', new THREE.BufferAttribute(cat(b.uv), 2));
-        geo.computeBoundingSphere();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+        if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        geo.boundingSphere = ballRound(pos);
         // the graphics card has its own copy: let go of this one (if the card loses it, game.js builds a new map)
         for (const a of Object.values(geo.attributes)) a.onUpload(dropArray);
         const mesh = new THREE.Mesh(geo, m);
         if (b.hull) { mesh.userData.isHull = true; mesh.raycast = noRay; }
         out.add(mesh);
+        yield;
     }
     for (const o of keep) { const mw = o.matrixWorld.clone(); out.add(o); mw.decompose(o.position, o.quaternion, o.scale); }
     return out;
@@ -234,14 +288,72 @@ export class Overworld {
         this.camLook = new THREE.Vector3();
         this.anim = [];             // things with userData.update(dt)
         this.t = 0;
-        const lists = [glowMats, animated, nightOnly], had = lists.map(l => l.length);
         this.solids = [];           // what the dogs can't walk through: { x, z, hx, hz (half its size), h }
-        this.build();
-        this.buildRoam();
-        // the buildings signed up for the street's night lights and waving flags, which aren't for the
-        // map: off those lists again, or they'd keep this whole map in memory after it's gone
-        lists.forEach((l, i) => { l.length = had[i]; });
         this.initHud();
+        // the rest is made a bit at a time by work(), so the page doesn't freeze meanwhile
+        this.ready = false;
+        this.steps = 0;             // how many bits are done
+        this.warmed = false;
+        this.job = this.make();
+    }
+    // get on with making the map, for about ms milliseconds (one bit at least). Returns true once it's ready.
+    // renderer: to get its shaders made as well
+    work(ms, renderer) {
+        const until = performance.now() + ms, lists = [glowMats, animated, nightOnly];
+        this.renderer = renderer;
+        while (!this.ready) {
+            const had = lists.map(l => l.length);
+            const { done, value } = this.job.next();
+            if (value !== 'wait') this.steps++;
+            // the buildings signed up for the street's night lights and waving flags, which aren't for the
+            // map: off those lists again, or they'd keep this whole map in memory after it's gone
+            lists.forEach((l, i) => { l.length = had[i]; });
+            if (done) { this.ready = true; this.job = null; }
+            if (value === 'wait' || performance.now() >= until) break;
+        }
+        return this.ready;
+    }
+    *make() {
+        yield* this.build();
+        yield* this.buildRoam();
+        yield;
+        // (some phones can make the shaders in the background)
+        const R = this.renderer;
+        if (!R) return;
+        const mats = [...R.compile(this.scene, this.camera)], making = (m) => { const p = R.properties.get(m).currentProgram; return p && !p.isReady(); };
+        for (const end = performance.now() + 4000; mats.some(making) && performance.now() < end;) yield 'wait';
+    }
+    // Once it's ready, and nobody is looking at it yet: sends everything to the graphics card, a few things
+    // each call, so the first look at it doesn't stutter. They're drawn into one corner pixel, and the
+    // caller draws the real picture over that in the same frame.
+    warmUp(renderer) {
+        this.renderer = renderer;
+        if (!this.warming) this.warming = this.warm();
+        this.warmed = this.warming.next().done;
+    }
+    *warm() {
+        const LAYER = 7, all = [], lights = [], cam = new THREE.PerspectiveCamera(34, 1, 150, 30000);
+        this.scene.updateMatrixWorld(true);
+        this.scene.traverse(o => { if (o.isLight) lights.push(o); else if (o.isMesh || o.isSprite || o.isPoints || o.isLine) all.push(o); });
+        cam.position.set(0, 1750, 2150);
+        cam.lookAt(0, 0, 0);
+        cam.layers.set(LAYER);
+        for (let i = 0; i < all.length;) {
+            const some = [];
+            for (let n = 0; i < all.length && some.length < 40 && n < 60000; i++) { some.push(all[i]); n += all[i].geometry.attributes.position.count; }
+            const shown = [...this.scene.children, ...some].map(o => [o, o.visible, o.frustumCulled]);
+            for (const o of [...lights, ...some]) o.layers.enable(LAYER);
+            for (const [o] of shown) { o.visible = true; o.frustumCulled = false; }
+            const r = this.renderer, size = r.getSize(new THREE.Vector2());
+            this.scene.matrixWorldAutoUpdate = false;       // (nothing has moved)
+            r.setViewport(0, 0, 1, 1);
+            r.render(this.scene, cam);
+            this.scene.matrixWorldAutoUpdate = true;
+            r.setViewport(0, 0, size.x, size.y);
+            for (const [o, v, f] of shown) { o.visible = v; o.frustumCulled = f; }
+            for (const o of [...lights, ...some]) o.layers.disable(LAYER);
+            yield;
+        }
     }
     get backLabel() { return '◀ MENU'; }
     // what this map is made of (undermaps.js has its own for the cave and hell)
@@ -251,7 +363,9 @@ export class Overworld {
             loose: ['isleOut'],         // the island's path isn't joined to the rest (yet)
             branches: [], road: 0xF4E4BE, dash: 0x6B4B44 };
     }
-    build() {
+    // (a generator, like the other steps with a * here: each `yield` is a place to stop for a moment)
+    *build() {
+        this.fullDesert = desertReady();        // (if not, game.js builds the map again once it's all in)
         this.coasts = {};
         for (const k of Object.keys(COASTS)) this.coasts[k] = coast(COASTS[k], k.length * 31, k === 'main' ? 220 : 120);
         this.lights();
@@ -260,19 +374,26 @@ export class Overworld {
         this.buildBridge();
         this.foot = [];             // footprints of everything placed on the land: {x, z, r}
         this.statics = this.statics || new THREE.Group();   // still things, merged into a few meshes once built (bakeStatic)
+        yield;
         this.buildPath();
+        yield;
         this.buildPads();
-        this.buildCity();
+        yield;
+        yield* this.buildCity();
         this.buildCage();
-        this.buildShops();
+        yield;
+        yield* this.buildShops();
         this.buildCityFill();
-        this.buildDesert();
+        yield;
+        yield* this.buildDesert();
         this.buildCave();
         this.buildIsle();
+        yield;
         this.buildTrees();
-        this.bakeStatic();
-        this.buildBoats();
-        this.buildPack();
+        yield;
+        yield* this.bakeStatic();
+        yield* this.buildBoats();
+        yield* this.buildPack();
     }
     // the card, the buttons, and taps
     initHud() {
@@ -516,10 +637,11 @@ export class Overworld {
     // ------------------------------------------------------------ where you can walk
     get barriers() { return BARRIERS; }
     merge(root) { return bake(root); }
-    buildRoam() {
+    *buildRoam() {
         this.roam = new Roam(this);
+        yield;
         this.gates = this.barriers.map(d => new Barrier(this, d));
-        for (const g of this.gates) { g.build(); this.roam.barriers.push(g); }
+        for (const g of this.gates) { g.build(); this.roam.barriers.push(g); yield; }
         // the bridge, till the hole is planked over
         this.roam.holes.push((x, z) => { const b = bridgeT(x, z); return this.planks && !this.planks.visible && b.d < 120 && b.t > BR_GAP[0] - 0.05 && b.t < BR_GAP[1] + 0.05; });
         // and Bella's cage, while she's in it
@@ -644,29 +766,26 @@ export class Overworld {
         }
         return [x, z];
     }
-    buildCity() {
+    *buildCity() {
         // the street (Super Corg): home, the diner block, Meg's and the gym
         this.place(buildCorgiHouse() || this.buildHouse(), -4450, -2900, { w: 260 });
-        this.landmark('koppies_diner', -2950, -3150, 598);
-        this.landmark('megs', -2300, -2900, 494);
-        this.landmark('gym', -3700, -1950, 442);
+        yield;
+        for (const l of [['koppies_diner', -2950, -3150, 598], ['megs', -2300, -2900, 494], ['gym', -3700, -1950, 442]]) { this.landmark(...l); yield; }
         // the sorting district (Bella): Cap Uthoff's, Big Jack's, Charlotte's, and the mail depot
-        this.landmark('uthoff', -750, -1450, 468);
-        this.landmark('bigjacks', -2250, -800, 442);
-        this.landmark('charlottes', -2850, -1850, 442);
+        for (const l of [['uthoff', -750, -1450, 468], ['bigjacks', -2250, -800, 442], ['charlottes', -2850, -1850, 442]]) { this.landmark(...l); yield; }
         this.place((BACKDROP_MID.find(l => l.id === 'gotmilk')).build(), -1600, -3150, { h: 400, clear: 220 });
         this.place(buildMailDepot() || this.buildDepot(), -4250, -1450, { w: 380, clear: 280 });
-        for (const [x, z, ry] of [[-3900, -1250, 0.3], [-4500, -1000, -0.4]]) { const t = buildMailTruck(false); delete t.userData.update; this.place(t, x, z, { w: 190, ry }); }   // parked: no need to animate
+        for (const [x, z, ry] of [[-3900, -1250, 0.3], [-4500, -1000, -0.4]]) { const t = buildMailTruck(false); delete t.userData.update; this.place(t, x, z, { w: 190, ry }); yield; }   // parked: no need to animate
         // old town (Hercules): the church, the antique shop, Sugar & Sash
-        this.landmark('church', -4650, 250, 442);
-        this.landmark('antiques', -3050, 900, 442);
-        this.landmark('sugarsash', -4300, 1500, 442);
-        this.landmark('latte', -3500, 1900, 400);
+        for (const l of [['church', -4650, 250, 442], ['antiques', -3050, 900, 442], ['sugarsash', -4300, 1500, 442], ['latte', -3500, 1900, 400]]) { this.landmark(...l); yield; }
         // the long night (Allie), out on the point: Luna's Birb Shop and a tall block
         this.landmark('lunasbirb', -500, 2350, 442);
+        yield;
         this.place((BACKDROP_MID.find(l => l.id === 'redstriped')).build(), 120, 1300, { h: 380, clear: 220 });
         // The Weekly Galaxy, on the shore by the bridge
+        yield;
         this.galaxy = this.place(buildWeeklyGalaxy(), 120, -1800, { h: 1000 });
+        yield;
     }
     buildHouse() {
         const g = new THREE.Group();
@@ -689,12 +808,12 @@ export class Overworld {
         B(flag, 0xC9645A, 50, 30, 2, 25, 95, 0);
         return addOutlines(g);
     }
-    buildDesert() {
+    *buildDesert() {
         this.place(buildGiza(0.5), 3800, 1150, { w: 1150 });
         this.place(buildSphinx(), 2260, 1420, { w: 400, ry: 0.3 });
         for (const [x, z] of [[2420, 640], [3010, 160], [5290, 300], [5560, 2020]]) this.place(buildObelisk(260), x, z, { h: 260 });
+        yield;
         // the towns and the temples (Meshy models: they may still be loading, and then the map is built again later)
-        this.fullDesert = desertReady();
         if (this.fullDesert) for (const [id, x, z, h] of [
             // the old capital, round levels 13 and 14
             ['steppyramid', 2010, 900, 340], ['cliff', 4300, 170, 400], ['ruins', 3270, 520, 200], ['cattemple', 3290, 1900, 320], ['colossus', 2480, 1900, 240],
@@ -703,8 +822,10 @@ export class Overworld {
             // the temple road, along the south
             ['temple', 3960, 2500, 180], ['column', 3720, 2740, 170], ['column', 4200, 2740, 170], ['colossus', 4520, 2480, 240], ['mudhouse', 4260, 1840, 180], ['market', 4560, 1800, 120], ['tents', 3640, 3400, 150], ['domes', 5150, 3150, 190],
             // the far side, up to the cave
-            ['pylon', 5480, 960, 260], ['ruins', 4560, 1330, 190], ['steppyramid', 5820, 2560, 280], ['market', 5960, 2060, 120], ['mudhouse', 5400, 2720, 180], ['tents', 6260, 2130, 140]])
+            ['pylon', 5480, 960, 260], ['ruins', 4560, 1330, 190], ['steppyramid', 5820, 2560, 280], ['market', 5960, 2060, 120], ['mudhouse', 5400, 2720, 180], ['tents', 6260, 2130, 140]]) {
             this.place(buildMonument(id), x, z, { h, clear: 170, sink: (MESHY_DESERT[id].sink || 0) * h });
+            yield;
+        }
         const r = rng(44);
         for (let i = 0, n = 0; i < 400 && n < 34; i++) {
             const x = 1450 + r() * 5200, z = -500 + r() * 4200, d = n % 3 === 0, R = d ? 160 : 70;
@@ -713,11 +834,11 @@ export class Overworld {
             if (Math.hypot(x - CAVE[0], z - CAVE[1]) < 420) continue;
             if (d) this.place(buildDune(300, 60), x, z, { w: 300, y: LAND_Y - 20, solid: 90 });
             else this.place(buildPalm(200 + r() * 80, (r() - 0.5) * 0.3), x, z, { h: 200 + r() * 50, solid: 14 });
-            n++;
+            if (++n % 8 === 0) yield;
         }
     }
     // the rest of the street's shops and towers, each district getting a few
-    buildShops() {
+    *buildShops() {
         for (const [id, x, z, h] of [
             ['brownstone', -4550, -2250, 290], ['walkup', -3300, -2300, 300], ['grocery', -3650, -3150, 230], ['pizzeria', -1950, -2150, 250], ['theater', -1050, -2850, 290],
             ['laundromat', -3300, -1600, 220], ['hardware', -2300, -1750, 240], ['factory', -3250, -550, 300], ['loft', -1400, -950, 380],
@@ -728,6 +849,7 @@ export class Overworld {
             const sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()), k = h / sz.y, hw = Math.max(sz.x, sz.z) * k / 2;
             const [px, pz] = this.findSpot(x, z, hw, h, 0);
             this.place(m, px, pz, { h });
+            yield;
         }
     }
     buildCave() {
@@ -824,8 +946,8 @@ export class Overworld {
     }
     // merge everything in this.statics (the city blocks, landmarks, trees, rocks) into
     // a few big meshes, one per material, so the map costs dozens of draw calls, not thousands
-    bakeStatic() {
-        const all = bake(this.statics);
+    *bakeStatic() {
+        const all = yield* bakeSteps(this.statics);
         // (with a hole in it round the leader when it's in front of them)
         for (const m of all.children) if (m.isMesh && !m.isSkinnedMesh) m.material = Array.isArray(m.material) ? m.material.map(seeThrough) : seeThrough(m.material);
         this.scene.add(all);
@@ -967,7 +1089,7 @@ export class Overworld {
     }
 
     // ------------------------------------------------------------ things that move
-    buildBoats() {
+    *buildBoats() {
         this.boats = [];
         const route = (pts) => new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
         // the cruise liner goes round the bonus island; the container ships ply the channels
@@ -982,14 +1104,18 @@ export class Overworld {
             this.boats.push({ w, curve, len: curve.getLength(), speed, u, bob: bob || 2 });
         };
         add(buildLiner(), north, 120, 0, 0.3);
+        yield;
         add(buildFreighter(), south, 100, 0.3, 0.26);
+        yield;
         add(buildFreighter(), north, 95, 0.55, 0.22);
+        yield;
         // little boats potter about in small loops
         const loop = (x, z, rx, rz) => route([0, 1, 2, 3, 4, 5].map(i => [x + Math.cos(i / 6 * Math.PI * 2) * rx, z + Math.sin(i / 6 * Math.PI * 2) * rz]));
         add(buildTugboat(), loop(-1900, 1650, 220, 160), 90, 0, 1, 3);
         add(this.buildSailboat(), loop(-700, 3200, 380, 200), 70, 0.3, 1, 5);
         add(buildTugboat(), loop(7250, 900, 220, 380), 80, 0.6, 1, 3);
         add(this.buildSailboat(), loop(1700, -2000, 220, 330), 60, 0.1, 1, 5);
+        yield;
     }
     buildSailboat() {
         const g = new THREE.Group();
@@ -1004,9 +1130,11 @@ export class Overworld {
         return addOutlines(g);
     }
 
-    buildPack() {
+    *buildPack() {
         this.buildDogs();
+        yield;
         this.addChopper();
+        yield;
         this.plane = buildBannerPlane(pickBannerLine());
         this.plane.scale.setScalar(0.7);
         this.plane.visible = false;

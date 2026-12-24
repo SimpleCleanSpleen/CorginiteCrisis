@@ -29,7 +29,7 @@ export class Roam {
         this.near = new Map();
         const put = (kind, o, x0, x1, z0, z1) => {
             for (let i = Math.floor(x0 / 300); i <= Math.floor(x1 / 300); i++) for (let j = Math.floor(z0 / 300); j <= Math.floor(z1 / 300); j++) {
-                const k = i + ',' + j;
+                const k = i * 1000 + j;
                 if (!this.near.has(k)) this.near.set(k, { road: [], solid: [] });
                 this.near.get(k)[kind].push(o);
             }
@@ -40,7 +40,7 @@ export class Roam {
         for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) if (!this.clear(this.x0 + i * CELL, this.z0 + j * CELL)) this.still[j * this.nx + i] = 1;
         this.refresh();
     }
-    around(x, z) { return this.near.get(Math.floor(x / 300) + ',' + Math.floor(z / 300)); }
+    around(x, z) { return this.near.get(Math.floor(x / 300) * 1000 + Math.floor(z / 300)); }
     onRoad(x, z) { const n = this.around(x, z); return !!n && n.road.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < ROAD * ROAD); }
     // clear of the water and of everything that never moves
     clear(x, z) {
@@ -55,12 +55,16 @@ export class Roam {
     shut(x, z) { return this.holes.some(f => f(x, z)) || this.barriers.some(b => b.blocks(x, z)); }
     free(x, z) { return !this.shut(x, z) && this.clear(x, z); }
     // call when a barrier opens or shuts
-    refresh() {
-        this.grid = this.still.slice();
+    refresh() { this.squares = null; }
+    // the squares with no way through just now, worked out when they're next needed
+    get grid() {
+        if (this.squares) return this.squares;
+        const grid = this.squares = this.still.slice();
         for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
             const k = j * this.nx + i;
-            if (!this.grid[k] && this.shut(this.x0 + i * CELL, this.z0 + j * CELL)) this.grid[k] = 1;
+            if (!grid[k] && this.shut(this.x0 + i * CELL, this.z0 + j * CELL)) grid[k] = 1;
         }
+        return grid;
     }
     // from (x, z), a step of (dx, dz): round corners and along walls rather than stopping dead
     step(x, z, dx, dz) {
@@ -181,6 +185,7 @@ export class Barrier {
         if (this.open) return false;
         for (let i = 0; i < this.line.length - 1; i++) {
             const [ax, az] = this.line[i], [bx, bz] = this.line[i + 1], dx = bx - ax, dz = bz - az;
+            if (x < Math.min(ax, bx) - 70 || x > Math.max(ax, bx) + 70 || z < Math.min(az, bz) - 70 || z > Math.max(az, bz) + 70) continue;
             const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
             if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 70) return true;
         }
