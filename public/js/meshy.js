@@ -67,8 +67,6 @@ export const MESHY_LATER = { saucer: { w: 480 }, chopper: { w: 590 },
     // what lives under the desert road (snakes.js): the hole, seen a little from above, and the three snakes. The viper
     // and the asp are straight, along x with the head at the right, for the game to bend; the cobra is reared up already
     snakehole: { w: 460 }, cobra: { h: 300 }, viper: { w: 460, ry: Math.PI / 2 }, asp: { w: 400 },
-    // Sobek Snaps (sobek.js), as straight as the snakes and bent the same way, his mouth wide open
-    sobek: { w: 1050, ry: Math.PI / 2 },
     // the phone booth Bark Kent changes in, and its door (newsroom3d.js hangs it)
     phonebooth: { h: 250 }, phonedoor: { h: 201 } };
 

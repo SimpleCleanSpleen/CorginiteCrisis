@@ -23,7 +23,7 @@ import { SnakeRoad, Snake, SNAKES } from './snakes.js';
 import { LIP } from './bridge3d.js';
 import { GalaxyRun } from './galaxyplay.js';
 import { getItem, setItem } from './storage.js';
-import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildBarklee, CAT_KINDS, FLIERS, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
+import { buildCorgi, buildDrone, buildWalker, buildBiker, buildMail, buildBone, buildBella, buildHercules, buildAllie, buildMailTruck, buildChariot, buildCamelRider, buildCat, buildSphynx, buildSobek, buildBarklee, CAT_KINDS, FLIERS, bubbleTexture, TRUCK, DRONE_ASPECT, WALKERS, BIKERS, LIZARD_SKINS } from './models.js';
 import { World, GROUND_Y } from './world.js';
 import { LANDMARKS, BACKDROP_FRONT, BACKDROP_MID, BACKDROP_FAR, MESHY_FRONT, MESHY_MID, buildWeeklyGalaxy } from './buildings3d.js';
 import { buildCruiseShip, buildContainerShip, buildBannerPlane, buildNewsChopper } from './vehicles3d.js';
@@ -1024,6 +1024,7 @@ function openViewer() {
             egypt: WALKERS.map((_, i) => () => buildWalker(i, i, 'egypt')),
             sphinx: [() => buildSphinx()],
             cats: [...CAT_KINDS.map(k => () => buildCat(k)), () => buildSphynx()],
+            sobek: [() => buildSobek()],
             mummies: [0, 1, 0, 1, 0, 1].map((k, i) => () => { const m = buildWalker(k, k, 'mummy'); if (i > 1) m.userData.act = { clip: i > 3 ? 'fling' : 'cast', rate: 1 }; return m; }),
             snakes: ['snakehole', 'cobra', 'viper', 'asp'].map(id => () => meshy(id)),
             barklee: [() => buildBarklee()],

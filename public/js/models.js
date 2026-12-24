@@ -1779,6 +1779,30 @@ export function buildSphynx() {
     };
     return root;
 }
+// Sobek Snaps, god of the river (sobek.js): on two legs, h to the top of his crown. Clips: idle,
+// walk, roar, slam (once), swim. key: a new one starts a once-only clip over.
+export function buildSobek(h = 560) {
+    const root = new THREE.Group();
+    if (!hasRig('sobek')) {
+        const g = G(root); g.scale.setScalar(h / 560);
+        S(g, 0x5E8F6E, 90, 130, 70, 0, 250, 0); S(g, 0x5E8F6E, 95, 55, 55, 40, 400, 0); Cy(g, 0xE8B84A, 40, 34, 110, 0, 490, 0, 10);
+        for (const z of [-40, 40]) { Cap(g, 0x5E8F6E, 28, 110, 0, 80, z, 0); Cap(g, 0x5E8F6E, 22, 130, 50, 270, z * 2, 0); }
+        root.userData.update = () => {}; addOutlines(root); return root;
+    }
+    const r = beast('sobek', root, h);
+    let was = null, look = 0;
+    root.userData.rigged = r;
+    root.userData.update = (dt, state, rate, key) => {
+        const over = stepped(root), clip = state || 'idle';
+        if (clip === 'slam' && key !== was) r.pose(0, [], 'idle', 0);
+        was = key;
+        r.pose(dt, [], clip, clip === 'walk' && over != null ? r.stride('walk', over, dt, WALK) : rate || 1, null, null, clip === 'slam');
+        // jaws first: his head thrown back on his neck, as far as root.userData.look says
+        look += ((root.userData.look || 0) - look) * Math.min(1, dt * 12);
+        if (look > 0.01) { r.bone(MX + 'Neck').rotateX(-look * 0.4); r.bone(MX + 'Head').rotateX(-look * 0.6); }
+    };
+    return root;
+}
 // A baby in a home-made hero suit who climbs Cap Uthoff's turret: hand over hand up to the
 // ledge, where he stands up, turns round and waves; on up to the eaves for a look back over
 // his shoulder; then a long slide down. Null until his model has loaded.
