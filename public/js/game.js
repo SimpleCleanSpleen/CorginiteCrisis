@@ -54,7 +54,9 @@ const levelTrack = () => levelCfg().track || trackFor(levelCfg().theme);
 // Testing shortcuts in the URL (?play=, ?viewer=, ?dev=, ...) only work when running
 // locally, so players on the live site can't skip levels or open dev mode.
 const LOCAL_TESTING = ['localhost', '127.0.0.1', ''].includes(location.hostname);
-const params = LOCAL_TESTING ? new URLSearchParams(location.search) : new URLSearchParams();
+// (and on a pull request's preview site, so that a new map can be tried at any point of the story)
+const PREVIEW = /^corginitecrisis--[\w-]+\.web\.app$/.test(location.hostname);
+const params = LOCAL_TESTING || PREVIEW ? new URLSearchParams(location.search) : new URLSearchParams();
 
 
 let surviveLeft = 0;
