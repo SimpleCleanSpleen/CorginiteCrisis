@@ -1,6 +1,7 @@
 // Corginite Crisis — the original 2D game's rules and level flow, rendered as
 // a 2.5D side-scroller with Three.js. Game logic still runs in the original
 // 1600x900 "pixel" play field; models are placed in a matching 3D world.
+import { showNo3d } from './no3d.js';
 import { initFullscreen, toggleFullscreen, isFullscreen, fsSupported, showHomeScreenTip } from './fullscreen.js';
 import * as THREE from 'three';
 import { G, wx, wy } from './state.js';
@@ -79,7 +80,13 @@ const pickMenu = $('pick-menu') || document.createElement('div');
 const settingsMenu = $('settings-menu'), resultsMenu = $('results-menu'), bossHud = $('boss-hud'), bannerEl = $('hud-banner');
 
 // ------------------------------------------------------------------ renderer
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: params.has('shot') });
+let renderer;
+try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: params.has('shot') });
+} catch (e) {
+    showNo3d(canvas);   // (no 3D graphics: say what to do, or the loading screen stays up for good)
+    throw e;
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // the phone took the graphics memory back (after a while in another app, say) and has now

@@ -47,6 +47,7 @@ Then open http://localhost:8000.
 | File | What it does |
 |---|---|
 | `public/js/game.js` | Game rules, states, input, HUD, level flow (ported from the 2D `game.js`) |
+| `public/js/no3d.js` | The message shown when the browser can't draw 3D (WebGL off), with how to switch it back on |
 | `public/js/models.js` | Procedural 3D models + their animations |
 | `public/js/world.js` | Street, props, building rows, day/dusk/night themes |
 | `public/js/clouds.js` | The clouds: puffy models at three depths that scroll by with the street and drift on the wind |
