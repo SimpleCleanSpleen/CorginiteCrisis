@@ -152,7 +152,7 @@ New from Luna (2026-12-19), all in the credits:
 - "Limbo": for somewhere in hell.
 - "Gardens of Forever": the desert (level 13).
 - "Mischievous": the Sphynx boss (level 14).
-- "Old Memories": level 15. "He's Right Behind Me, Isn't He?": level 17. "Dog Powerrrr": Sobek Snaps (level 18).
+- "Old Memories": was level 15, which now plays the hero's own theme (Luna, 2026-12-24); free for another level. "He's Right Behind Me, Isn't He?": level 17. "Dog Powerrrr": Sobek Snaps (level 18).
 
 ## Overworld map
 PLAY (the only way in now; the old level list is dev-only) opens the story map

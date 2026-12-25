@@ -316,9 +316,9 @@ function startGame(mode, devEnemy, tutList, startLevel) {
     world.refreshRows();
     world.setTheme(playMode === 'NORMAL' ? levelCfg().theme : 'day');
     const track = playMode === 'NORMAL' ? levelTrack() : 'day';
-    // every dog has its own theme outside of night levels and boss fights
+    // every dog has its own theme outside of night levels and boss fights (and in level 15, a night one)
     const HERO_DAY = { corgi: 'corgiDay', bella: 'bellaDay', hercules: 'herc', allie: 'allieDay' };
-    const dayish = track === 'day' || track === 'dusk';
+    const dayish = track === 'day' || track === 'dusk' || track === 'hero';
     music.play((dayish && HERO_DAY[currentHero()]) || track);
     if (playMode === 'NORMAL' && levelCfg().boss) spawnBoss();
     setupBridge();
@@ -402,7 +402,7 @@ function setupBridge() {
         world.showCity(false);
         desert = new DesertRun(scene, { theme: levelCfg().theme });
         const cfg = levelCfg();
-        if (cfg.holes) setHoles(new SnakeRoad(scene, renderer, { spacing: cfg.holes, snakes: cfg.snakes, alone: cfg.alone }));
+        if (cfg.holes) setHoles(new SnakeRoad(scene, renderer, { spacing: cfg.holes, width: cfg.holeW, snakes: cfg.snakes, alone: cfg.alone }));
         return;
     }
     if (playMode !== 'NORMAL' || !levelCfg().bridge) return;
@@ -490,7 +490,7 @@ function bridgeHazards() {
         }
     }
 }
-// The desert's holes are small enough to jump, and the locals know where they are: whoever is on
+// The locals know where the desert's holes are: whoever is on
 // foot, on a camel or in a chariot hops over from one side to the other.
 function hopHole(o) {
     if (o.mode && o.mode !== 'land') return;          // (going up a ramp, or off it)
@@ -506,7 +506,7 @@ function hopHole(o) {
     }
     const h = bridge.gaps.find(g => cx > bridge.p0(g) - back && cx - front < bridge.p1(g) + 14);
     if (!h || cx < bridge.p0(h)) return;
-    const vy = o.rides === 'chariot' ? -10.5 : -11.5, T = -2 * vy / GRAVITY;
+    const w = bridge.p1(h) - bridge.p0(h), vy = (o.rides === 'chariot' ? -10.5 : -11.5) - Math.max(0, w - 400) / 200, T = -2 * vy / GRAVITY;
     o.fly = { vx: -((cx - (bridge.p0(h) - back - 24)) / T + SCROLL_PX), vy };
     o.roadSpeed = o.speedMult; o.speedMult = 0;
     if (o.rides) sfx.pounce(0.7);
@@ -516,7 +516,7 @@ function catHole(o) {
     if (o.isFalling || o.drone || o.state === 'air') return;
     const g = bridge.gaps.find(g => o.cx > bridge.p0(g) - 60 && o.cx < bridge.p1(g) + 60);
     if (!g || o.leaps <= 0 && o.y < 0) return;
-    const T = 40, left = o.cx > (bridge.p0(g) + bridge.p1(g)) / 2;       // (it lets the road bring the far side to it, if that's nearer)
+    const T = bridge.p1(g) - bridge.p0(g) > 780 ? 58 : 52, left = o.cx > (bridge.p0(g) + bridge.p1(g)) / 2;       // (it lets the road bring the far side to it, if that's nearer)
     const to = (left ? bridge.p0(g) - 110 : bridge.p1(g) + 110) - SCROLL_PX * T;
     o.goal = null; o.kicked = true; o.diving = false;
     o.leap(Math.max(o.w, to), SCREEN_HEIGHT - 24, T);
@@ -1578,8 +1578,8 @@ addBtnListener('settings-back-btn', () => {
 // what to watch for in the desert: only what's in this level
 function desertTips(cfg) {
     return [
-        cfg.alone && 'Squiggly is busy with the door, so nobody\'s coming to bridge the holes. A double jump will get you over.',
-        cfg.holes && !cfg.alone && 'Jump the holes, or press E (or LB / L1, or tap his picture) and Squiggly will stretch across the next one.',
+        cfg.alone && 'Squiggly is busy with the door, so nobody\'s coming to bridge the holes. Take a run at them and double jump.',
+        cfg.holes && !cfg.alone && 'Run and double jump over the holes, or press E (or LB / L1, or tap his picture) and Squiggly will stretch across the next one.',
         cfg.holes && 'Fall in and you lose a heart. Watch for eyes in the dark: that hole has a snake in it.',
         cfg.snakes && 'The red viper springs at you, the fat asp loops from one side to the other, and the cobra rears up in the middle. Cross when it ducks.',
         cfg.mummies && 'A mummy spins round before he shoots out his bandages. He\'ll fling anybody he catches at you, and if nobody\'s near he\'ll go for you.',
