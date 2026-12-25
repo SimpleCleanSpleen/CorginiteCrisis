@@ -40,13 +40,14 @@ export const LEVELS = {
     // desert: the city makes way for the desert (desert3d.js) and everyone in it dresses for it.
     // pick 'all': Super Corg can go too. walkers: carriers on foot as well as the stalking lizards. cats: how many at once (a second one is rare). ramps: a stone ramp for the chariots now and then.
     // chariots: how likely one is when somebody comes along the road. javelins: their riders throw. mummies: how many at once.
-    // holes: [least, most] road between two of them, in px; alone: Squiggly isn't there to bridge them.
+    // holes: [least, most] road between two of them, in px; holeW: how wide they are, if not as in snakes.js; alone: Squiggly isn't there to bridge them.
+    // track: the level's own song; 'hero': the theme of whoever's playing, even at night
     // calm: a roomier level: how much longer between waves, how many at once on foot, and how many of everything
     13: { name: 'Pyramid Scheme', theme: 'day', desert: true, pick: 'all', lizards: true, lizardCap: 1, watch: 0, walkers: true, cats: 1, ramps: true, chariots: 0.2, calm: { wait: 1.5, walkers: 2, most: 6 }, goal: 12, par: 95, track: 'desert' },
     14: { name: 'Queen of the Nile', theme: 'dusk', desert: true, pick: 'all', boss: 'sphynx', par: 150, track: 'sphynx' },
-    15: { name: 'Under Wraps', theme: 'night', desert: true, pick: 'all', lizards: true, lizardCap: 1, watch: 1, walkers: true, chariots: 0.2, javelins: true, mummies: 2, calm: { wait: 1.4, walkers: 2, most: 7 }, goal: 12, par: 100, track: 'memories' },
+    15: { name: 'Under Wraps', theme: 'night', desert: true, pick: 'all', lizards: true, lizardCap: 1, watch: 1, walkers: true, chariots: 0.2, javelins: true, mummies: 2, calm: { wait: 1.4, walkers: 2, most: 7 }, goal: 12, par: 100, track: 'hero' },
     16: { name: 'Snakes on a Lane', theme: 'day', desert: true, pick: 'all', holes: [900, 1500], snakes: ['viper', 'asp', 'cobra'], walkers: true, chariots: 0, cats: 1, calm: { wait: 1.3, walkers: 1, most: 7 }, cross: 'ROAD', survive: 80, noMail: true, par: 85, track: 'desert' },
-    17: { name: 'Dead Letter Night', theme: 'night', desert: true, pick: 'all', holes: [1300, 2100], alone: true, snakes: ['cobra', 'viper', 'asp'], walkers: true, chariots: 0.25, javelins: true, ramps: true, cats: 1, mummies: 1, calm: { wait: 1.15, walkers: 2, most: 8 }, survive: 90, noMail: true, par: 95, track: 'behind' },
+    17: { name: 'Dead Letter Night', theme: 'night', desert: true, pick: 'all', holes: [1300, 2100], holeW: [800, 920], alone: true, snakes: ['cobra', 'viper', 'asp'], walkers: true, chariots: 0.25, javelins: true, ramps: true, cats: 1, mummies: 1, calm: { wait: 1.15, walkers: 2, most: 8 }, survive: 90, noMail: true, par: 95, track: 'behind' },
     18: { name: 'Snap Decision', theme: 'dusk', desert: true, pick: 'all', boss: 'sobek', par: 170, track: 'sobek' },
 };
 // mail needed to clear a level (0 = survival / boss)

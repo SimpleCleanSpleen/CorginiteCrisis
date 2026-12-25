@@ -19,12 +19,38 @@ import { spawnParticles } from './fx.js';
 import { spawnWord } from './entities.js';
 
 export const SNAKES = ['viper', 'asp', 'cobra'];
-const HOLE_W = [330, 400];          // across the opening: any dog clears it in one good jump
+const HOLE_W = [720, 820];           // across the opening, unless the level says (config.js): a running double jump clears it
 const RIM = 1.62;                   // the model, rim and all, next to its opening
+const BARE = 0.72, SLAB = 190;      // how much of its opening shows between the slabs; how far a slab reaches (px, for each opening's half)
 const LIFT = { w: 95, h: 30 };      // the broken slabs round it
 const SNAKE_G = 0.4, WARN = 950;
 const ROAD_PY = SCREEN_HEIGHT - 30;       // where the road is, in the play field
 const SAND = ['#E8D3A8', '#D9B583', '#CF9579'];
+
+// Opens the model of a hole out to w px across: the slabs round it keep their size, and what's
+// between them is stretched, so that you fall in where it looks like you would.
+const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _back = new THREE.Matrix4();
+function widen(model, w) {
+    model.updateMatrixWorld(true);
+    const half = model.userData.size[0] * model.scale.x / RIM / 2, made = new Map();
+    model.traverse(o => {
+        if (!o.isMesh) return;
+        if (!made.has(o.geometry)) {
+            const g = o.geometry.clone(), p = g.attributes.position;
+            g.userData = {};             // (this one's its own, to be thrown away with the hole)
+            _m.copy(o.matrixWorld); _back.copy(_m).invert();
+            for (let i = 0; i < p.count; i++) {
+                _v.fromBufferAttribute(p, i).applyMatrix4(_m);
+                const u = Math.abs(_v.x) / half;
+                _v.x = Math.sign(_v.x) * (u < BARE ? u / BARE * (w / 2 - 12) : w / 2 - 12 + (u - BARE) * SLAB);
+                _v.applyMatrix4(_back); p.setXYZ(i, _v.x, _v.y, _v.z);
+            }
+            p.needsUpdate = true; g.boundingSphere = g.boundingBox = null;
+            made.set(o.geometry, g);
+        }
+        o.geometry = made.get(o.geometry);
+    });
+}
 
 // ------------------------------------------------------------------ the road
 export class SnakeRoad extends HoleRun {
@@ -38,7 +64,7 @@ export class SnakeRoad extends HoleRun {
     }
     fill() {
         while (this.next < this.dist + this.halfW * 2 + 500) {
-            const w = HOLE_W[0] + Math.random() * (HOLE_W[1] - HOLE_W[0]), [a, b] = this.opts.spacing;
+            const W = this.opts.width || HOLE_W, w = W[0] + Math.random() * (W[1] - W[0]), [a, b] = this.opts.spacing;
             const g = { d0: this.next, d1: this.next + w, bridged: false, w };
             g.snake = this.opts.snakes[this.n++ % this.opts.snakes.length];
             g.model = this.buildHole(w);
@@ -50,8 +76,9 @@ export class SnakeRoad extends HoleRun {
     buildHole(w) {
         const root = new THREE.Group(), m = meshy('snakehole');
         if (m) {
-            const k = w * RIM / m.userData.size[0];
+            const k = 365 * RIM / m.userData.size[0];
             m.scale.set(k, 0.85, Math.min(k, 480 / m.userData.size[2]));
+            widen(m, w);
             root.add(m);
         } else {
             const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.13, 8, 28), toon(0xC9905E));
@@ -59,7 +86,7 @@ export class SnakeRoad extends HoleRun {
         }
         // the dark inside, just above whatever sand the model has in the middle
         const dark = new THREE.Mesh(GEO.cyl, noOutline(new THREE.MeshBasicMaterial({ color: 0x3A1E1E })));
-        dark.scale.set(w * 0.5, 1, 118); dark.position.y = 13; root.add(dark);
+        dark.scale.set(w * 0.5 + 10, 1, 118); dark.position.y = 13; root.add(dark);
         const eyes = new THREE.Group();
         for (const s of [-1, 1]) {
             const e = new THREE.Mesh(GEO.sphereLo, noOutline(new THREE.MeshBasicMaterial({ color: 0xFFE45A })));
@@ -161,11 +188,12 @@ export class Snake {
             if (kind === 'viper') {
                 // at where the hero will be by the time it's down, but never too far or too short
                 const T = 62, rel = px - road.px(mid - road.dist), dir = rel < 0 ? -1 : 1;
-                const far = dir * Math.max(330, Math.min(760, Math.abs(rel) + (dir < 0 ? -1 : 1) * G.scroll * T));
+                const far = dir * Math.max(gap.w / 2 + 130, Math.min(760, Math.abs(rel) + (dir < 0 ? -1 : 1) * G.scroll * T));
                 this.path(mid, far, T);
             } else {
                 this.loops = 2;
-                this.path(mid - gap.w * 0.27, gap.w * 0.54, 80);
+                const loop = Math.min(300, gap.w * 0.54);
+                this.path(mid - loop / 2, loop, 80);
             }
         }
         this.place();

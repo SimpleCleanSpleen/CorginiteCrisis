@@ -10,11 +10,11 @@
 //   "Certified Badass"      - Barky Bella's daytime theme
 //   "Forces"                - level 12
 //   "Level complete"        - the results card after a win, carrying on into the cutscene
+//   "Old Memories"          - was the mummies' night (level 15), which now has the hero's own theme; not in a level
 //   "Limbo"                 - kept for hell (not built yet)
 //   "Spelunking"            - planned for the cave crystal boss fight
 //   "Gardens of Forever"    - the desert by day (levels 13 and 16)
 //   "Mischievous"           - the queen of the cats (level 14)
-//   "Old Memories"          - the mummies' night (level 15)
 //   "He's Right Behind Me, Isn't He?" - the long desert night (level 17)
 //   "Dog Powerrrr"          - Sobek Snaps (level 18)
 // Each loops on its exact musical length (the files carry a few ms of encoder
@@ -136,10 +136,10 @@ const SONGS = {
     levelComplete: { url: 'assets/Level complete.m4a', len: 32 },
     gardens: { url: 'assets/Gardens of forever.m4a', len: 64 },
     mischievous: { url: 'assets/Mischievous.m4a', len: 72 },
-    oldMemories: { url: 'assets/Old memories.m4a', len: 64 },
     behindMe: { url: 'assets/Hes right behind me.m4a', len: 49.92 },       // 26 bars at 125 bpm
     dogPower: { url: 'assets/Dog powerrrr.m4a', len: 32 },
     // in the game's files but not played anywhere yet, so not preloaded
+    oldMemories: { url: 'assets/Old memories.m4a', len: 64, later: true },
     limbo: { url: 'assets/Limbo.m4a', len: 64, later: true },              // Luna: "for somewhere in hell"
 };
 const SONG_FOR = { menu: 'hope', levelComplete: 'levelComplete', limbo: 'limbo', corgiDay: 'evil', day: 'evil', dusk: 'evil', herc: 'grumpy', credits: 'credits', night: 'reptiles', boss: 'mailmen', allieDay: 'spectre', bellaDay: 'badass', forces: 'forces', desert: 'gardens', sphynx: 'mischievous', memories: 'oldMemories', behind: 'behindMe', sobek: 'dogPower' };
